@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+*~
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+# downloaded survey data and results caches; fetch scripts rebuild them
+data/
+examples/*.pyBAST
