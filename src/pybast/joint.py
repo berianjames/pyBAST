@@ -71,7 +71,7 @@ class Joint:
     exposures   list of Exposure
     prior_mean  (S, 5) and prior_cov (S, 5, 5), mas and mas/yr about the nominal positions
     group_sd    standard deviation (mas) of the offset each star may have in each group of exposures: errors that do not average
-                down within a season, such as detector effects under a fixed pointing. 0 for none.
+                down within a season, such as detector effects under a fixed pointing. One number, or one per star; 0 for none.
     """
 
     def __init__(self, ra, dec, exposures, prior_mean, prior_cov, mjd0=MJD_J2016, threads=8, group_sd=0.0):
@@ -79,11 +79,12 @@ class Joint:
         self.exposures = exposures
         s = len(self.ra)
         self.n = s
-        g = (1 + max((e.group for e in exposures if e.group is not None), default=-1)) if group_sd > 0 else 0
+        group_sd = np.broadcast_to(np.asarray(group_sd, float), (s,))
+        g = (1 + max((e.group for e in exposures if e.group is not None), default=-1)) if (group_sd > 0).any() else 0
         q = self.q = 5 + 2 * g
         P = np.zeros((s, q, q))
         P[:, :5, :5] = np.linalg.inv(np.asarray(prior_cov, float))
-        P[:, range(5, q), range(5, q)] = 1.0 / group_sd**2 if g else 0.0
+        P[:, range(5, q), range(5, q)] = np.maximum(group_sd, 1e-4)[:, None] ** -2.0
         big = np.zeros((s, q, s, q))
         big[np.arange(s), :, np.arange(s), :] = P
         rhs = np.einsum("sij,sj->si", P[:, :5, :5], np.asarray(prior_mean, float))

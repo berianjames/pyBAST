@@ -134,3 +134,34 @@ def test_joint_marginalises_covariates():
         e.y = e.y + np.outer(color[e.star], rng.normal(size=2) * 0.5)
     b = Joint(ra, dec, ex, np.zeros((25, 5)), P).par
     assert np.allclose(a, b, atol=1e-3 * np.abs(a).max())
+
+
+def test_group_offsets_are_returned_and_calibrated():
+    """An offset shared by all of a survey's epochs is recovered when another solution (Gaia) pins the star, and it widens the motion's error."""
+    rng = np.random.default_rng(5)
+    t = np.sort(rng.uniform(51000, 54500, 40))
+    P, sd, C = np.diag([0.1, 0.1, 0.1, 0.3, 0.3]) ** 2, 2.0, np.tile(np.eye(2) * 0.01**2, (40, 1, 1))
+    A = geometry.motion_design(340.0, 0.1, t, geometry.MJD_J2016)
+    z, zo = [], []
+    for _ in range(400):
+        par, b = rng.normal(size=5) * np.sqrt(np.diag(P)), rng.normal(size=2) * sd
+        y = (A @ par + b) / 1e3 + rng.normal(size=(40, 2)) * 0.01
+        m = fit_motion(y, C, t, 340.0, 0.1, prior=(np.zeros(5), P), groups=np.zeros(40), group_sd=sd)
+        z.append((m.par - par)[3:] / m.err[3:]), zo.append((m.offsets[0] - b) / np.sqrt(np.diag(m.offsets_cov)))
+    assert abs(np.sqrt(np.mean(np.square(z))) - 1) < 0.1 and abs(np.sqrt(np.mean(np.square(zo))) - 1) < 0.1
+    assert m.err[3] > 1.02 * fit_motion(y, C, t, 340.0, 0.1, prior=(np.zeros(5), P)).err[3]
+
+
+def test_joint_takes_one_group_offset_per_star():
+    rng = np.random.default_rng(8)
+    s, h = 25, Hyper(amp=(0.004, 0.004), scale=(200.0, 200.0), jitter=(0.003, 0.003))
+    xy = rng.uniform(-300, 300, (s, 2))
+    ra, dec = RA0 + xy[:, 0] / 3600, DEC0 + xy[:, 1] / 3600
+    mean, cov = np.zeros((s, 5)), np.tile(np.diag([10.0, 10.0, 0.3, 10.0, 10.0]) ** 2, (s, 1, 1))
+    ex = [Exposure(np.arange(s), xy, rng.normal(size=(s, 2)) * 0.005, np.tile(np.eye(2) * 0.004**2, (s, 1, 1)), 57000.0 + 100 * i, h, group=i // 3) for i in range(9)]
+    sd = np.full(s, 2.0)
+    one, same = Joint(ra, dec, ex, mean, cov, group_sd=2.0), Joint(ra, dec, ex, mean, cov, group_sd=sd.copy())
+    assert np.allclose(one.par, same.par) and np.allclose(one.covariance(), same.covariance())
+    sd[4] = 40.0
+    e0, e1 = (np.sqrt(np.einsum("sii->si", J.covariance())) for J in (one, Joint(ra, dec, ex, mean, cov, group_sd=sd)))
+    assert e1[4, 3] > 1.1 * e0[4, 3] and np.all(np.abs(np.delete(e1 / e0, 4, 0) - 1) < 0.1)

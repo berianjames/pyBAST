@@ -13,13 +13,18 @@ NAMES = ("east", "north", "parallax", "pm_east", "pm_north")
 
 @dataclass
 class Motion:
-    """Offsets at the reference epoch (mas), parallax (mas) and proper motion (mas/yr), with their covariance."""
+    """Offsets at the reference epoch (mas), parallax (mas) and proper motion (mas/yr), with their covariance.
+
+    offsets, offsets_cov   the shared offset of each group of epochs (G, 2) in mas and its covariance (2G, 2G), when groups were given
+    """
 
     par: np.ndarray
     cov: np.ndarray
     chi2: float
     dof: int
     residuals: np.ndarray
+    offsets: np.ndarray | None = None
+    offsets_cov: np.ndarray | None = None
 
     @property
     def err(self):
@@ -34,8 +39,8 @@ def fit_motion(xy, C, mjd, ra, dec, prior=None, mjd0=MJD_J2016, groups=None, gro
 
     xy, C       tied positions (T, 2) in arcsec relative to (ra, dec), and covariances (T, 2, 2) in arcsec^2
     prior       (mean, covariance) of the five parameters in mas and mas/yr, e.g. from Gaia; None for none
-    groups      label per epoch (a season, a detector); epochs with the same label share an unknown offset of standard deviation
-                group_sd (mas). This is how errors that do not average down within a season are accounted for.
+    groups      label per epoch (a season, a detector, a survey); epochs with the same label share an unknown offset of standard
+                deviation group_sd (mas). This is how errors that do not average down within a group are accounted for.
     shared_cov  optional (2T, 2T) covariance in arcsec^2 between epochs, added to C
     """
     y = np.asarray(xy, float) * 1e3
@@ -71,4 +76,5 @@ def fit_motion(xy, C, mjd, ra, dec, prior=None, mjd0=MJD_J2016, groups=None, gro
     par = cov @ (v + P @ m)
     r = y - np.einsum("tij,j->ti", A, par)
     d = par - m
-    return Motion(par[:5], cov[:5, :5], quad(r) + float(d @ P @ d), 2 * t + (0 if prior is None else 5) - 5, r / 1e3)
+    shared = (par[5:].reshape(-1, 2), cov[5:, 5:]) if q > 5 else (None, None)
+    return Motion(par[:5], cov[:5, :5], quad(r) + float(d @ P @ d), 2 * t + (0 if prior is None else 5) - 5, r / 1e3, *shared)

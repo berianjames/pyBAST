@@ -10,26 +10,35 @@ positions, parallaxes and proper motions are then compared with Gaia DR3 (and la
 experiments/dense/common.py.
 
   python experiments/decam/run.py prepare | learn | solve
+  python experiments/decam/run.py few       the few-star test of experiments/fewstar.py, on this telescope
+  python experiments/decam/run.py single    withheld stars in one exposure at full density, after solve
 """
 
 import json
+import os
 import pickle
 import sys
 import time
+from multiprocessing import Pool
 from pathlib import Path
+
+for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+    os.environ[k] = "1"
 
 import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiments" / "dense"))
-from common import WIDE, group_scatter, joint, learn, share_noise, tie_then_fit
+sys.path[:0] = [str(ROOT / "experiments" / "dense"), str(ROOT / "experiments")]
+import fewstar
+from common import WIDE, group_scatter, joint, learn, reference, share_noise, tie_then_fit
 
-from pybast import Hyper, geometry, metrics
+from pybast import Hyper, Tie, geometry, metrics
 
 DATA = ROOT / "data" / "decam"
 INF = float("inf")
 MIN_KNOWN, MIN_EPOCHS = 8, 15
+WORKERS = int(os.environ.get("WORKERS", 14))
 
 
 def _poly(x, y, order):
@@ -111,7 +120,7 @@ def prepare(seed=3, order=5):
         if (known[s[k]] & ok).sum() < MIN_KNOWN:
             continue
         S = np.einsum("ij,njk,lk->nil", jac[i], geometry.pixel_covariance(det.sx.to_numpy(float)[k], det.sy.to_numpy(float)[k], np.nan_to_num(det.rho.to_numpy(float)[k])), jac[i])
-        exposures.append(dict(name=names[k.start], extra=Z[s[k][ok]], star=s[k][ok], p=p[ok], y=yy[ok], S=S[ok], mjd=float(t[k.start]), band=exp.band[names[k.start]], ccd=int(exp.ccd[names[k.start]])))
+        exposures.append(dict(name=names[k.start], pix=np.c_[x, y][k][ok], static=static[k][ok], jac=jac[i], extra=Z[s[k][ok]], star=s[k][ok], p=p[ok], y=yy[ok], S=S[ok], mjd=float(t[k.start]), band=exp.band[names[k.start]], ccd=int(exp.ccd[names[k.start]])))
     # observing seasons, split at the gap when the field is behind the Sun
     m = np.array([e["mjd"] for e in exposures])
     order_t = np.argsort(m)
@@ -218,6 +227,102 @@ def report(d, res):
     json.dump(out, open(DATA / "report.json", "w"), indent=1)
 
 
+def _gaia_error(e, d):
+    """Covariance (arcsec^2) of the DR3 track of each of the exposure's Gaia stars; zero for the others."""
+    s, out = e["star"], np.zeros((len(e["star"]), 2, 2))
+    g = d["gaia"][s]
+    A = geometry.motion_design(d["ra"][s[g]], d["dec"][s[g]], np.full(g.sum(), e["mjd"]), geometry.MJD_J2016)
+    out[g] = np.einsum("nij,njk,nlk->nil", A, d["cov"][s[g]], A) / 1e6
+    return out
+
+
+def few(n_train=160, n_test=240):
+    """The few-star test. Positions come from each CCD's typical linear map, so nothing in them was fitted to the exposure itself. Known
+    stars in even blocks of exposures teach the hyperparameters; withheld stars in odd blocks are predicted from known ones."""
+    d = load()
+    J = {c: np.median([e["jac"] for e in d["exposures"] if e["ccd"] == c and e["block"] % 2 == 0], axis=0) for c in {e["ccd"] for e in d["exposures"]}}
+    F = []
+    for e in d["exposures"]:
+        s = e["star"]
+        g = d["gaia"][s]
+        p = (e["pix"] - [1024, 2048]) @ J[e["ccd"]].T + e["static"]
+        u = e["p"] - e["y"] - p
+        F.append(dict(p=p[g], u=u[g] - np.median(u[g], 0), S=(e["S"] + _gaia_error(e, d))[g], extra=e["extra"][g], G=d["G"][s][g], star=d["ids"][s][g], ref=d["known"][s][g], target=d["withheld"][s][g],
+                      field=e["block"], center=np.zeros(2), mjd=e["mjd"], cam=(e["ccd"], e["band"])))
+    # color and magnitude terms common to all exposures of a CCD and band, from known stars of the training blocks, removed for every method
+    for cam in {f["cam"] for f in F}:
+        X, Y = [], []
+        for f in F:
+            if f["cam"] == cam and f["field"] % 2 == 0:
+                k = f["ref"]
+                w = 1 / np.sqrt(np.einsum("nii->n", f["S"][k]) / 2 + 0.008**2)[:, None]
+                B = np.c_[np.ones(k.sum()), f["p"][k] / 300] * w
+                x, y = (q * w - B @ np.linalg.lstsq(B, q * w, rcond=None)[0] for q in (f["extra"][k], f["u"][k]))
+                ok = np.abs(y / w).max(1) < 0.1
+                X.append(x[ok]), Y.append(y[ok])
+        c = np.linalg.lstsq(np.concatenate(X), np.concatenate(Y), rcond=None)[0]
+        for f in F:
+            if f["cam"] == cam:
+                f["u"] = f["u"] - f["extra"] @ c
+    F = [f for f in F if f["ref"].sum() >= 20]
+    train, test = (fewstar.subset([f for f in F if f["field"] % 2 == i], n, i + 1) for i, n in enumerate((n_train, n_test)))
+    start = Hyper(amp=(0.006, 0.006), scale=(200.0, 200.0), jitter=(0.007, 0.007), amp_spread=0.4, plate_sd=(INF, 0.03), extra_sd=0.004, p_out=0.02, sig_out=0.1)
+    H = fewstar.learn(train, start, ("matern32", "exp"), WORKERS)
+    R = fewstar.learn_rivals(train, WORKERS)
+    pickle.dump(dict(hyper=H, rivals=R), open(DATA / "few.pkl", "wb"))
+    json.dump(fewstar.score(test, H, R, WORKERS, reps=4), open(DATA / "score.json", "w"), indent=1)
+
+
+def _single(a):
+    """Withheld stars of one exposure by each method: tied position minus the star's own DR3 track, and its predicted covariance."""
+    e, d, plain, h, par, cov = a
+    s = e["star"]
+    q = d["withheld"][s] & np.isfinite(par[s]).all(1)
+    own, out = _gaia_error(e, d), {}
+    p, u, S, _, z = reference(e, d["ra"], d["dec"], d["prior"], d["known"])
+    for name, hh in (("plain", plain), ("tied", h)):
+        m, C = Tie(p, u, S, hh, extra=z).predict(e["p"][q], e["S"][q], extra=e["extra"][q])
+        out[name] = (e["y"][q] + m, C + own[q])
+    # every star of the stack is now a reference, at the place its own motion puts it; the target itself is left out
+    k = np.isfinite(par[s]).all(1)
+    A = geometry.motion_design(d["ra"][s], d["dec"][s], np.full(len(s), e["mjd"]), geometry.MJD_J2016)
+    track, St = np.einsum("nij,nj->ni", A, par[s]) / 1e3, np.einsum("nij,njk,nlk->nil", A, cov[s], A) / 1e6
+    r, _, T = Tie(e["p"][k], (track - e["y"])[k], (e["S"] + St)[k], h, extra=e["extra"][k]).leave_one_out()
+    i = q[k]
+    out["joint"] = (track[q] - r[i], T[i] - h.err_scale**2 * St[q] + own[q])
+    return s[q], np.full(q.sum(), e["block"]), e["S"][q], out, (len(p), int(k.sum()))
+
+
+def single():
+    """How well does each method place a withheld star in one exposure at full density? DR3 is the truth."""
+    d, X = load(), pickle.load(open(DATA / "solution.pkl", "rb"))
+    par, cov = X["res"]["joint"]
+    slim = {k: d[k] for k in ("ra", "dec", "cov", "prior", "gaia", "known", "withheld")}
+    with Pool(WORKERS) as p:
+        R = p.map(_single, [({k: v for k, v in e.items() if k not in ("pix", "static")}, slim, X["hyper"]["plain"], X["hyper"][X["family"]], par, cov) for e in d["exposures"]], chunksize=8)
+    s, block, S = (np.concatenate([r[i] for r in R]) for i in range(3))
+    E = {m: tuple(np.concatenate([r[3][m][i] for r in R]) for i in (0, 1)) for m in ("plain", "tied", "joint")}
+    ok = np.all([np.sqrt((metrics.whiten(*v) ** 2).sum(1) / 2) < 5 for v in E.values()], axis=0)
+    G = d["G"][s]
+    rng, out = np.random.default_rng(0), dict(detections=int(ok.sum()), dropped=float(1 - ok.mean()), known=float(np.median([r[4][0] for r in R])), all=float(np.median([r[4][1] for r in R])))
+    print(f"{ok.sum()} detections of {len(set(s))} withheld stars, {100 * (1 - ok.mean()):.1f}% dropped (beyond 5 sigma in any method); reference stars per exposure: {out['known']:.0f} known, {out['all']:.0f} in all")
+    for lo, hi in ((15, 18), (18, 19), (19, 20), (20, 21.5)):
+        k = ok & (G >= lo) & (G < hi)
+        row = dict(n=int(k.sum()), stars=len(set(s[k])))
+        b = np.unique(block[k], return_inverse=True)[1]
+        pick, boot = rng.integers(0, b.max() + 1, (500, b.max() + 1)), {}
+        for m, (e, C) in E.items():
+            z = metrics.whiten(e[k], C[k])
+            q = np.array([np.bincount(b, v) for v in ((e[k] ** 2).sum(1), (z**2).sum(1), np.full(k.sum(), 2.0))])
+            t = q[:, pick].sum(-1)
+            boot[m] = 1e3 * np.sqrt(t[0] / t[2])
+            row[m] = dict(rms=float(1e3 * np.sqrt(np.mean(e[k] ** 2))), rms_se=float(np.std(boot[m])), ratio=metrics.error_ratio(z), ratio_se=float(np.std(np.sqrt(t[1] / t[2]))))
+            row[m]["relative"], row[m]["relative_se"] = row[m]["rms"] / row["plain"]["rms"], float(np.std(boot[m] / boot["plain"]))
+        out[f"{lo}-{hi}"] = row
+        print(f"G={lo}-{hi}: {row['n']:6d} detections of {row['stars']:3d} stars   rms (mas) and error ratio   " + "   ".join(f"{m} {row[m]['rms']:.2f}±{row[m]['rms_se']:.2f} {row[m]['ratio']:.2f}" for m in E) + f"   joint/plain {row['joint']['relative']:.3f}±{row['joint']['relative_se']:.3f}")
+    json.dump(out, open(DATA / "single.json", "w"), indent=1)
+
+
 if __name__ == "__main__":
-    for step in sys.argv[1:] or ["prepare", "learn", "solve"]:
-        {"prepare": prepare, "learn": learn_hyper, "solve": solve}[step]()
+    for step in sys.argv[1:] or ["prepare", "learn", "solve", "single", "few"]:
+        {"prepare": prepare, "learn": learn_hyper, "solve": solve, "few": few, "single": single}[step]()

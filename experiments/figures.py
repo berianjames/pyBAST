@@ -169,7 +169,7 @@ def epoch():
         base = np.average(f["u"][a], axis=0, weights=1 / f["S"][a, 0, 0])
         mu, C = T.predict(f["p"][b], f["S"][b], extra=f["extra"][b])
         zoom = 700.0
-        for q, p in zip(a, f["p"][a], strict=True):
+        for p in f["p"][a]:
             x.plot(*p, marker="*", color=INK, ms=8, mec="white", mew=0.5, zorder=5)
         for i, q in enumerate(b):
             o = f["p"][q]
