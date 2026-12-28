@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from pybast import Hyper, geometry, kernels, metrics
 from pybast.joint import DIFFUSE, Exposure, Joint
@@ -77,3 +78,59 @@ def test_joint_errors_are_honest_for_stars_without_a_prior():
         for s in range(12, 25):
             z.append(np.linalg.solve(np.linalg.cholesky(C[s]), J.par[s] - true[s])[3:])
     assert abs(metrics.error_ratio(np.array(z)) - 1) < 0.12
+
+
+def test_a_star_listed_twice_is_an_error():
+    _, ra, dec, sd, _, ex = _patch(np.random.default_rng(1))
+    ex[0].star[1] = ex[0].star[0]
+    with pytest.raises(ValueError, match="more than once"):
+        Joint(ra, dec, ex, np.zeros((25, 5)), np.einsum("si,ij->sij", sd**2, np.eye(5)))
+
+
+def test_a_system_of_the_size_that_breaks_scipys_cho_factor():
+    _, ra, dec, sd, true, ex = _patch(np.random.default_rng(2), n_star=440, n_exp=6, n_ref=200)
+    J = Joint(ra, dec, ex, np.zeros((440, 5)), np.einsum("si,ij->sij", sd**2, np.eye(5)))
+    z = (J.par - true)[200:, 3:] / np.sqrt(J.covariance()[200:][:, [3, 4], [3, 4]])
+    assert 0.7 < metrics.error_ratio(z) < 1.3  # one realisation, and the stars' errors are correlated
+
+
+def test_seasonal_offsets_are_accounted_for():
+    """Errors that do not average down within a season: ignored they make motions overconfident, modelled they do not."""
+    good, naive, single = [], [], []
+    for k in range(25):
+        rng = np.random.default_rng([4, k])
+        _, ra, dec, sd, true, ex = _patch(rng, n_exp=16)
+        off = rng.normal(size=(25, 4, 2)) * 0.006
+        for i, e in enumerate(ex):
+            e.group = i // 4
+            e.y = e.y + off[e.star, e.group]
+        P = np.einsum("si,ij->sij", sd**2, np.eye(5))
+        for out, g in ((good, 6.0), (naive, 0.0)):
+            J = Joint(ra, dec, ex, np.zeros((25, 5)), P, group_sd=g)
+            C = J.covariance()
+            out += [np.linalg.solve(np.linalg.cholesky(C[s][3:, 3:]), (J.par[s] - true[s])[3:]) for s in range(12, 25)]
+    assert abs(metrics.error_ratio(np.array(good)) - 1) < 0.12 < 0.3 < metrics.error_ratio(np.array(naive)) - 1
+    mjd, g = np.linspace(56500, 58500, 40), np.arange(40) // 10
+    A = geometry.motion_design(RA0, DEC0, mjd)
+    for k in range(300):
+        rng = np.random.default_rng([5, k])
+        par = rng.normal(size=5) * [20, 20, 1, 5, 5]
+        xy = (A @ par + rng.normal(size=(4, 2))[g] * 6) / 1e3 + rng.normal(size=(40, 2)) * 0.005
+        m = fit_motion(xy, np.tile(np.eye(2) * 0.005**2, (40, 1, 1)), mjd, RA0, DEC0, prior=(np.zeros(5), np.diag(np.square(DIFFUSE))), groups=g, group_sd=6.0)
+        single.append(np.linalg.solve(np.linalg.cholesky(m.cov), m.par - par)[3:])
+    assert abs(metrics.error_ratio(np.array(single)) - 1) < 0.08
+
+
+def test_joint_marginalises_covariates():
+    """Adding a colour term to every exposure must not change the solution once each exposure has its own term for it."""
+    rng = np.random.default_rng(6)
+    _, ra, dec, sd, true, ex = _patch(rng, n_exp=6)
+    P = np.einsum("si,ij->sij", sd**2, np.eye(5))
+    color = rng.normal(size=25)
+    for e in ex:
+        e.extra = color[e.star][:, None]
+    a = Joint(ra, dec, ex, np.zeros((25, 5)), P).par
+    for e in ex:
+        e.y = e.y + np.outer(color[e.star], rng.normal(size=2) * 0.5)
+    b = Joint(ra, dec, ex, np.zeros((25, 5)), P).par
+    assert np.allclose(a, b, atol=1e-3 * np.abs(a).max())

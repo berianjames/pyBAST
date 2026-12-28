@@ -21,7 +21,7 @@ def test_project_axes_and_units():
 def test_parallax_factors_match_a_star_at_finite_distance():
     ra, dec, mjd = 123.4, -34.5, 58000.0
     s = SkyCoord(ra * u.deg, dec * u.deg).cartesian.xyz.value
-    e = get_body_barycentric("earth", Time(mjd, format="mjd"), ephemeris="builtin").xyz.to_value("au")
+    e = get_body_barycentric("earth", Time(mjd, format="mjd", scale="tdb"), ephemeris="builtin").xyz.to_value("au")
     plx = 0.1 / g.ARCSEC  # 100 mas in radians = 1/distance in au
     v = s - e * plx
     v /= np.linalg.norm(v)

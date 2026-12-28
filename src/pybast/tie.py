@@ -36,14 +36,20 @@ def _as_cov(S, n):
     raise ValueError(f"covariances must have shape ({n}, 2, 2), ({n}, 2) or ({n},); got {S.shape}")
 
 
-def _basis(p, center, hyper):
-    """Polynomial terms (N, P) in coordinates scaled by plate_scale, and the prior sd of each."""
+def _basis(p, center, hyper, extra=None):
+    """Polynomial terms (N, P) in coordinates scaled by plate_scale, then any per-star covariates, and the prior sd of each."""
     q = (p - center) / hyper.plate_scale
     cols, sd = [], []
     for deg in range(hyper.order + 1):
         for k in range(deg + 1):
             cols.append(q[:, 0] ** (deg - k) * q[:, 1] ** k)
             sd.append(hyper.plate_sd[deg])
+    if extra is not None:
+        extra = np.asarray(extra, float).reshape(len(p), -1)
+        if not np.isfinite(extra).all():
+            raise ValueError("covariates must be finite; give stars with no measured value the typical one")
+        cols += list(extra.T)
+        sd += [hyper.extra_sd] * extra.shape[1]
     return np.stack(cols, 1), np.array(sd, float)
 
 
@@ -100,6 +106,8 @@ class Tie:
     S : (N, 2, 2), (N, 2) or (N,) total measurement covariance of u, arcsec^2 (centroid plus reference error)
     hyper : Hyper
     center : origin of the plate terms; use a fixed point of the detector when hyper.plate_sd is finite
+    extra : (N, k) covariates per star, such as color or magnitude, each given its own marginalised linear term per axis. This is how
+        differential refraction and brightness-dependent centroids are handled. Centre them on typical values.
     robust : treat reference stars as possible outliers (default: whenever hyper.p_out > 0)
     bad : fix which stars are bad instead of inferring it
     """
@@ -107,7 +115,7 @@ class Tie:
     max_ambiguous = 8
     enumerate_below = 100
 
-    def __init__(self, xy, u, S, hyper: Hyper, center=None, robust=None, bad=None):
+    def __init__(self, xy, u, S, hyper: Hyper, center=None, robust=None, bad=None, extra=None):
         self.xy = np.asarray(xy, float).reshape(-1, 2)
         self.n = n = len(self.xy)
         self.u = np.asarray(u, float).reshape(n, 2)
@@ -115,7 +123,8 @@ class Tie:
         self.S = _as_cov(S, n) * hyper.err_scale**2
         self.N = self.S + np.diag(np.square(hyper.jitter))
         self.center = self.xy.mean(0) if center is None else np.asarray(center, float)
-        B, sd = _basis(self.xy, self.center, hyper)
+        B, sd = _basis(self.xy, self.center, hyper, extra)
+        self.n_extra = 0 if extra is None else B.shape[1] - (hyper.order + 1) * (hyper.order + 2) // 2
         self.H = np.kron(B, _I2)
         sd = np.repeat(sd, 2)
         flat = np.isinf(sd)
@@ -124,7 +133,7 @@ class Tie:
         self.n_flat = int(flat.sum())
         if self.n_flat and np.linalg.matrix_rank(self.H[:, flat]) < self.n_flat:
             raise ValueError(f"{n} reference stars cannot constrain {self.n_flat // 2} plate terms per axis without a prior; "
-                             "add stars, lower the order, or give finite plate_sd")
+                             "add stars, lower the order, or give finite plate_sd (and extra_sd)")
         self.y = self.u.ravel()
         self.K1 = kernels.cov(self.xy, self.xy, hyper)
         if hyper.amp_spread > 0:
@@ -220,16 +229,19 @@ class Tie:
         d = mu - m
         return m, np.einsum("cm,cmij->mij", w, C + d[..., :, None] * d[..., None, :])
 
-    def predict(self, xy, S=None, full=False):
+    def predict(self, xy, S=None, full=False, extra=None):
         """Offset u (reference minus measured) at new positions, with its covariance.
 
         Without ``S`` this is the uncertainty of the frame itself. With ``S``, the measurement covariance of the new sources,
         their own noise and the extra scatter are added, giving the uncertainty of each source's reference position.
-        ``full=True`` returns the joint (2M, 2M) covariance of the frame at all points.
+        ``full=True`` returns the joint (2M, 2M) covariance of the frame at all points. ``extra`` holds the new sources' covariates, and is
+        required if the tie was given any.
         """
         p = np.asarray(xy, float).reshape(-1, 2)
         m, h = len(p), self.hyper
-        B, _ = _basis(p, self.center, h)
+        if (0 if extra is None else np.asarray(extra).reshape(m, -1).shape[1]) != self.n_extra:
+            raise ValueError(f"this tie was made with {self.n_extra} covariates per star; give the same ones for the new sources")
+        B, _ = _basis(p, self.center, h, extra)
         Hs = np.kron(B, _I2)
         K1 = kernels.cov(p, self.xy, h)
         mus, covs = [], []

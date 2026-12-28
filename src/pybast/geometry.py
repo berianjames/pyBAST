@@ -34,7 +34,8 @@ def parallax_factors(ra, dec, mjd):
     from astropy.time import Time
 
     t = np.asarray(mjd, float)
-    b = get_body_barycentric("earth", Time(t.ravel(), format="mjd"), ephemeris="builtin").xyz.to_value("au")
+    # TDB instead of UTC: a minute's difference moves the Earth by 1e-5 au, and no leap-second table is needed for future dates
+    b = get_body_barycentric("earth", Time(t.ravel(), format="mjd", scale="tdb"), ephemeris="builtin").xyz.to_value("au")
     x, y, z = b.reshape((3,) + t.shape)
     a, d = np.radians(ra), np.radians(dec)
     east = x * np.sin(a) - y * np.cos(a)

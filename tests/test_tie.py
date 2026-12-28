@@ -204,3 +204,33 @@ def test_many_stars_with_outliers_is_fast_and_right():
     assert T.p_bad[clear].min() > 0.9 and np.mean(T.p_bad[~bad] > 0.5) < 0.01
     r, _, C = T.leave_one_out()
     assert abs(metrics.error_ratio(metrics.whiten(r[~bad], C[~bad])) - 1) < 0.1
+
+
+def test_covariates_remove_refraction_without_overconfidence():
+    """A colour term that changes from exposure to exposure: ignored it biases the tie, marginalised it does not."""
+    z, z0 = [], []
+    for k in range(200):
+        rng = np.random.default_rng([8, k])
+        xy, u, S, truth, _ = simulate.exposure(25, H, rng)
+        c = rng.normal(size=(25, 1))
+        slope = rng.normal(size=2) * 0.05
+        u, truth = u + c * slope, truth + c * slope
+        for out, e in ((z, c), (z0, None)):
+            T = Tie(xy[5:], u[5:], S[5:], H, center=(0, 0), extra=None if e is None else e[5:])
+            m, C = T.predict(xy[:5], extra=None if e is None else e[:5])
+            out.append(metrics.whiten(truth[:5] - m, C))
+    assert abs(metrics.error_ratio(np.concatenate(z)) - 1) < 0.1 and metrics.error_ratio(np.concatenate(z0)) > 1.5
+    with pytest.raises(ValueError, match="covariates per star"):
+        T = Tie(xy, u, S, H, center=(0, 0), extra=c)
+        T.predict(xy)
+
+
+def test_reproduces_eichhorn_and_williams_1963():
+    """For an affine plate solution with n evenly spread stars, the plate terms add 3/n of one star's variance on average, 7/n in the corners."""
+    m = 30
+    g = (np.arange(m) + 0.5) / m * 2 - 1
+    xy = 300 * np.stack(np.meshgrid(g, g), -1).reshape(-1, 2)
+    T = Tie(xy, np.zeros_like(xy), 1e-4, QUIET)
+    v = T.predict(xy)[1][:, 0, 0] / 1e-4 * m**2
+    corner = T.predict([[300.0, 300.0]])[1][0, 0, 0] / 1e-4 * m**2
+    assert np.isclose(v.mean(), 3, rtol=1e-3) and np.isclose(corner, 7, rtol=5e-3)
