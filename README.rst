@@ -37,8 +37,18 @@ Or from the command line::
 a position, parallax and proper motion, and ``pybast.joint.Joint`` solves for every star and exposure of a dense stack at once.
 The model and conventions are in ``docs/design.md``.
 
+How well it works
+-----------------
+
+``experiments/`` tests the predicted errors against the number of reference stars, in simulations, on SDSS Stripe 82 and on DECam, and
+compares them with other ways of making a tie. On stars that a tie has not used, the ratio of actual to predicted error is 0.97 to 0.99
+for 3 to 40 reference stars in SDSS images, and 0.92 to 0.99 for 3 to 20 in DECam images. The scripts there reproduce every number and
+figure of the paper; ``experiments/results/`` keeps the values.
+
 History
 -------
 
-This is a rewrite of the 2012 prototype by Berian James and Joshua Bloom, which is kept in ``legacy/``. That work was funded by NSF
+This is a rewrite of the 2012 prototype by Berian James and Joshua Bloom, which is kept in ``legacy/``; ``examples/`` holds its data and
+scripts, which do not run with this version. The prototype's error bars were about twice too large and its distortion correction had the
+wrong sign, so results made with it should be recomputed. That work was funded by NSF
 grant 0941742.

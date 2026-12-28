@@ -32,6 +32,7 @@ addopts = "-q"
 
 [tool.ruff]
 line-length = 120
+extend-exclude = ["legacy", "examples"]
 src = ["src", "tests"]
 
 [tool.ruff.lint]

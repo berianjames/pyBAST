@@ -70,6 +70,17 @@ def test_recovers_a_known_affine_from_noiseless_data(name, n):
 
 
 @pytest.mark.parametrize("name", NAMES)
+def test_an_affine_added_to_the_data_is_added_to_the_prediction(name):
+    """With noise and ripples too: the prediction moves by exactly that affine, and its error does not change."""
+    rng = np.random.default_rng(17)
+    e, q, A = exposure(25, rng), rng.uniform(0, 200, (6, 2)), rng.normal(0, 5e-3, (2, 2))
+    m, C = M.METHODS[name](e, q, HYPER[name])
+    m2, C2 = M.METHODS[name](dict(e, u=e["u"] + e["xy"] @ A + 0.7), q, HYPER[name])
+    np.testing.assert_allclose(m2 - m, q @ A + 0.7, atol=1e-10)
+    np.testing.assert_allclose(C2, C, rtol=1e-6)
+
+
+@pytest.mark.parametrize("name", NAMES)
 def test_order_of_stars_and_origin_do_not_matter(name):
     rng = np.random.default_rng(2)
     e, q, h = exposure(25, rng), rng.uniform(0, 200, (6, 2)), dict(HYPER[name], query_S=covariances(6, rng), query_mag=rng.uniform(16, 19, 6))
@@ -130,7 +141,7 @@ def test_variance_matches_simulations_of_the_methods_own_model(name):
     if name in ("fit_then_gp", "treegp"):
         field = _smooth_field(xy, h["amp"], M._metric(h), "VK" if name == "treegp" else "M32", rng)
     if name == "local_linear":  # its model: the quoted errors are wrong by one factor for the whole exposure
-        too_small, h["L"] = 1.7, 150.0
+        too_small, h["L"], h["floor"] = 1.7, 150.0, 0.0
     shift, A, frame, star = rng.normal(0, 0.1, 2), rng.normal(0, 1e-4, (2, 2)), [], []
     for _ in range(draws):
         truth = shift + xy @ A.T + field() + scatter * rng.normal(size=(n + m, 2))
@@ -302,6 +313,54 @@ def test_choose_picks_the_polynomial_the_data_need():
         assert M.choose(M.affine_scatter, hypers, sims, n_ref=5)["order"] == order
 
 
+def _with_blunders(rng, n_exposures, share, amp=0.05, n=30):
+    """Exposures with strong smooth distortion, precise stars, and a share of them wrong by about 0.3 arcsec."""
+    out, metric = [], M._metric(dict(ell=[[900.0, 900.0]] * 2))
+    for _ in range(n_exposures):
+        xy, S, bad = rng.uniform(0, 600, (n, 2)), covariances(n, rng, 0.002, 0.005, correlated=False), rng.random(n) < share
+        u = _smooth_field(xy, [amp, amp], metric, "M32", rng)() + rng.normal(0, 0.1, 2) + draw(S, rng) + 0.002 * rng.normal(size=(n, 2))
+        out.append(dict(xy=xy, S=S, u=u + bad[:, None] * 0.3 * rng.choice([-1, 1], (n, 2)), bad=bad))
+    return out
+
+
+@pytest.mark.parametrize("order", [0, 1])
+def test_clipping_finds_blunders_and_spares_the_turbulence(order):
+    """The distortion here is ten times the errors. Clipping on the residuals of a shift would throw most good stars away."""
+    rng, h = np.random.default_rng(18), dict(order=order, amp=[0.05, 0.05], ell=[[900.0, 900.0]] * 2, scatter=[0.002, 0.002], clip=5.0)
+    sims = _with_blunders(rng, 30, 0.1)
+    kept = [np.isin(np.arange(30), M._reject(e, h)) for e in sims]
+    bad = np.concatenate([e["bad"] for e in sims])
+    kept = np.concatenate(kept)
+    assert kept[~bad].mean() > 0.99
+    assert kept[bad].mean() < 0.02
+    e, o = sims[0], rng.permutation(30)
+    assert set(o[M._reject(M.take(e, o), h)]) == set(M._reject(e, h))
+    for name in ("fit_then_gp", "affine_scatter"):  # and the predictions gain from it
+        error = {}
+        for clip in (None, 5.0):
+            r = [np.abs(M.METHODS[name](M.take(s, slice(0, 20)), s["xy"][20:], dict(h, clip=clip))[0] - s["u"][20:])[~s["bad"][20:]] for s in sims]
+            error[clip] = np.median(np.concatenate(r))
+        assert error[5.0] < 0.6 * error[None] if name == "fit_then_gp" else error[5.0] < error[None]
+
+
+def test_training_with_blunders():
+    """A few blunders must not end up in the scatter, nor decide the polynomial order."""
+    sims = _with_blunders(np.random.default_rng(19), 25, 0.03, amp=0.02)
+    plain, robust = (M.fit_then_gp.fit_hyper(sims, clip=c) for c in (None, 5.0))
+    assert (plain["scatter"] > 0.02).all()
+    np.testing.assert_allclose(robust["scatter"], 0.002, atol=0.0015)
+    assert robust["clip"] == 5.0
+    good = [M.take(e, ~e["bad"]) for e in sims]
+    hypers = [M.fit_then_gp.fit_hyper(sims, order=o, clip=5.0) for o in (0, 1)]
+    for n in (5, 20):
+        assert M.choose(M.fit_then_gp, hypers, sims, n)["order"] == M.choose(M.fit_then_gp, hypers, good, n)["order"]
+    # a wildly inflated scatter explains the blunders best, and must not win because of them
+    rng = np.random.default_rng(20)
+    flat = [dict(xy=e["xy"], S=e["S"], u=draw(e["S"], rng) + 0.005 * rng.normal(size=(30, 2)) + 0.3 * e["bad"][:, None]) for e in sims]
+    honest, inflated = (dict(order=1, scatter=[s, s], clip=5.0) for s in (0.005, 0.05))
+    assert M.choose(M.affine_scatter, [inflated, honest], flat, 10) is honest
+
+
 def test_local_linear_rescales_the_whole_error_with_controls_of_similar_brightness():
     rng = np.random.default_rng(13)
     n, wrong = 120, 3.0
@@ -333,7 +392,7 @@ def test_reproduces_the_pilot():
     ratio = [C.metrics(out[0, n])[0]["ratio"][0] for n in (5, 8, 15, None)]
     np.testing.assert_allclose(ratio, [1.87, 1.30, 1.13, 1.10], atol=0.006)
     steps = [C.metrics(p)[0]["ratio"][0] for _, p in C.local_linear_steps()]
-    np.testing.assert_allclose(steps, [1.21, 1.26, 1.19, 1.11, 1.06], atol=0.006)
+    np.testing.assert_allclose(steps, [1.21, 1.26, 1.19, 1.11, 1.06, 1.06], atol=0.006)
 
 
 @needs_pilot

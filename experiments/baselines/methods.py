@@ -73,7 +73,7 @@ def predict_star(method, train, query, query_S, hyper, query_mag=None):
 
 def take(e, k):
     """The stars k of an exposure."""
-    return {name: np.asarray(e[name])[k] for name in ("xy", "u", "S", "mag") if name in e}
+    return {name: np.asarray(e[name])[k] for name in ("xy", "u", "S", "mag", "target") if name in e}
 
 
 def leave_out(e, i):
@@ -106,8 +106,18 @@ def well_posed(xy, limit=60.0):
 
 def choose(method, hypers, exposures, n_ref=None, seed=0):
     """The entry of hypers under which stars of the training exposures, each predicted from n_ref others, have the
-    highest mean log predictive density. This is how a careful user would pick a polynomial order or a kernel."""
-    small = [(e, np.flatnonzero(well_posed(e["xy"]))) for e in thin(exposures, n_ref, seed)]
+    highest mean log predictive density. This is how a careful user would pick a polynomial order or a kernel.
+
+    Stars that the clipping of any entry would reject, judged from the whole exposure, are not scored, though they may
+    still serve as references. Otherwise a few blunders would decide the matter."""
+    marked = []
+    for e in exposures:
+        good = np.ones(len(e["xy"]), bool)
+        for h in hypers:
+            if h.get("clip") is not None:
+                good &= np.isin(np.arange(len(good)), _reject(e, h))
+        marked.append(dict(e, target=good))
+    small = [(e, np.flatnonzero(well_posed(e["xy"]) & e["target"])) for e in thin(marked, n_ref, seed)]
     score = []
     for h in hypers:
         t = 0.0
@@ -116,9 +126,9 @@ def choose(method, hypers, exposures, n_ref=None, seed=0):
                 for i in stars:
                     j = slice(i, i + 1)
                     m, C = predict_star(method, leave_out(e, i), e["xy"][j], e["S"][j], h, e["mag"][j] if "mag" in e else None)
-                    r = e["u"][i] - m[0]
-                    t -= 0.5 * (r @ np.linalg.solve(C[0], r) + np.log(np.linalg.det(C[0])))
-        except (ValueError, np.linalg.LinAlgError):  # too few stars for this order
+                    L = np.linalg.cholesky(C[0])
+                    t -= 0.5 * (np.linalg.solve(L, e["u"][i] - m[0]) ** 2).sum() + np.log(np.diag(L)).sum()
+        except (ValueError, np.linalg.LinAlgError):  # too few stars for this order, or numerically broken
             t = np.nan
         score.append(t)
     return hypers[int(np.nanargmax(score))]
@@ -139,8 +149,9 @@ affine_quoted.fit_hyper = lambda exposures, order=1: dict(order=order)
 
 def affine_scatter(train, query, hyper):
     """affine_quoted plus a fitted extra scatter per star. This is the stand-in for BP3M (affine marginalised, no
-    distortion term) and is kinder than BP3M's own model, which has no extra scatter. hyper: scatter (2,), order."""
-    E = _diag(np.square(hyper["scatter"]))
+    distortion term) and is kinder than BP3M's own model, which has no extra scatter.
+    hyper: scatter (2,), order (1), clip (None; see _reject)."""
+    E, train = _diag(np.square(hyper["scatter"])), take(train, _reject(train, hyper))
     m, C, _ = _tie(train["xy"], train["u"], train["S"] + E, np.atleast_2d(query), hyper.get("order", 1))
     return m, C + E
 
@@ -192,22 +203,39 @@ def _metric(hyper):
     return np.stack([ell[:, 0] ** -2, 0 * ell[:, 0], ell[:, 1] ** -2], axis=1)
 
 
-def _freeze_polynomial(train, q, hyper):
-    """First half of the recipe: a weighted polynomial, which is then treated as known exactly.
+def _reject(train, hyper, shape="M32"):
+    """Indices of the reference stars that survive clipping at hyper["clip"] sigma (None: all of them).
 
-    Weights are 1 / (quoted variance + scatter^2 + poly_floor^2). With clip set, stars beyond clip sigma are dropped and
-    the fit repeated. Returns the prediction at q, the residuals, and the stars kept."""
-    order, clip = hyper.get("order", 1), hyper.get("clip")
-    V = train["S"] + _diag(np.square(hyper["scatter"]) + np.square(hyper.get("poly_floor", 0.0)))
-    keep = np.ones(len(V), bool)
-    while True:
-        m, _, r = _tie(train["xy"][keep], train["u"][keep], V[keep], q, order)
-        if clip is None:
+    The star that disagrees most with the prediction from all the others is dropped, and the rest are judged again, until
+    none is off by more than clip in either coordinate. Fortino+ and Gomes+ also clip on cross-validated residuals.
+    Clipping on the residuals of the polynomial alone would not do: it takes the turbulence itself for outliers. Here the
+    uncertainty of the polynomial is counted, because with few stars the recipe's own errors would condemn good ones."""
+    keep, clip, order = np.arange(len(train["xy"])), hyper.get("clip"), hyper.get("order", 1)
+    if clip is None:
+        return keep
+    s2 = np.einsum("naa->na", train["S"]) + np.square(hyper["scatter"])
+    K = np.zeros((2, len(keep), len(keep)))
+    if "amp" in hyper:
+        K = [hyper["amp"][a] ** 2 * _corr(_r2(train["xy"], train["xy"], _metric(hyper)[a]), hyper.get("shape", shape)) for a in (0, 1)]
+    while len(keep) >= _n_terms(order) + 3:  # with fewer, nothing tells which star is wrong
+        xy, z = train["xy"][keep], 0.0
+        P = _poly(xy, order, *_frame(xy))
+        for a in (0, 1):
+            Vi = np.linalg.inv(K[a][np.ix_(keep, keep)] + np.diag(s2[keep, a]))
+            Q = Vi - Vi @ P @ np.linalg.solve(P.T @ Vi @ P, P.T @ Vi)
+            z = np.maximum(z, np.abs(Q @ train["u"][keep, a]) / np.sqrt(np.diag(Q)))  # leave-one-out error over its sigma
+        if z.max() <= clip:
             break
-        bad = (np.abs(r) / np.sqrt(np.einsum("naa->na", V[keep]))).max(1) > clip
-        if not bad.any() or (~bad).sum() < _n_terms(order) + 2:
-            break
-        keep[np.flatnonzero(keep)[bad]] = False
+        keep = np.delete(keep, z.argmax()) if len(keep) <= 100 else keep[z < max(clip, 0.7 * z.max())]
+    return keep
+
+
+def _freeze_polynomial(train, q, hyper, shape):
+    """First half of the recipe: a weighted polynomial, which is then treated as known exactly. Weights are
+    1 / (quoted variance + scatter^2 + poly_floor^2). Returns the prediction at q, the residuals, and the stars kept."""
+    keep = _reject(train, hyper, shape)
+    V = train["S"][keep] + _diag(np.square(hyper["scatter"]) + np.square(hyper.get("poly_floor", 0.0)))
+    m, _, r = _tie(train["xy"][keep], train["u"][keep], V, q, hyper.get("order", 1))
     return m, r, keep
 
 
@@ -216,11 +244,11 @@ def fit_then_gp(train, query, hyper):
     nothing is added for the uncertainty of the polynomial, which is the recipe's defining approximation.
 
     hyper: amp (2,), ell (2,2) or invlam (2,3), scatter (2,), one entry per coordinate of u; order (1), shape ("M32"),
-    poly_floor (0), clip (None)."""
+    poly_floor (0), clip (None; see _reject)."""
     q = np.atleast_2d(query)
     amp, met, jit, shape = hyper["amp"], _metric(hyper), hyper["scatter"], hyper.get("shape", "M32")
-    mean, r, keep = _freeze_polynomial(train, q, hyper)
-    xy, V, n, m = train["xy"][keep], train["S"][keep] + _diag(np.square(jit)), int(keep.sum()), len(q)
+    mean, r, keep = _freeze_polynomial(train, q, hyper, shape)
+    xy, V, n, m = train["xy"][keep], train["S"][keep] + _diag(np.square(jit)), len(keep), len(q)
     cov = np.tile(_diag(np.square(jit)), (m, 1, 1))
     # the two coordinates only know of each other through correlated measurement errors
     for comps in ([0, 1],) if V[:, 0, 1].any() else ([0], [1]):
@@ -314,18 +342,18 @@ def _neg_log(p, stacks, shape, lmin, objective, floor):
     return t
 
 
-def _fit_shared(exposures, shape, order=1, objective="reml", n_ref=None, tilt=False, distortion=True, poly_floor=0.0, lmin=30.0, max_stars=300, seed=0):
+def _fit_shared(exposures, shape, order=1, objective="reml", n_ref=None, tilt=False, distortion=True, poly_floor=0.0, clip=None, lmin=30.0, max_stars=300, seed=0):
     """Hyperparameters common to a list of exposures, one coordinate of u at a time.
 
     objective  "reml"      marginal likelihood with the polynomial integrated out (what the pilot used)
                "residual"  likelihood of the residuals as if they were the field itself (what the papers do)
                "loo"       the recipe's own leave-one-out predictive density, with n_ref reference stars
+    clip       fit, reject training stars beyond this many sigma (see _reject), and fit again until that changes nothing.
+               Real data need it: without it a few blunders end up in the scatter. It is passed on to the predictions.
     max_stars  a larger exposure is represented by this many of its stars, picked at random, to save time and memory
     """
     if objective not in ("reml", "residual", "loo"):
         raise ValueError(f"unknown objective {objective!r}")
-    if objective == "loo":
-        exposures = thin(exposures, n_ref, seed)
     rng = np.random.default_rng(seed)
     exposures = [take(e, rng.choice(len(e["xy"]), max_stars, replace=False)) if len(e["xy"]) > max_stars else e for e in exposures]
     if distortion:
@@ -333,36 +361,45 @@ def _fit_shared(exposures, shape, order=1, objective="reml", n_ref=None, tilt=Fa
         starts = [np.r_[np.log([a, l, m, 0.008]), 0.0] for a, l, m in ((0.02, 60.0, 200.0), (0.03, 300.0, 300.0), (0.03, 300.0, 60.0))]
     else:
         free, starts = [3], [np.array([-50.0, np.log(300), np.log(300), np.log(0.02), 0.0])]
-    par = []
-    for a in (0, 1):
-        data = _stack(exposures, a, order)
+    last, used, before = [[], []], exposures, None
+    for _ in range(6):
+        par = []
+        for a in (0, 1):
+            data = _stack(thin(used, n_ref, seed) if objective == "loo" else used, a, order)
 
-        def full(v):
-            p = starts[0].copy()
-            p[free] = v
-            return p
+            def full(v):
+                p = starts[0].copy()
+                p[free] = v
+                return p
 
-        def f(v, data=data):
-            p = full(v)
-            prior = 0.5 * (((p[1:3] - np.log(300)) / 1.5) ** 2).sum() + 0.5 * (p[4] / 2) ** 2
-            if objective == "loo":  # nothing else stops the amplitude running away
-                prior += 0.5 * ((p[0] - np.log(0.03)) / 3) ** 2
-            try:
-                return prior + _neg_log(p, data, shape, lmin, objective, poly_floor)
-            except np.linalg.LinAlgError:
-                return 1e12
+            def f(v, data=data):
+                p = full(v)
+                prior = 0.5 * (((p[1:3] - np.log(300)) / 1.5) ** 2).sum() + 0.5 * (p[4] / 2) ** 2
+                if objective == "loo":  # nothing else stops the amplitude running away
+                    prior += 0.5 * ((p[0] - np.log(0.03)) / 3) ** 2
+                try:
+                    return prior + _neg_log(p, data, shape, lmin, objective, poly_floor)
+                except np.linalg.LinAlgError:
+                    return 1e12
 
-        opt = dict(maxiter=1500 if tilt else 800, xatol=1e-2, fatol=1e-2)
-        best = min((minimize(f, s[free], method="Nelder-Mead", options=opt) for s in starts), key=lambda r: r.fun)
-        par.append(_unpack(full(best.x), shape, lmin))
-    amp, met, s = (np.array(x) for x in zip(*par, strict=True))
-    out = dict(order=order, scatter=s)
-    return dict(out, shape=shape, amp=amp, invlam=met, poly_floor=poly_floor) if distortion else out
+            opt = dict(maxiter=1500 if tilt else 800, xatol=1e-2, fatol=1e-2)
+            best = min((minimize(f, s[free], method="Nelder-Mead", options=opt) for s in starts + last[a]), key=lambda r: r.fun)
+            par.append(full(best.x))
+        amp, met, s = (np.array(x) for x in zip(*(_unpack(p, shape, lmin) for p in par), strict=True))
+        out = dict(order=order, scatter=s, clip=clip)
+        if distortion:
+            out.update(shape=shape, amp=amp, invlam=met, poly_floor=poly_floor)
+        used = [take(e, _reject(e, out)) for e in exposures]
+        left = sum(len(e["xy"]) for e in used)
+        if clip is None or left == before:
+            break
+        last, before = [[p] for p in par], left  # an extra start only: blunders may have sent the last fit to a dead end
+    return out
 
 
-def _fit_affine_scatter(exposures, order=1):
+def _fit_affine_scatter(exposures, order=1, clip=None):
     """Extra scatter by marginal likelihood."""
-    return _fit_shared(exposures, "M32", order, distortion=False)
+    return _fit_shared(exposures, "M32", order, distortion=False, clip=clip)
 
 
 def _fit_fit_then_gp(exposures, shape="M32", **kw):
@@ -440,7 +477,7 @@ def treegp_method(train, query, hyper):
     hyper: as fit_then_gp. With at least own_fit_stars (100) stars, treegp refits the kernel to the exposure itself,
     starting from the pooled one and keeping the pooled scatter: see _treegp_own_fit."""
     q = np.atleast_2d(query)
-    mean, r, keep = _freeze_polynomial(train, q, hyper)
+    mean, r, keep = _freeze_polynomial(train, q, hyper, "VK")
     c = train["xy"][keep].mean(0)
     xy, S, met = (train["xy"][keep] - c) / _LENGTH, train["S"][keep], _metric(hyper) * _LENGTH**2
     cov = np.zeros((len(q), 2, 2))
@@ -491,6 +528,11 @@ def _local_fit(xy, u, s2, q, L, skip=None):
     return m, v
 
 
+def _floored(own, floor=0.005, floor_how="added"):
+    """Variances with an error floor, either added in quadrature or taken as a minimum."""
+    return own + floor**2 if floor_how == "added" else np.maximum(own, floor**2)
+
+
 def _clipped_rms(z, clip, about="rms"):
     """rms after dropping values beyond clip times the rms, repeated until nothing more goes; or, about="mad", beyond clip
     times the scatter estimated from the median, once."""
@@ -526,18 +568,19 @@ def _controls(train, q, mag, hyper):
 def local_linear(train, query, hyper):
     """Locally weighted linear tie whose errors are rescaled to match control stars in the same exposure.
 
-    Around each query point a linear fit is made with weights exp(-d^2/2L^2) over the variance, floored at `floor` per
-    coordinate. Every reference star is then predicted from the others in the same way, and f is the clipped rms of its
-    residual over its statistical error, over both coordinates of the control stars. The recipe multiplies the whole
-    error of a target by f, its own centroid noise included: total = f^2 (fit + own). So cov is f^2 fit + (f^2 - 1) own
-    when hyper has query_S (predict_star puts it there), and f^2 fit when it does not.
+    Around each query point a linear fit is made with weights exp(-d^2/2L^2) over the variance, which has an error floor.
+    Every reference star is then predicted from the others in the same way, and f is the clipped rms of its residual over
+    its statistical error, over both coordinates of the control stars. The recipe multiplies the whole error of a target
+    by f, its own centroid noise included: total = f^2 (fit + own). So cov is f^2 fit + (f^2 - 1) own when hyper has
+    query_S (predict_star puts it there), and f^2 fit when it does not.
 
     train holds only reference stars, so the query star plays no part in the fits behind f either.
     hyper: L, floor (0.005), clip (4), min_controls (5); per query star: query_S, query_mag. Other readings of the paper:
-    clip_about ("rms" or "mad"), per_coordinate (False; True gives each coordinate its own f), match_mag (True)."""
+    floor_how ("added" in quadrature, or "minimum"), clip_about ("rms" or "mad"), per_coordinate (False; True gives each
+    coordinate its own f), match_mag (True)."""
     q, S, L = np.atleast_2d(query), train["S"], hyper["L"]
     own = np.einsum("naa->na", S)
-    s2 = np.maximum(own, hyper.get("floor", 0.005) ** 2)
+    s2 = _floored(own, hyper.get("floor", 0.005), hyper.get("floor_how", "added"))
     m, v = _local_fit(train["xy"], train["u"], s2, q, L)
     f = np.ones((len(q), 2))
     if len(S) > 3:
@@ -554,18 +597,18 @@ def local_linear(train, query, hyper):
     return m, cov
 
 
-def _fit_local_linear(exposures, grid=(60.0, 90.0, 150.0), n_ref=None, floor=0.005, seed=0, **kw):
+def _fit_local_linear(exposures, grid=(60.0, 90.0, 150.0), n_ref=None, floor=0.005, floor_how="added", seed=0, **kw):
     """L from the grid with the smallest rms leave-one-out residual of the better measured half of the stars, for ties
     on n_ref stars (all of them if None)."""
     small = thin(exposures, n_ref, seed)
     ok = np.concatenate([well_posed(e["xy"]) for e in small])
-    own = np.concatenate([np.einsum("naa->na", e["S"]) for e in small])
-    good = ok[:, None] & (own <= np.median(own[ok]))
+    own = [np.einsum("naa->na", e["S"]) for e in small]
+    good = ok[:, None] & (np.concatenate(own) <= np.median(np.concatenate(own)[ok]))
     rms = []
     for L in grid:
-        r = [e["u"] - _local_fit(e["xy"], e["u"], np.maximum(np.einsum("naa->na", e["S"]), floor**2), e["xy"], L, np.arange(len(e["xy"])))[0] for e in small]
+        r = [e["u"] - _local_fit(e["xy"], e["u"], _floored(o, floor, floor_how), e["xy"], L, np.arange(len(o)))[0] for e, o in zip(small, own, strict=True)]
         rms.append(np.sqrt(np.mean(np.concatenate(r)[good] ** 2)))
-    return dict(L=float(grid[int(np.nanargmin(rms))]), floor=floor, **kw)
+    return dict(L=float(grid[int(np.nanargmin(rms))]), floor=floor, floor_how=floor_how, **kw)
 
 
 local_linear.fit_hyper = _fit_local_linear

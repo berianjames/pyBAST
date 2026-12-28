@@ -1,6 +1,7 @@
-"""A Rubin-like stack: 30 s visits over years, Gaia stars plus ten times as many fainter ones, turbulence from a random phase screen.
+"""A Rubin-like stack: 30 s visits over ten years, Gaia stars plus three times as many fainter ones, turbulence from a random phase screen.
 
 The distortion is not drawn from the tie's kernel, and the hyperparameters are learned from the simulated data, as they would be for real.
+Five solutions of the same data are compared; see common.py. "repeated" is the sequential one with its last two steps done five times.
 Usage: python experiments/dense/simulate_rubin.py [visits]
 """
 
@@ -10,7 +11,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from common import WIDE, joint, learn, tie_then_fit
+from common import WIDE, joint, learn, sequential, tie_then_fit
 
 from pybast import Hyper, geometry, metrics, simulate
 
@@ -56,12 +57,13 @@ def main(visits=100, seed=1):
     print(f"learned {h} [{time.time() - t0:.0f} s]")
     res = {}
     for name, hy in (("plain", plain), ("tied", h)):
-        par, cov, amps, _ = tie_then_fit(exposures, ra, dec, prior_cov, known, hy)
-        res[name] = (par, cov)
+        *res[name], amps = tie_then_fit(exposures, ra, dec, prior_cov, known, hy)
         print(f"{name} done [{time.time() - t0:.0f} s]")
-    par, cov, _ = joint(exposures, ra, dec, np.zeros((n, 5)), prior_cov, h, amps)
-    res["joint"] = (par, cov)
-    print(f"joint done [{time.time() - t0:.0f} s]\n\nfaint stars (no Gaia prior): rms proper-motion error (mas/yr), rms position error at J2016+ (mas), error ratio")
+    for name, k in (("sequential", 1), ("repeated", 5)):
+        res[name] = sequential(exposures, ra, dec, prior_cov, h, plain, rounds=k)
+        print(f"{name} done [{time.time() - t0:.0f} s]")
+    res["joint"] = joint(exposures, ra, dec, prior_cov, h, amps)
+    print(f"joint done [{time.time() - t0:.0f} s]\n\nfaint stars (no Gaia prior): rms proper-motion error (mas/yr), its error ratio, and that of all five parameters")
     out = {}
     for lo, hi in ((20.8, 21.8), (21.8, 22.8), (22.8, 23.7)):
         k = ~known & (mag >= lo) & (mag < hi)
@@ -70,9 +72,9 @@ def main(visits=100, seed=1):
             g = k & np.isfinite(par[:, 0])
             e = par[g] - true[g]
             z = np.concatenate([np.linalg.solve(np.linalg.cholesky(cov[g]), e[..., None])[..., 0]])
-            row[name] = dict(n=int(g.sum()), pm=float(np.sqrt(np.mean(e[:, 3:] ** 2))), pm_err=float(np.sqrt(np.mean(cov[g][:, [3, 4], [3, 4]]))), ratio=metrics.error_ratio(z))
+            row[name] = dict(n=int(g.sum()), pm=float(np.sqrt(np.mean(e[:, 3:] ** 2))), pm_err=float(np.sqrt(np.mean(cov[g][:, [3, 4], [3, 4]]))), ratio=metrics.error_ratio(metrics.whiten(e[:, 3:], cov[g][:, 3:, 3:])), ratio_all=metrics.error_ratio(z))
         out[f"{lo}-{hi}"] = row
-        print(f"r={lo}-{hi}: n={row['joint']['n']:4d}  " + "  ".join(f"{m}: pm {v['pm']:.3f} (quoted {v['pm_err']:.3f}) ratio {v['ratio']:.2f}" for m, v in row.items()))
+        print(f"r={lo}-{hi}: n={row['joint']['n']:4d}  " + "  ".join(f"{m}: pm {v['pm']:.3f} (quoted {v['pm_err']:.3f}) ratio {v['ratio']:.2f}, all five {v['ratio_all']:.2f}" for m, v in row.items()))
     json.dump(dict(visits=visits, n_gaia=int(n_gaia), n_faint=int(n_faint), hyper=repr(h), table=out), open(OUT / f"rubin_{visits}.json", "w"), indent=1)
 
 

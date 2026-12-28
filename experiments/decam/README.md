@@ -22,13 +22,19 @@ Exposures per year:
 
 E1 was chosen from the DES supernova fields and COSMOS because, of the DES fields, it has the most Gaia stars with G < 20, and hundreds of 150 to 200 s exposures that return to the same pointing within about 30″. COSMOS has more stars, but only 72 r exposures and uneven coverage.
 
+The stars are then cut to those that catalogue flags call clean (`isolate.py`): 440 of 685, of which 369 have enough detections and 151 are in Gaia.
+
 ## Running it
 
 ```bash
 .venv/bin/python experiments/decam/fetch.py all      # about 2 min when the service is quiet; safe to re-run
 .venv/bin/python experiments/decam/check.py          # 10 to 20 s; prints the numbers below
+.venv/bin/python experiments/decam/isolate.py        # which stars are clean, from DES and Gaia flags, never from residuals
+.venv/bin/python experiments/decam/run.py            # prepare, learn, solve, single, few: about 6 min on 16 cores
 .venv/bin/python experiments/decam/fetch.py clean    # verify, then delete data/decam/raw/
 ```
+
+`run.py` takes the optics from the average of the archive's own pixel maps. An earlier version fitted a static map to the known stars, which put withheld stars up to 0.3" off; see "Static maps" in `docs/design.md`.
 
 ## What a joint model of these data must include
 

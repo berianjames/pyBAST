@@ -5,6 +5,7 @@ the pilot, and everything a method learns comes from the half it is not tested o
 pilot's and are the same for every method.
 
     OMP_NUM_THREADS=1 python compare_pilot.py [--procs 6]
+    OMP_NUM_THREADS=1 python compare_pilot.py --unknown-affine 5e-4   (as if the plate of each epoch were unknown)
     OMP_NUM_THREADS=1 python compare_pilot.py --local-linear   (why the full recipe differs from the pilot's version)
 
 Set PYBAST_PILOT if the pilot is not in ~/MyPapers/astrometry-paper/pilot.
@@ -38,8 +39,9 @@ BRIGHT = 0.010  # arcsec; a coordinate counts as bright if its own quoted error 
 # --------------------------------------------------------------------------------------------------------------- data
 
 
-def load():
-    """The pilot's epochs in the form methods.py takes, with Gaia G magnitudes, as two halves."""
+def load(slope=0.0):
+    """The pilot's epochs in the form methods.py takes, with Gaia G magnitudes, as two halves. With slope, each epoch gets
+    a random affine with that rms per element, because SDSS has already calibrated these positions."""
     epochs = pilot.epochs()
     with open(PILOT / "gaia_dr3_field.csv") as f:
         rows = [r for r in csv.DictReader(f) if r["pmra"]]
@@ -51,6 +53,9 @@ def load():
         d = np.hypot(*np.moveaxis(d, -1, 0))  # x + u is the Gaia position at this epoch, so the match is exact
         assert d.min(1).max() < 1e-6
         out.append(dict(xy=e["x"], u=e["u"], S=e["s2"][:, :, None] * np.eye(2), mag=g[d.argmin(1)], mjd=e["mjd"]))
+    rng = np.random.default_rng(77)
+    for e in out:
+        e["u"] = e["u"] + slope * e["xy"] @ rng.normal(size=(2, 2))
     return pilot.halves(out)
 
 
@@ -77,13 +82,13 @@ def joint(train, query, hyper):
     m, C = np.empty((len(q), 2)), np.zeros((len(q), 2, 2))
     for a in (0, 1):
         k = lambda x, y, a=a: hyper["amp"][a] ** 2 * M._corr(M._r2(x, y, met[a]), hyper["shape"])
-        Vi = np.linalg.inv(k(train["xy"], train["xy"]) + np.diag(train["S"][:, a, a] + hyper["scatter"][a] ** 2))
-        K = k(q, train["xy"])
-        G = np.linalg.inv(P.T @ Vi @ P)
-        b = G @ (P.T @ Vi @ train["u"][:, a])
-        R = Q - K @ Vi @ P
-        m[:, a] = Q @ b + K @ Vi @ (train["u"][:, a] - P @ b)
-        C[:, a, a] = hyper["amp"][a] ** 2 + hyper["scatter"][a] ** 2 - np.einsum("mi,ij,mj->m", K, Vi, K) + np.einsum("mi,ij,mj->m", R, G, R)
+        L = np.linalg.cholesky(k(train["xy"], train["xy"]) + np.diag(train["S"][:, a, a] + hyper["scatter"][a] ** 2))
+        A, y, B = np.split(np.linalg.solve(L, np.c_[P, train["u"][:, a], k(train["xy"], q)]), [P.shape[1], P.shape[1] + 1], axis=1)
+        G = np.linalg.inv(A.T @ A)
+        b = G @ A.T @ y
+        R = Q - B.T @ A
+        m[:, a] = (Q @ b + B.T @ (y - A @ b))[:, 0]
+        C[:, a, a] = hyper["amp"][a] ** 2 + hyper["scatter"][a] ** 2 - (B**2).sum(0) + np.einsum("mi,ij,mj->m", R, G, R)
     return m, C
 
 
@@ -98,6 +103,7 @@ ROWS = [
     ("  the same through treegp", "treegp", "treegp", [{}], False),
     ("  hyperparameters tuned at each N", "fit_then_gp", "fit_then_gp", [dict(objective="loo")], True),
     ("local linear + control stars", "local_linear", "local_linear", [{}], True),
+    ("  L may be up to 600 arcsec", "local_linear", "local_linear", [dict(grid=(60.0, 90.0, 150.0, 300.0, 600.0))], True),
     ("shift or affine + scatter", "affine_scatter", "affine_scatter", EITHER, False),
     ("shift or affine frozen, then GP", "fit_then_gp", "fit_then_gp", EITHER, False),
     ("  the same through treegp", "treegp", "treegp", EITHER, False),
@@ -108,9 +114,9 @@ ROWS = [
 _DATA = None
 
 
-def _start():
+def _start(slope=0.0):
     global _DATA
-    _DATA = load()
+    _DATA = load(slope)
 
 
 def _fit(task):
@@ -137,9 +143,9 @@ def _predict(task):
     return np.array(out)
 
 
-def run(rows=ROWS, ns=NS, procs=6):
+def run(rows=ROWS, ns=NS, procs=6, slope=0.0):
     """Fit, choose and predict. Returns {(row number, n): array of _predict} and {(row number, n): hyper used by half}."""
-    with Pool(procs, initializer=_start) as pool:
+    with Pool(procs, initializer=_start, initargs=(slope,)) as pool:
         fits = {}
         for _, _, fitter, cands, per_n in rows:
             for half in (0, 1):
@@ -221,9 +227,10 @@ def local_linear_steps():
             logp = -0.5 * (z**2 + np.log(r[..., 1])).sum(0) - np.log(2 * np.pi) - 2 * np.log(1e3)
             first.append(np.c_[np.full(z.shape[1], 2 * k + h), r[..., 0].T, z.T, logp, r[..., 2].T < BRIGHT**2])
     steps = [(f"the pilot's code (L = {L[0]:.0f}, {L[1]:.0f} arcsec for the two halves)", np.concatenate(first))]
-    kw = dict(per_coordinate=True, clip_about="mad", match_mag=False)
+    kw = dict(per_coordinate=True, clip_about="mad", match_mag=False, floor_how="minimum")
     for label, change in (("query star kept out of its controls' fits too", {}), ("one factor over both coordinates", dict(per_coordinate=False)),
-                          ("beyond 4 sigma means 4 x rms, not 4 x MAD", dict(clip_about="rms")), ("controls within 1.5-2 mag: the full recipe", dict(match_mag=True))):
+                          ("beyond 4 sigma means 4 x rms, not 4 x MAD", dict(clip_about="rms")), ("controls within 1.5-2 mag", dict(match_mag=True)),
+                          ("5 mas floor added in quadrature, not a minimum: the full recipe", dict(floor_how="added"))):
         kw = dict(kw, **change)
         steps.append((label, np.concatenate([_predict(("local_linear", h, None, dict(kw, L=L[h]))) for h in (0, 1)])))
     return steps
@@ -232,6 +239,7 @@ def local_linear_steps():
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--procs", type=int, default=6)
+    ap.add_argument("--unknown-affine", type=float, default=0.0, metavar="SLOPE", help="add a random affine with this rms slope to every epoch")
     ap.add_argument("--local-linear", action="store_true", help="explain the local-linear recipe step by step, and stop")
     args = ap.parse_args()
     if args.local_linear:
@@ -239,9 +247,8 @@ if __name__ == "__main__":
             v = metrics(p)[0]
             print(f"{label:62s} error ratio {v['ratio'][0]:.2f}  coverage {v['cov68'][0]:.0f} / {v['cov95'][0]:.0f}  rms {v['rms'][0]:.1f} mas")
         sys.exit()
-    procs = args.procs
     t = time.time()
-    out, used = run(procs=procs)
+    out, used = run(procs=args.procs, slope=args.unknown_affine)
     report(out)
     print("\nchosen at each N, for the two halves:")
     for r, row in enumerate(ROWS):
@@ -249,4 +256,4 @@ if __name__ == "__main__":
             print(f"{row[0]:42s} polynomial order {[tuple(h['order'] for h in used[r, n]) for n in NS]}")
         elif row[1] == "local_linear":
             print(f"{row[0]:42s} L (arcsec) {[tuple(int(h['L']) for h in used[r, n]) for n in NS]}")
-    print(f"\n{sum(len(p) for p in out.values())} predictions, {len(out[0, None])} per method with all stars; {time.time() - t:.0f} s with {procs} processes")
+    print(f"\n{sum(len(p) for p in out.values())} predictions, {len(out[0, None])} per method with all stars; {time.time() - t:.0f} s with {args.procs} processes")

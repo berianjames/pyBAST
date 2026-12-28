@@ -58,20 +58,23 @@ def _fit_rival(method, exposures, kw):
     return method.fit_hyper(exposures, **kw)
 
 
-def learn_rivals(frames, workers, n_gp=80):
-    """The rivals get the same training frames, and the static and color corrections, which are common to all methods."""
+def learn_rivals(frames, workers, n_gp=80, clip=5.0, local=True):
+    """The rivals get the same training frames, and the static and color corrections, which are common to all methods. Fit-then-GP is tuned
+    twice: with the affine that the published recipe calls for, and with the polynomial order chosen at each number of stars by
+    cross-validation on the training frames, which is the kindest version we know."""
     import methods as M
 
     ex = []
     for f in frames:
         k = f.get("ref", np.ones(len(f["p"]), bool))
         ex.append(dict(xy=f["p"][k], u=f["u"][k], S=f["S"][k], mag=f["G"][k]))
-    jobs = {**{("order", o): (M.fit_then_gp, ex[:n_gp], dict(order=o)) for o in (0, 1, 2)}, **{("local_linear", n): (M.local_linear, ex, dict(n_ref=n)) for n in NS if n >= 5}}
+    jobs = {("order", o): (M.fit_then_gp, ex[:n_gp], dict(order=o, clip=clip)) for o in (0, 1, 2)}
+    if local:
+        jobs.update({("local_linear", n): (M.local_linear, ex, dict(n_ref=n, grid=(60.0, 90.0, 150.0, 300.0, 600.0))) for n in NS if n >= 5})
     with Pool(min(len(jobs), workers)) as p:
         out = dict(zip(jobs, p.starmap(_fit_rival, jobs.values()), strict=True))
-        orders = [{**out.pop(("order", o)), "clip": 4.0} for o in (0, 1, 2)]  # the published recipes clip stars that disagree with the polynomial
+        orders = [out.pop(("order", o)) for o in (0, 1, 2)]
         out["fit_then_gp"] = orders[1]
-        # the kindest version: the order is chosen at each number of stars, by how well training stars are predicted
         out.update(zip([("fit_then_gp chosen", n) for n in NS], p.starmap(M.choose, [(M.fit_then_gp, orders, ex[:n_gp], n) for n in NS]), strict=True))
     for k, v in out.items():
         print(k, {a: np.round(b, 5).tolist() if isinstance(b, np.ndarray) else b for a, b in v.items()})
@@ -152,13 +155,38 @@ def summarise(res, methods, lim=5.0):
                 b = np.sqrt(np.einsum("nii->n", S) / 2) < 0.010
                 sums.append([(z**2).sum(), 2 * len(z), (e[b] ** 2).sum(), 2 * b.sum()])
                 E.append(e), CC.append(C), SS.append(S)
-            q = np.array(sums)
-            t = q[rng.integers(0, len(q), (1000, len(q)))].sum(1)
-            table[m][N] = {**metrics.summary(np.concatenate(E), np.concatenate(CC), np.concatenate(SS)), "beyond5": lost / (q[:, 1].sum() / 2), "ratio_se": float(np.std(np.sqrt(t[:, 0] / t[:, 1]))), "rms_se": float(1e3 * np.std(np.sqrt(t[:, 2] / t[:, 3])))}
+            s = metrics.summary(np.concatenate(E), np.concatenate(CC), np.concatenate(SS))
+            table[m][N] = {**s, "beyond5": lost / s["n"], **_from_sums(np.array(sums), rng), "sums": np.array(sums).tolist()}
+    show(table, methods, lim)
+    return table
+
+
+def _from_sums(q, rng):
+    """Error ratio and rms, with standard errors from resampling fields; q has one row per field: sum z^2, its count, sum e^2, its count."""
+    t = q[rng.integers(0, len(q), (1000, len(q)))].sum(1)
+    a = q.sum(0)
+    return dict(ratio=float(np.sqrt(a[0] / a[1])), ratio_se=float(np.std(np.sqrt(t[:, 0] / t[:, 1]))), rms=float(1e3 * np.sqrt(a[2] / a[3])), rms_se=float(1e3 * np.std(np.sqrt(t[:, 2] / t[:, 3]))))
+
+
+def pool(tables):
+    """One table from several that share no field, such as the two halves of the sky. Tables as read back from JSON."""
+    rng, out = np.random.default_rng(0), {"info": {k: sum(t["info"][k] for t in tables) for k in ("frames", "stars", "detections", "fields")}}
+    out["info"]["blunders"] = sum(t["info"]["blunders"] * t["info"]["detections"] for t in tables) / out["info"]["detections"]
+    for m in tables[0]:
+        if m == "info":
+            continue
+        out[m] = {}
+        for N in tables[0][m]:
+            r = [t[m][N] for t in tables if N in t[m]]
+            n = np.array([x["n"] for x in r], float)
+            out[m][N] = {**{k: float(sum(x[k] * w for x, w in zip(r, n, strict=True)) / n.sum()) for k in ("cov68", "cov95", "ell68", "ell95", "logp", "beyond5")}, "n": int(n.sum()), **_from_sums(np.concatenate([x["sums"] for x in r]), rng)}
+    return out
+
+
+def show(table, methods, lim=5.0):
     print(f"error ratio / rms of bright stars (mas) / % beyond {lim:.0f} sigma\n{'N':28s}" + "".join(f"{n:>17d}" for n in NS))
     for m in methods:
         print(f"{m:28s}" + "".join(f"{table[m][n]['ratio']:6.2f}/{table[m][n]['rms']:5.1f}/{100 * table[m][n]['beyond5']:4.1f} " if n in table[m] else f"{'-':>17s}" for n in NS))
     print("one-dimensional 68.3% / 95.4% coverage")
     for m in methods:
         print(f"{m:28s}" + "".join(f"{100 * table[m][n]['cov68']:9.1f}/{100 * table[m][n]['cov95']:5.1f}  " if n in table[m] else f"{'-':>17s}" for n in NS))
-    return table
