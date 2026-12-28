@@ -7,7 +7,7 @@ grow with hour angle, which follows the season in this field, so without these t
 
 Half of the patch's Gaia stars are "withheld": the solution is told nothing about them, as if Gaia had never seen them. Their fitted
 positions, parallaxes and proper motions are then compared with Gaia DR3 (and later DR4). Three solutions of the same data are compared; see
-experiments/dense/common.py.
+experiments/dense/stacks.py.
 
   python experiments/decam/isolate.py       which stars are clean, from catalog flags
   python experiments/decam/run.py prepare | learn | solve
@@ -33,7 +33,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "experiments" / "dense"), str(ROOT / "experiments")]
 import fewstar
-from common import (
+from stacks import (
     WIDE,
     WORKERS,
     known_noise,

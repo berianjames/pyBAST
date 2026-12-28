@@ -41,9 +41,15 @@ How well it works
 -----------------
 
 ``experiments/`` tests the predicted errors against the number of reference stars, in simulations, on SDSS Stripe 82 and on DECam, and
-compares them with other ways of making a tie. On stars that a tie has not used, the ratio of actual to predicted error is 0.97 to 0.99
-for 3 to 40 reference stars in SDSS images, and 0.92 to 0.99 for 3 to 20 in DECam images. The scripts there reproduce every number and
-figure of the paper; ``experiments/results/`` keeps the values.
+compares them with other ways of making a tie. On stars that a tie has not used, the ratio of actual to predicted error is 0.98 to 1.01
+for 3 to 40 reference stars in SDSS images, and 0.95 to 1.11 for 3 to 20 in DECam images. That is on average: with five stars, single
+exposures range from about 0.8 to 1.3, since a few stars cannot tell how turbulent their exposure was.
+
+Fitting an affine first and running a Gaussian process on the residuals gives a ratio of 1.7 with five stars. Tuned separately for each
+number of stars, with a suitable kernel, that recipe is as honest and as accurate as this one.
+
+The scripts there reproduce every number and figure of the paper, and ``experiments/results/`` keeps the values. ``pytest`` runs the
+tests of the package; ``pytest experiments`` runs those of the experiments.
 
 History
 -------

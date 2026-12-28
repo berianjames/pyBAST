@@ -1,7 +1,7 @@
 """A Rubin-like stack: 30 s visits over ten years, Gaia stars plus three times as many fainter ones, turbulence from a random phase screen.
 
 The distortion is not drawn from the tie's kernel, and the hyperparameters are learned from the simulated data, as they would be for real.
-Five solutions of the same data are compared; see common.py. "repeated" is the sequential one with its last two steps done five times.
+Five solutions of the same data are compared; see stacks.py. "repeated" is the sequential one with its last two steps done five times.
 The only errors that visits share here are those of the Gaia stars; the blocks, seasons and constant offsets found in DECam are left out.
 Usage: python experiments/dense/simulate_rubin.py [visits] [seed]      writes data/simulations/rubin_<visits>_<seed>.json
 """
@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from common import WIDE, joint, learn, sequential, tie_then_fit
+from stacks import WIDE, joint, learn, sequential, tie_then_fit
 
 from pybast import Hyper, geometry, metrics, simulate
 

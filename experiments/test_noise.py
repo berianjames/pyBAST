@@ -6,8 +6,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path[:0] = [str(Path(__file__).resolve().parent / d) for d in ("dense", ".")]
-from common import fit_star
 from noise import learn_noise
+from stacks import fit_star
 
 from pybast import geometry
 

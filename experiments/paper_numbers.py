@@ -78,8 +78,8 @@ def table(prefix, t):
 
 def few_star_table(sdss, decam):
     """The paper's table of error ratios and rms errors."""
-    names = {"joint + plate prior": "Joint, learned plate prior", "joint": "Joint, no plate prior", "no distortion + plate prior": "Affine + scatter, learned plate prior", "no distortion": "Affine + scatter",
-             "fit_then_gp": "Affine fitted first, then GP", "fit_then_gp tuned": "Same, tuned at each $N$", "local_linear": "Locally weighted, rescaled"}
+    names = {"joint + plate prior": "Joint, plate prior", "joint": "Joint, no plate prior", "no distortion + plate prior": "Affine + scatter, plate prior", "no distortion": "Affine + scatter",
+             "fit_then_gp": "Affine first, then GP", "fit_then_gp tuned": "Same, tuned at each $N$", "local_linear": "Locally weighted"}
     out = []
     for title, t in (("SDSS Stripe 82", sdss), ("DECam", decam)):
         out.append(f"\\hline\n\\multicolumn{{{len(NS) + 1}}}{{c}}{{{title}}} \\\\\n\\hline" if out else f"\\multicolumn{{{len(NS) + 1}}}{{c}}{{{title}}} \\\\\n\\hline")
@@ -164,6 +164,8 @@ def main():
             for n in ("3", "4", "5", "8"):
                 put(f"Rival{w}{k}{WORD[int(n)]}", r[n]["ratio"])
             put(f"Rival{w}{k}Min", min(v["ratio"] for v in r.values())), put(f"Rival{w}{k}Max", max(v["ratio"] for v in r.values()))
+    worse = [100 * (q["rival exp"]["fit_then_gp tuned"][n]["rms"] / base[n]["rms"] - 1) for n in ("3", "4", "5", "6")]
+    put("RivalRoughTunedWorseMin", min(worse), "{:.0f}"), put("RivalRoughTunedWorseMax", max(worse), "{:.0f}")
     for n, w in (("5", "Five"), ("20", "Twenty")):
         put(f"Outside{w}", 100 * d["hull"][n]["outside"], "{:.0f}"), put(f"OutsideRatio{w}", d["hull"][n]["ratio_outside"]), put(f"InsideRatio{w}", d["hull"][n]["ratio_inside"])
     put("StrongRatio", d["strength"]["4"]["ratio"]), put("WeakRatio", d["strength"]["0"]["ratio"]), put("StrongAmp", d["strength"]["4"]["amp"] / d["strength"]["2"]["amp"], "{:.1f}")
@@ -237,7 +239,7 @@ def main():
     for row, w in zip(d["table"].values(), ("Bright", "Mid", "Faint"), strict=True):
         for m, v in row.items():
             k = m.title()
-            put(f"Rubin{k}Pm{w}", v["pm"]), put(f"Rubin{k}PmSe{w}", v["pm_se"]), put(f"Rubin{k}Ratio{w}", v["ratio"]), put(f"Rubin{k}All{w}", v["ratio_all"]), put(f"Rubin{k}AllSe{w}", v["ratio_all_se"])
+            put(f"Rubin{k}Pm{w}", v["pm"], "{:.3f}"), put(f"Rubin{k}PmSe{w}", v["pm_se"], "{:.3f}"), put(f"Rubin{k}Ratio{w}", v["ratio"]), put(f"Rubin{k}All{w}", v["ratio_all"]), put(f"Rubin{k}AllSe{w}", v["ratio_all_se"])
             put(f"Rubin{k}Over{w}", 100 * (v["over_joint"] - 1), "{:.0f}"), put(f"Rubin{k}OverSe{w}", 100 * v["over_joint_se"], "{:.0f}")
     f = PAPER / "results.tex"
     body = "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(macros.items()))

@@ -222,13 +222,14 @@ def dense():
     x = np.arange(len(bins))
     S["plain all"] = ("#6a4ce2", "^", (0, (1, 1.2)), "affine + scatter, all stars")
     kw_all = lambda m: dict(kw("plain"), mfc="white", mec=S["plain"][0], ls=S["plain all"][2], mew=0.8, ms=3.6) if m == "plain all" else kw(m)
-    for j, m in enumerate(("plain", "plain all", "tied", "joint")):
+    for j, m in enumerate(("tied", "plain all", "joint")):
         v = [d[f"own track {b}"][m] for b in bins]
-        ax[0].errorbar(x + 0.05 * (j - 1.5), [q["rms"] for q in v], yerr=[q["rms_se"] for q in v], elinewidth=0.8, label=S[m][3] if m == "plain all" else None, **kw_all(m))
+        ax[0].errorbar(x + 0.06 * (j - 1), [q["relative"] for q in v], yerr=[q["relative_se"] for q in v], elinewidth=0.8, label=S[m][3] if m == "plain all" else None, **kw_all(m))
     ax[0].set_xticks(x, [b.replace("-", "–") for b in bins])
-    ax[0].set_ylim(0, 24)
+    ax[0].axhline(1, color=S["plain"][0], ls=S["plain"][2], lw=1.4)
+    ax[0].set_ylim(0.75, 1.05)
     ax[0].set_xlabel("$G$ (mag)")
-    ax[0].set_ylabel("rms error in one exposure (mas)")
+    ax[0].set_ylabel("rms error relative to affine tie")
     ax[0].set_title("DECam", fontsize=9)
     from simulate_rubin import pooled
 
