@@ -30,7 +30,8 @@ STYLE = {
     "joint": dict(color="#00b894", marker="s", ls="-", label="joint, no plate prior"),
     "no distortion": dict(color="#6a4ce2", marker="^", ls="--", label="affine + scatter"),
     "fit_then_gp": dict(color="#f47230", marker="D", ls="-.", label="affine fitted first, then GP"),
-    "fit_then_gp chosen": dict(color="#f47230", marker="D", ls=(0, (1, 1.2)), mfc="white", label="same, order chosen at each $N$"),
+    "fit_then_gp tuned": dict(color="#f47230", marker="D", ls=(0, (1, 1.2)), mfc="white", label="same, tuned at each $N$"),
+    "no distortion + plate prior": dict(color="#6a4ce2", marker="^", ls=(0, (1, 1.2)), mfc="white", label="affine + scatter, plate prior"),
     "local_linear": dict(color="#f2a600", marker="v", ls=":", label="locally weighted, rescaled"),
 }
 plt.rcParams.update({"font.family": "STIXGeneral", "mathtext.fontset": "stix", "font.size": 8.5, "axes.labelsize": 9, "axes.edgecolor": SOFT, "axes.linewidth": 0.6, "axes.labelcolor": INK, "text.color": INK,
@@ -80,7 +81,7 @@ def honest(ax, top):
 def sims():
     worlds = [("model", "Distortion from the assumed kernel"), ("screen", "Random phase screen"), ("outliers", "Phase screen, 3% bad stars")]
     fig, ax = plt.subplots(2, 3, figsize=(FULL, 4.0), sharex=True, sharey="row")
-    M = ["fit_then_gp", "fit_then_gp chosen", "no distortion", "joint", "joint + plate prior"]
+    M = ["fit_then_gp", "fit_then_gp tuned", "no distortion", "joint", "joint + plate prior"]
     for j, (w, title) in enumerate(worlds):
         t = json.load(open(DATA / "simulations" / f"{w}.json"))["table"]
         lines(ax[0, j], t, M, "ratio", "ratio_se")
@@ -111,7 +112,7 @@ def tables():
 
 def fewstar():
     fig, ax = plt.subplots(2, 2, figsize=(FULL, 4.6), sharex=True, sharey="row")
-    M = ["local_linear", "fit_then_gp", "fit_then_gp chosen", "no distortion", "joint", "joint + plate prior"]
+    M = ["local_linear", "fit_then_gp", "fit_then_gp tuned", "no distortion", "no distortion + plate prior", "joint", "joint + plate prior"]
     for j, (t, title) in enumerate(zip(tables(), ("SDSS Stripe 82 (drift scan, 54 s)", "DECam (60–300 s)"), strict=True)):
         lines(ax[0, j], t, M, "ratio", "ratio_se")
         lines(ax[1, j], t, M, "rms", "rms_se")
@@ -184,9 +185,10 @@ def map():
     g = [np.linspace(f["p"][:, i].min() - 5, f["p"][:, i].max() + 5, 60) for i in (0, 1)]
     q = np.stack(np.meshgrid(*g), -1).reshape(-1, 2)
     zero = np.zeros((len(q), 2, 2))
-    train = dict(xy=f["p"][a], u=f["u"][a], S=f["S"][a], mag=f["G"][a])
+    q2 = R["err_scale"] ** 2
+    train = dict(xy=f["p"][a], u=f["u"][a], S=q2 * f["S"][a], mag=f["G"][a])
     ours = lambda h, x, S, z: Tie(f["p"][a], f["u"][a], f["S"][a], h, center=f["center"], extra=f["extra"][a]).predict(x, S, extra=z)
-    show = [("Affine fitted first, then GP", lambda x, S, z: M.predict_star(M.fit_then_gp, train, x, S, R["fit_then_gp"], np.full(len(x), 17.0))),
+    show = [("Affine fitted first, then GP", lambda x, S, z: M.predict_star(M.fit_then_gp, train, x, q2 * S, R["fit_then_gp"], np.full(len(x), 17.0))),
             ("Joint, no plate prior", lambda x, S, z: ours(H["joint"], x, S, z)), ("Joint, learned plate prior", lambda x, S, z: ours(H["joint + plate prior"], x, S, z))]
     cmap = LinearSegmentedColormap.from_list("one hue", ["#f2f7fe", "#9cc4f4", "#257de0", "#12417a", "#08203d"])
     fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.75), sharex=True, sharey=True, layout="constrained")
@@ -218,20 +220,23 @@ def dense():
     d = json.load(open(DATA / "decam" / "single.json"))
     bins = ("15-18", "18-19", "19-20", "20-21.5")
     x = np.arange(len(bins))
-    for j, m in enumerate(("plain", "tied", "joint")):
+    S["plain all"] = ("#6a4ce2", "^", (0, (1, 1.2)), "affine + scatter, all stars")
+    kw_all = lambda m: dict(kw("plain"), mfc="white", mec=S["plain"][0], ls=S["plain all"][2], mew=0.8, ms=3.6) if m == "plain all" else kw(m)
+    for j, m in enumerate(("plain", "plain all", "tied", "joint")):
         v = [d[f"own track {b}"][m] for b in bins]
-        ax[0].errorbar(x + 0.06 * (j - 1), [q["rms"] for q in v], yerr=[q["rms_se"] for q in v], elinewidth=0.8, **kw(m))
+        ax[0].errorbar(x + 0.05 * (j - 1.5), [q["rms"] for q in v], yerr=[q["rms_se"] for q in v], elinewidth=0.8, label=S[m][3] if m == "plain all" else None, **kw_all(m))
     ax[0].set_xticks(x, [b.replace("-", "–") for b in bins])
     ax[0].set_ylim(0, 24)
     ax[0].set_xlabel("$G$ (mag)")
     ax[0].set_ylabel("rms error in one exposure (mas)")
     ax[0].set_title("DECam", fontsize=9)
-    f = sorted((DATA / "simulations").glob("rubin_*.json"), key=lambda p: int(p.stem.split("_")[1]))[-1]
-    t = json.load(open(f))["table"]
+    from simulate_rubin import pooled
+
+    t = pooled()["table"]
     x = np.arange(len(t))
-    for m in S:
-        ax[1].plot(x, [r[m]["pm"] for r in t.values()], label=S[m][3], **kw(m))
-        ax[2].plot(x, [r[m]["ratio_all"] for r in t.values()], **kw(m))
+    for m in ("plain", "tied", "sequential", "repeated", "joint"):
+        ax[1].errorbar(x, [r[m]["pm"] for r in t.values()], yerr=[r[m]["pm_se"] for r in t.values()], elinewidth=0.8, label=S[m][3], **kw(m))
+        ax[2].errorbar(x, [r[m]["ratio_all"] for r in t.values()], yerr=[r[m]["ratio_all_se"] for r in t.values()], elinewidth=0.8, **kw(m))
     ax[1].set_ylim(0, 1)
     ax[1].set_ylabel("rms proper-motion error (mas yr$^{-1}$)")
     ax[2].axhline(1, color=INK, lw=0.7)
@@ -244,7 +249,8 @@ def dense():
     for a in ax:
         a.grid(axis="y", color=GRID, lw=0.5)
         a.set_axisbelow(True)
-    fig.legend(*ax[1].get_legend_handles_labels(), loc="upper center", ncol=5, bbox_to_anchor=(0.5, 1.09), columnspacing=1.2, handlelength=2.4)
+    h, lab = (a + b for a, b in zip(ax[1].get_legend_handles_labels(), ax[0].get_legend_handles_labels(), strict=True))
+    fig.legend(h, lab, loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.15), columnspacing=1.4, handlelength=2.4)
     fig.tight_layout(w_pad=1.2)
     save(fig, "dense")
 

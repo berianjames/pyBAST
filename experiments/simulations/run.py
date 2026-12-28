@@ -2,7 +2,8 @@
 
 Three worlds:
   model     distortion drawn from the assumed kernel, hyperparameters known
-  screen    distortion from a curl-free random phase screen that is not one of our kernels; hyperparameters learned from training exposures
+  screen    distortion from a curl-free random phase screen that is not one of our kernels; hyperparameters learned from training exposures,
+            except the size of bad stars' errors, which is given
   outliers  as `screen`, with 3% of the reference stars wrong by about 0.3 arcsec
 
 Every method is given the same exposures and is scored on what it says about a bright star it has not used: the error is the star's
@@ -35,13 +36,13 @@ WORKERS = int(os.environ.get("WORKERS", 14))
 TRUE = Hyper(amp=(0.02, 0.02), scale=(300.0, 300.0), jitter=(0.004, 0.004), amp_spread=0.5, plate_sd=(0.10, 0.04))
 NS = (3, 4, 5, 6, 8, 12, 20, 40, 100, 300)
 QUERY = 10
-METHODS = ("fit_then_gp", "fit_then_gp chosen", "no distortion", "joint", "joint + plate prior")
-NEEDS_NO_AFFINE = ("joint + plate prior", "fit_then_gp chosen")  # the only ones that can work with three stars
+METHODS = ("fit_then_gp", "fit_then_gp tuned", "no distortion", "joint", "joint + plate prior")
+NEEDS_NO_AFFINE = ("joint + plate prior", "fit_then_gp tuned")  # the only ones that can work with three stars
 
 
 def exposure(world, n, rng):
     h = replace(TRUE, p_out=0.03, sig_out=0.3) if world == "outliers" else TRUE
-    d = None if world == "model" else simulate.turbulence(0.02 * np.exp(0.5 * rng.normal()), rng)
+    d = None if world == "model" else simulate.turbulence(0.02 * np.exp(0.5 * rng.normal()), rng, inner=500.0)  # correlation falls to 1/e at about 280 arcsec
     return simulate.exposure(n, h, rng, distortion=d)
 
 
@@ -78,7 +79,7 @@ def learn(world):
         start = Hyper(amp=(0.03, 0.03), scale=(200.0, 200.0), jitter=(0.008, 0.008), amp_spread=0.3, plate_sd=(0.3, 0.1), p_out=0.02 if rb else 0.0)
         full = fit_hyper(train, start, robust=rb, workers=WORKERS).hyper
         nod = fit_hyper(train, replace(full.without_distortion().flat()), free=("jitter",), robust=rb, workers=WORKERS).hyper
-    R = fewstar.learn_rivals([dict(p=e[0], u=e[1], S=e[2], G=np.full(len(e[0]), 18.0)) for e in train], WORKERS, clip=5.0 if rb else None, local=False)
+    R = fewstar.learn_rivals([dict(p=e[0], u=e[1], S=e[2], G=np.full(len(e[0]), 18.0)) for e in train], WORKERS, clip=5.0 if rb else None, local=False, err_scale=1.0)
     return {"joint + plate prior": full, "joint": full.flat(), "no distortion": nod, "rivals": R}
 
 

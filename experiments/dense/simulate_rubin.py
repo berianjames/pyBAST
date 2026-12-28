@@ -2,7 +2,8 @@
 
 The distortion is not drawn from the tie's kernel, and the hyperparameters are learned from the simulated data, as they would be for real.
 Five solutions of the same data are compared; see common.py. "repeated" is the sequential one with its last two steps done five times.
-Usage: python experiments/dense/simulate_rubin.py [visits]
+The only errors that visits share here are those of the Gaia stars; the blocks, seasons and constant offsets found in DECam are left out.
+Usage: python experiments/dense/simulate_rubin.py [visits] [seed]      writes data/simulations/rubin_<visits>_<seed>.json
 """
 
 import json
@@ -41,7 +42,7 @@ def main(visits=100, seed=1):
     true = rng.normal(size=(n, 5)) * np.minimum(sd, [40, 40, 0.5, 8, 8])
     exposures = []
     for mjd in np.sort(rng.uniform(61000, 61000 + 3652, visits)):
-        screen = simulate.turbulence(0.018 * np.exp(0.4 * rng.normal()), rng, outer=3000.0)
+        screen = simulate.turbulence(0.018 * np.exp(0.4 * rng.normal()), rng, outer=3000.0, inner=600.0)  # correlation falls to 1/e at about 6 arcmin
         up = rng.random(n) < 0.93
         s = np.flatnonzero(up)
         p = pos[s]
@@ -75,7 +76,26 @@ def main(visits=100, seed=1):
             row[name] = dict(n=int(g.sum()), pm=float(np.sqrt(np.mean(e[:, 3:] ** 2))), pm_err=float(np.sqrt(np.mean(cov[g][:, [3, 4], [3, 4]]))), ratio=metrics.error_ratio(metrics.whiten(e[:, 3:], cov[g][:, 3:, 3:])), ratio_all=metrics.error_ratio(z))
         out[f"{lo}-{hi}"] = row
         print(f"r={lo}-{hi}: n={row['joint']['n']:4d}  " + "  ".join(f"{m}: pm {v['pm']:.3f} (quoted {v['pm_err']:.3f}) ratio {v['ratio']:.2f}, all five {v['ratio_all']:.2f}" for m, v in row.items()))
-    json.dump(dict(visits=visits, n_gaia=int(n_gaia), n_faint=int(n_faint), hyper=repr(h), table=out), open(OUT / f"rubin_{visits}.json", "w"), indent=1)
+    json.dump(dict(visits=visits, seed=seed, n_gaia=int(n_gaia), n_faint=int(n_faint), hyper=repr(h), table=out), open(OUT / f"rubin_{visits}_{seed}.json", "w"), indent=1)
+
+
+def pooled(visits=150):
+    """All stacks with this many visits together: mean square errors and ratios over all their stars, with standard errors from the scatter
+    between stacks."""
+    D = [json.load(open(f)) for f in sorted(OUT.glob(f"rubin_{visits}_*.json"))]
+    out = {}
+    for b in D[0]["table"]:
+        out[b] = {}
+        for m in D[0]["table"][b]:
+            r = [d["table"][b][m] for d in D]
+            n = np.array([x["n"] for x in r], float)
+            out[b][m] = dict(n=int(n.sum()))
+            for q in ("pm", "pm_err", "ratio", "ratio_all"):
+                v = np.array([x[q] for x in r])
+                out[b][m][q], out[b][m][q + "_se"] = float(np.sqrt((n * v**2).sum() / n.sum())), float(v.std(ddof=1) / np.sqrt(len(v)))
+            v = np.array([x["pm"] / d["table"][b]["joint"]["pm"] for x, d in zip(r, D, strict=True)])
+            out[b][m]["over_joint"], out[b][m]["over_joint_se"] = float(v.mean()), float(v.std(ddof=1) / np.sqrt(len(v)))
+    return dict(visits=visits, stacks=len(D), n_gaia=float(np.mean([d["n_gaia"] for d in D])), n_faint=float(np.mean([d["n_faint"] for d in D])), table=out)
 
 
 if __name__ == "__main__":

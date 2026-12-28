@@ -63,6 +63,29 @@ WHERE ra >= 339.9800 AND ra < 340.4800 AND dec BETWEEN -1.32 AND 1.32
 
 67,909 sources, the same as the archive's own `COUNT(*)`. All of them are kept until matching, whatever their quality.
 
+## Gaia DR4
+
+`unseal.py fetch` read 13 columns of `GaiaSource` for the stars with predictions, from ESA's public bulk files (`https://cdn.gea.esac.esa.int/Gaia/gdr4`), without a login. It used `dr4kit`, a separate reader that fetches only the needed pages; it is not part of this repository. The archive gives the same rows:
+
+```sql
+SELECT source_id, ra, ra_error, dec, dec_error, ref_epoch, parallax, parallax_error, pmra, pmra_error, pmdec, pmdec_error, pmra_pmdec_corr,
+       phot_g_mean_mag, ruwe
+FROM gaiadr4.gaia_source WHERE source_id IN (<ids in predictions.parquet, or predictions_b.parquet>)
+```
+
+(The table name is our assumption: the archive was overloaded when we tried it on 2026-12-28.) Save the result as `data/stripe82/dr4.parquet` or `dr4_b.parquet` and run `unseal.py compare`.
+
+| | first half | second half |
+|---|---|---|
+| test stars | 14,342 | 14,496 |
+| with 15 epochs or more, so predicted | 11,345 | 11,526 |
+| not in DR4 under the same `source_id` | 121 | 74 |
+| no proper motion in DR4 | 85 | 82 |
+| RUWE of 1.4 or more in DR4 | 66 | 69 |
+| compared | 11,073 | 11,301 |
+
+`dr4_cuts.py` repeats the comparison without the 5 sigma cut and with the stars of high RUWE.
+
 ## Matching and cuts
 
 1. Runs 106 and 206 (coadds) are left out. Frames inside patches: 11,230. Clean SDSS point sources in them: 1,888,954.
