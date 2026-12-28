@@ -59,11 +59,15 @@ _PRIOR = {"amp": (np.log(0.02), 2.0), "scale": (np.log(300.0), 1.5), "jitter": (
           "amp_spread": (np.log(0.4), 0.8)}
 
 
+def _n_plate(h):
+    return int(np.isfinite(h.plate_sd).sum())
+
+
 def _pack(h, free):
     v = []
     for name in free:
-        if name == "plate_sd":
-            v += [np.log(s) for s in h.plate_sd]
+        if name == "plate_sd":  # degrees with no prior stay without one
+            v += [np.log(s) for s in h.plate_sd if np.isfinite(s)]
         elif name in ("angle", "rho"):
             v.append(np.arctanh(h.rho) if name == "rho" else h.angle)
         else:
@@ -75,8 +79,9 @@ def _unpack(v, h, free):
     kw, i = {}, 0
     for name in free:
         if name == "plate_sd":
-            n = len(h.plate_sd)
-            kw[name] = tuple(float(x) for x in np.exp(v[i:i + n]))
+            new = iter(np.exp(v[i:]))
+            kw[name] = tuple(float(next(new)) if np.isfinite(s) else INF for s in h.plate_sd)
+            n = _n_plate(h)
         elif name in ("angle", "rho"):
             n = 1
             kw[name] = float(np.tanh(v[i])) if name == "rho" else float(v[i])
@@ -94,14 +99,14 @@ def _bounds(h, free):
         if name in ("angle", "rho"):
             b.append((-1.6, 1.6))
         else:
-            b += [tuple(np.log(_BOUNDS[name]))] * (len(h.plate_sd) if name == "plate_sd" else _LOG[name])
+            b += [tuple(np.log(_BOUNDS[name]))] * (_n_plate(h) if name == "plate_sd" else _LOG[name])
     return b
 
 
 def _logprior(v, h, free):
     lp, i = 0.0, 0
     for name in free:
-        n = len(h.plate_sd) if name == "plate_sd" else _LOG.get(name, 1)
+        n = _n_plate(h) if name == "plate_sd" else _LOG.get(name, 1)
         if name in _PRIOR:
             m, s = _PRIOR[name]
             lp -= 0.5 * float(np.sum(((v[i:i + n] - m) / s) ** 2))
@@ -152,7 +157,8 @@ def fit_hyper(exposures, start=None, free=("amp", "scale", "jitter", "amp_spread
     """Learn hyperparameters by maximising the summed marginal likelihood of many exposures.
 
     ``exposures`` is a list of (xy, u, S) or (xy, u, S, center) tuples as taken by :class:`pybast.Tie`. Each exposure's plate terms, and
-    its own distortion amplitude if ``amp_spread`` is free, are marginalised. With ``robust``, stars judged bad under the
+    its own distortion amplitude if ``amp_spread`` is free, are marginalised. A degree whose starting ``plate_sd`` is infinite keeps no
+    prior, which is right for the shift when the pointing is unknown. With ``robust``, stars judged bad under the
     current hyperparameters are down-weighted and ``p_out`` is re-estimated between rounds.
     """
     from concurrent.futures import ProcessPoolExecutor
@@ -161,8 +167,8 @@ def fit_hyper(exposures, start=None, free=("amp", "scale", "jitter", "amp_spread
 
     exposures = [tuple(e) for e in exposures]
     h = start or Hyper(plate_sd=(0.1, 0.03), amp_spread=0.4, p_out=0.02 if robust else 0.0)
-    if "plate_sd" in free and not np.all(np.isfinite(h.plate_sd)):
-        raise ValueError("plate_sd is free but starts infinite; give finite starting values or drop it from `free`")
+    if "plate_sd" in free and not _n_plate(h):
+        raise ValueError("plate_sd is free but has no finite starting value; give one for each degree that should get a prior")
     n, hist = len(exposures), []
     chunks = [list(range(n))[i::max(1, workers)] for i in range(max(1, workers))]
     chunks = [c for c in chunks if c]

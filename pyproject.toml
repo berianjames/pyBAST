@@ -37,3 +37,6 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["E501", "E702", "E701", "E731", "E741"]
+
+[tool.ruff.lint.per-file-ignores]
+"experiments/**" = ["E402", "B023"]

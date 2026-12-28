@@ -190,3 +190,17 @@ def test_too_few_stars():
 def test_a_finite_plate_prior_needs_the_nominal_map():
     with pytest.raises(ValueError, match="nominal map"):
         tie_catalogs(np.arange(4.0), np.arange(4.0) ** 2, 0.1, 0.1, dict(ra=np.zeros(4), dec=np.zeros(4), parallax=np.zeros(4), pmra=np.zeros(4), pmdec=np.zeros(4), **{k + "_error": np.ones(4) for k in ("ra", "dec", "parallax", "pmra", "pmdec")}), 57000.0, H)
+
+
+def test_many_stars_with_outliers_is_fast_and_right():
+    import time
+
+    h = replace(H.flat(), p_out=0.03, sig_out=0.5, amp_spread=0.3)
+    xy, u, S, truth, bad = simulate.exposure(600, h, np.random.default_rng(11))
+    t0 = time.time()
+    T = Tie(xy, u, S, h)
+    assert time.time() - t0 < 10
+    clear = bad & (np.abs(u - truth).max(1) > 0.25)
+    assert T.p_bad[clear].min() > 0.9 and np.mean(T.p_bad[~bad] > 0.5) < 0.01
+    r, _, C = T.leave_one_out()
+    assert abs(metrics.error_ratio(metrics.whiten(r[~bad], C[~bad])) - 1) < 0.1

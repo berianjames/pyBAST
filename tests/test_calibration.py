@@ -63,3 +63,13 @@ def test_hyperparameters_are_recovered():
     assert 0.6 < np.mean(h.amp) / 0.02 < 1.6
     assert 0.5 < np.mean(h.scale) / 250 < 2.0
     assert 0.6 < h.plate_sd[0] / 0.1 < 1.6 and 0.6 < h.plate_sd[1] / 0.04 < 1.6
+
+
+def test_the_shift_can_stay_free_while_the_linear_terms_get_a_prior():
+    train = [simulate.exposure(20, H, np.random.default_rng([6, k]))[:3] + (np.zeros(2),) for k in range(40)]
+    train = [(x, u + 5.0 * np.random.default_rng(k).normal(size=2), S, c) for k, (x, u, S, c) in enumerate(train)]  # unknown pointing
+    inf = float("inf")
+    h = fit_hyper(train, replace(H, plate_sd=(inf, 0.2)), free=("plate_sd",), robust=False).hyper
+    assert h.plate_sd[0] == inf and 0.6 < h.plate_sd[1] / 0.04 < 1.6
+    with pytest.raises(ValueError, match="no finite starting value"):
+        fit_hyper(train, H.flat(), robust=False)

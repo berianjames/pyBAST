@@ -105,6 +105,7 @@ class Tie:
     """
 
     max_ambiguous = 8
+    enumerate_below = 100
 
     def __init__(self, xy, u, S, hyper: Hyper, center=None, robust=None, bad=None):
         self.xy = np.asarray(xy, float).reshape(-1, 2)
@@ -161,21 +162,26 @@ class Tie:
         lz = np.array([s.logz for s in states]) + lw
         can_leave_one_out = 2 * (self.n - 1) >= self.n_flat + 2
         if self.robust and bad is None and can_leave_one_out:
-            cur, best = none, states[int(np.argmax(lz))]
-            pb = self._p_bad(best)
-            for _ in range(self.n):  # flip the most discrepant star, one at a time
+            cur, q = none, int(np.argmax(lz))
+            pb = self._p_bad(states[q])
+            few = self.n <= self.enumerate_below
+            for _ in range(self.n):
                 wrong = np.where(cur, 0.5 - pb, pb - 0.5)
-                k = int(np.argmax(wrong))
-                if wrong[k] <= 0:
+                if wrong.max() <= 0:
                     break
                 cur = cur.copy()
+                # one star at a time when stars are few, so that an outlier cannot make good stars look bad; in bulk when they are many
+                k = np.argmax(wrong) if few else wrong > min(0.49, wrong.max() - 1e-9)
                 cur[k] = ~cur[k]
                 if cur.sum() > max(1, self.n // 3):
                     break
-                trial = [self._state(a, cur) for a in f]
-                best = trial[int(np.argmax([s.logz + w for s, w in zip(trial, lw, strict=True)]))]
-                pb = self._p_bad(best)
-            unsure = np.flatnonzero((pb > 2e-3) & (pb < 1 - 2e-3))
+                # an outlier inflates the apparent distortion, so the amplitude is chosen again after each change
+                near = range(max(0, q - 1), min(len(f), q + 2)) if len(f) > 1 else range(1)
+                trial = {i: self._state(f[i], cur) for i in near}
+                q = max(trial, key=lambda i: trial[i].logz + lw[i])
+                pb = self._p_bad(trial[q])
+            # stars that could be either are summed over both ways; with many stars none matters enough for that
+            unsure = np.flatnonzero((pb > 2e-3) & (pb < 1 - 2e-3)) if few else np.zeros(0, int)
             unsure = unsure[np.argsort(-np.minimum(pb, 1 - pb)[unsure])][: self.max_ambiguous]
             base = cur.copy()
             states, prior = [], []
