@@ -25,6 +25,7 @@ from pybast import Tie, fit_hyper, geometry
 from pybast.joint import DIFFUSE, Exposure, Joint
 from pybast.motion import fit_motion
 
+EPOCH = geometry.MJD_J2017_5  # star parameters are positions at the reference epoch of Gaia DR4
 WIDE = np.diag(np.square(DIFFUSE))
 WORKERS = int(os.environ.get("WORKERS", 14))
 I2 = np.eye(2)
@@ -32,7 +33,7 @@ I2 = np.eye(2)
 
 def track_cov(e, ra, dec, cov, s):
     """Covariance (arcsec^2) of the tracks of stars s at the exposure's date."""
-    A = geometry.motion_design(ra[s], dec[s], np.full(len(s), e["mjd"]), geometry.MJD_J2016)
+    A = geometry.motion_design(ra[s], dec[s], np.full(len(s), e["mjd"]), EPOCH)
     return np.einsum("nij,njk,nlk->nil", A, cov[s], A) / 1e6
 
 
@@ -116,14 +117,14 @@ def known_noise(exposures, ra, dec, prior_cov, known, h):
 
 def fit_star(d, C, t, ra, dec, block=None, season=None, noise=None, prior=WIDE):
     """Motion of one star from its tied positions d (arcsec) with covariances C. With a noise model, the star's own scatter sets its errors."""
-    m = fit_motion(d, C, t, ra, dec, prior=(np.zeros(5), prior))
+    m = fit_motion(d, C, t, ra, dec, prior=(np.zeros(5), prior), mjd0=EPOCH)
     if noise is None:
         return m.par, m.cov, None
     par, v = m.par, 1e6 * np.einsum("nii->n", C) / 2
-    A = geometry.motion_design(ra, dec, t, geometry.MJD_J2016)
+    A = geometry.motion_design(ra, dec, t, EPOCH)
     for _ in range(3):
         q = star_noise(1e3 * d - A @ par, v, block, season, t, frac=noise.frac, spread=noise.spread)
-        m = fit_motion(q.mean / 1e3, (q.var + q.block_sd**2)[:, None, None] * I2 / 1e6, q.t, ra, dec, prior=(-par, prior), groups=q.season, group_sd=float(noise.season(q.block_sd)))
+        m = fit_motion(q.mean / 1e3, (q.var + q.block_sd**2)[:, None, None] * I2 / 1e6, q.t, ra, dec, prior=(-par, prior), mjd0=EPOCH, groups=q.season, group_sd=float(noise.season(q.block_sd)))
         par = par + m.par
     return par, m.cov, q
 
@@ -170,7 +171,7 @@ def joint(exposures, ra, dec, prior_cov, h, amps=None, drop=None, group_sd=0.0, 
     for i, e in enumerate(exposures):
         k = np.ones(len(e["star"]), bool) if drop is None else ~drop[i]
         ex.append(Exposure(e["star"][k], e["p"][k], e["y"][k], e["S"][k], e["mjd"], h, amp=1.0 if amps is None else amps[i], group=e.get("group"), extra=e["extra"][k] if e.get("extra") is not None else None))
-    J = Joint(ra, dec, ex, np.zeros((len(ra), 5)), prior_cov, threads=threads, group_sd=group_sd)
+    J = Joint(ra, dec, ex, np.zeros((len(ra), 5)), prior_cov, mjd0=EPOCH, threads=threads, group_sd=group_sd)
     return J.par, J.covariance()
 
 
@@ -178,7 +179,7 @@ def _against_tracks(a):
     """Every star of an exposure tied by all the others, at the places their tracks give: offset from its nominal track (arcsec), covariance."""
     i, e, W, ra, dec, par, cov, h, drop = a
     s, n = e["star"], len(e["star"])
-    A = geometry.motion_design(ra[s], dec[s], np.full(n, e["mjd"]), geometry.MJD_J2016)
+    A = geometry.motion_design(ra[s], dec[s], np.full(n, e["mjd"]), EPOCH)
     track, St = np.einsum("nij,nj->ni", A, par[s]) / 1e3, np.einsum("nij,njk,nlk->nil", A, cov[s], A) / 1e6
     r, F, _ = Tie(e["p"], track - e["y"], e["S"] + St, h, extra=e.get("extra"), bad=drop).leave_one_out()
     return s, track - r, F + W, np.full(n, e["mjd"]), np.full(n, e.get("block", 0)), np.full(n, e.get("group", 0)), np.full(n, i), np.arange(n)
@@ -192,7 +193,7 @@ def against_tracks(used, hh, exposures, h, ra, dec, par, cov, drop=None):
 
 def _own_noise(a):
     d, C, t, block, season, par, ra, dec, frac, spread = a
-    q = star_noise(1e3 * d - geometry.motion_design(ra, dec, t, geometry.MJD_J2016) @ par, 1e6 * np.einsum("nii->n", C) / 2, block, season, t, frac=frac, spread=spread)
+    q = star_noise(1e3 * d - geometry.motion_design(ra, dec, t, EPOCH) @ par, 1e6 * np.einsum("nii->n", C) / 2, block, season, t, frac=frac, spread=spread)
     return q.scale, q.block_sd, q.keep
 
 

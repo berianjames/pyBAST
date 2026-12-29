@@ -20,8 +20,10 @@ class Hyper:
     err_scale                        factor on the quoted centroid errors
     plate_sd                         prior standard deviation of the polynomial terms of degree 0, 1, 2, ...,
                                      as displacements in arcsec at plate_scale from the centre; inf means no prior
+    plate_cov                        optional 4 x 4 prior covariance of the linear terms (x to east, x to north, y to east, y to north),
+                                     arcsec^2 at plate_scale; it takes the place of plate_sd[1]. Rotation, scale and shear rarely vary alike
     extra_sd                         prior standard deviation (arcsec per unit) of the terms in per-star covariates such as color or
-                                     magnitude, when a tie is given any; inf means no prior
+                                     magnitude, when a tie is given any; one number for all covariates or one for each; inf means no prior
     p_out, sig_out                   fraction of bad reference stars, and the extra scatter they carry
     """
 
@@ -35,6 +37,7 @@ class Hyper:
     family: str = "matern32"
     plate_sd: tuple = (INF, INF)
     plate_scale: float = 300.0
+    plate_cov: tuple | None = None
     extra_sd: float = INF
     p_out: float = 0.0
     sig_out: float = 0.3
@@ -45,7 +48,7 @@ class Hyper:
 
     def flat(self):
         """The same model with no prior on the plate terms. A prior on covariate terms, which few stars could never constrain, is kept."""
-        return replace(self, plate_sd=(INF,) * len(self.plate_sd))
+        return replace(self, plate_sd=(INF,) * len(self.plate_sd), plate_cov=None)
 
     def without_distortion(self):
         """Affine plus extra scatter: the distortion's mean variance is moved into the jitter so the total is unchanged."""
@@ -56,21 +59,27 @@ class Hyper:
 
 # --- packing to an unconstrained vector -------------------------------------------------------------------------------
 
-_LOG = {"amp": 2, "scale": 2, "jitter": 2, "err_scale": 1, "amp_spread": 1, "extra_sd": 1}
+_LOG = {"amp": 2, "scale": 2, "jitter": 2, "err_scale": 1, "amp_spread": 1}
+_PARTIAL = ("plate_sd", "extra_sd")  # may hold several values, of which the infinite ones stay as they are
 _BOUNDS = {"amp": (1e-5, 1.0), "scale": (5.0, 2e4), "jitter": (1e-5, 1.0), "err_scale": (0.3, 3.0), "amp_spread": (0.02, 1.2), "plate_sd": (1e-5, 1e3), "extra_sd": (1e-5, 1e2)}
 _PRIOR = {"amp": (np.log(0.02), 2.0), "scale": (np.log(300.0), 1.5), "jitter": (np.log(0.005), 2.0), "err_scale": (0.0, 0.3),
           "amp_spread": (np.log(0.4), 0.8)}
 
 
-def _n_plate(h):
-    return int(np.isfinite(h.plate_sd).sum())
+def _finite(h, name):
+    v = np.atleast_1d(getattr(h, name))
+    return v[np.isfinite(v)]
+
+
+def _count(h, name):
+    return len(_finite(h, name)) if name in _PARTIAL else _LOG.get(name, 1)
 
 
 def _pack(h, free):
     v = []
     for name in free:
-        if name == "plate_sd":  # degrees with no prior stay without one
-            v += [np.log(s) for s in h.plate_sd if np.isfinite(s)]
+        if name in _PARTIAL:  # terms with no prior stay without one
+            v += list(np.log(_finite(h, name)))
         elif name in ("angle", "rho"):
             v.append(np.arctanh(h.rho) if name == "rho" else h.angle)
         else:
@@ -81,15 +90,13 @@ def _pack(h, free):
 def _unpack(v, h, free):
     kw, i = {}, 0
     for name in free:
-        if name == "plate_sd":
-            new = iter(np.exp(v[i:]))
-            kw[name] = tuple(float(next(new)) if np.isfinite(s) else INF for s in h.plate_sd)
-            n = _n_plate(h)
+        n = _count(h, name)
+        if name in _PARTIAL:
+            old, new = getattr(h, name), iter(np.exp(v[i : i + n]))
+            kw[name] = tuple(float(next(new)) if np.isfinite(s) else INF for s in old) if np.ndim(old) else float(next(new))
         elif name in ("angle", "rho"):
-            n = 1
             kw[name] = float(np.tanh(v[i])) if name == "rho" else float(v[i])
         else:
-            n = _LOG[name]
             x = np.exp(v[i:i + n])
             kw[name] = float(x[0]) if n == 1 else tuple(float(q) for q in x)
         i += n
@@ -102,14 +109,14 @@ def _bounds(h, free):
         if name in ("angle", "rho"):
             b.append((-1.6, 1.6))
         else:
-            b += [tuple(np.log(_BOUNDS[name]))] * (_n_plate(h) if name == "plate_sd" else _LOG[name])
+            b += [tuple(np.log(_BOUNDS[name]))] * _count(h, name)
     return b
 
 
 def _logprior(v, h, free):
     lp, i = 0.0, 0
     for name in free:
-        n = _n_plate(h) if name == "plate_sd" else _LOG.get(name, 1)
+        n = _count(h, name)
         if name in _PRIOR:
             m, s = _PRIOR[name]
             lp -= 0.5 * float(np.sum(((v[i:i + n] - m) / s) ** 2))
@@ -142,6 +149,17 @@ def _chunk_loglike(args):
     return sum(_tie(i, h, robust=False, bad=bad[i]).logz for i in idx)
 
 
+def _chunk_plate(args):
+    """Second moments of the linear terms of some exposures, about zero: posterior mean squared plus posterior covariance."""
+    h, idx = args
+    M = np.zeros((4, 4))
+    for i in idx:
+        t = _tie(i, h)
+        s = t.states[int(np.argmax(t.weights))]
+        M += np.outer(s.b[2:6], s.b[2:6]) + np.linalg.inv(s.R @ s.R.T)[2:6, 2:6]
+    return M
+
+
 def _chunk_flags(args):
     h, idx = args
     return [(i, _tie(i, h).p_bad) for i in idx]
@@ -156,23 +174,31 @@ class HyperFit:
     history: list = field(default_factory=list)
 
 
-def fit_hyper(exposures, start=None, free=("amp", "scale", "jitter", "amp_spread", "plate_sd"), workers=1, rounds=2, robust=True, maxiter=60):
+def fit_hyper(exposures, start=None, free=("amp", "scale", "jitter", "amp_spread", "plate_sd", "plate_cov"), workers=1, rounds=2, robust=True, maxiter=60):
     """Learn hyperparameters by maximising the summed marginal likelihood of many exposures.
 
     ``exposures`` is a list of (xy, u, S), (xy, u, S, center) or (xy, u, S, center, extra) tuples as taken by :class:`pybast.Tie`. Each exposure's plate terms, and
     its own distortion amplitude if ``amp_spread`` is free, are marginalised. A degree whose starting ``plate_sd`` is infinite keeps no
     prior, which is right for the shift when the pointing is unknown. With ``robust``, stars judged bad under the
     current hyperparameters are down-weighted and ``p_out`` is re-estimated between rounds.
+
+    With "plate_cov" in ``free`` the full covariance of the linear terms is learned as well, by expectation maximization once the other
+    hyperparameters are known. It is drawn toward equal and uncorrelated terms with the weight of four exposures.
     """
     from concurrent.futures import ProcessPoolExecutor
 
     from scipy.optimize import minimize
 
     exposures = [tuple(e) for e in exposures]
-    if "extra_sd" in free and not (start and np.isfinite(start.extra_sd)):
+    if "extra_sd" in free and not (start and len(_finite(start, "extra_sd"))):
         raise ValueError("extra_sd is free but has no finite starting value")
     h = start or Hyper(plate_sd=(0.1, 0.03), amp_spread=0.4, p_out=0.02 if robust else 0.0)
-    if "plate_sd" in free and not _n_plate(h):
+    full, free = "plate_cov" in free and h.order > 0, tuple(k for k in free if k != "plate_cov")
+    if full:
+        h = replace(h, plate_cov=None)  # the others are learned with equal and uncorrelated terms
+        if not np.isfinite(h.plate_sd[1]):
+            raise ValueError("plate_cov is free but plate_sd has no finite starting value for the linear terms")
+    if "plate_sd" in free and not len(_finite(h, "plate_sd")):
         raise ValueError("plate_sd is free but has no finite starting value; give one for each degree that should get a prior")
     n, hist = len(exposures), []
     chunks = [list(range(n))[i::max(1, workers)] for i in range(max(1, workers))]
@@ -203,6 +229,15 @@ def fit_hyper(exposures, start=None, free=("amp", "scale", "jitter", "amp_spread
             res = minimize(f, _pack(h, free), method="L-BFGS-B", options=dict(maxiter=maxiter, eps=1e-3, ftol=1e-7), bounds=_bounds(h, free))
             h = _unpack(res.x, h, free)
             hist.append((r, float(-res.fun), h))
+        if full:
+            s, few = h.plate_sd[1], 4
+            for _ in range(25):
+                old = np.eye(4) * s**2 if h.plate_cov is None else np.array(h.plate_cov)
+                new = (sum(run(_chunk_plate, [(h, c) for c in chunks])) + few * s**2 * np.eye(4)) / (n + few)
+                h = replace(h, plate_cov=tuple(tuple(float(v) for v in row) for row in 0.5 * (new + new.T)))
+                if np.abs(new - old).max() < 0.01 * np.trace(new) / 4:
+                    break
+            h = replace(h, plate_sd=(h.plate_sd[0], float(np.sqrt(np.trace(new) / 4)), *h.plate_sd[2:]))
     finally:
         if pool:
             pool.shutdown()

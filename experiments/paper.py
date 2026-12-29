@@ -1,0 +1,424 @@
+"""Every number of our own in the manuscript, as a LaTeX macro that says where it comes from.
+
+  python experiments/paper.py write     results.tex and the tables in the manuscript's folder, and experiments/results/index.tsv
+  python experiments/paper.py check     do the manuscript's files agree with the results in this repository? Are numbers typed where a macro belongs?
+
+The chain is  public data -> experiments/*/fetch.py -> experiments/*/run.py -> experiments/results/*.json -> this script -> macro -> text.
+Each line of results.tex ends with the result file and the place in it; index.tsv adds the value in full and the command that made the file.
+A value that does not come from a result file raises an error here, and a macro that is used but not defined stops LaTeX.
+
+The manuscript's folder is PYBAST_PAPER, by default ~/MyPapers/astrometry-paper. Macro names spell numbers out, since LaTeX names take letters only.
+"""
+
+import json
+import math
+import os
+import re
+import sys
+from pathlib import Path
+
+import record
+from record import Value, load
+
+PAPER = Path(os.environ.get("PYBAST_PAPER", Path.home() / "MyPapers" / "astrometry-paper"))
+NS = (3, 4, 5, 6, 8, 12, 20, 40)
+WORD = {3: "Three", 4: "Four", 5: "Five", 6: "Six", 8: "Eight", 12: "Twelve", 20: "Twenty", 40: "Forty", 100: "Hundred", 300: "ThreeHundred"}
+SMALL = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
+METHOD = {"joint + plate prior": "Plate", "joint": "Joint", "no distortion": "Affine", "no distortion + plate prior": "AffinePlate", "fit_then_gp": "Frozen", "fit_then_gp tuned": "Tuned", "fit_then_gp chosen": "Chosen", "local_linear": "Local"}
+MAIN = "joint + plate prior"
+macros = {}
+
+
+def put(name, value, fmt="{:.2f}"):
+    """Define a macro. The value must come from a result file; ``fmt`` may be a function."""
+    if not getattr(value, "src", None):
+        raise TypeError(f"{name}: this value cannot say which result it comes from")
+    if name in macros:
+        raise KeyError(f"{name} is defined twice")
+    text = fmt(value) if callable(fmt) else fmt.format(float(value))
+    macros[name] = re.sub(r"(?<=\d),(?=\d)", "{,}", text).replace("-", "$-$" if fmt != "{:+.1f}" and not callable(fmt) else "-"), value
+
+
+def text(name, words, source):
+    """A word instead of a number, such as the name of a kernel; source is a value of the same file."""
+    macros[name] = words, source
+
+
+def signed(d):
+    return lambda v: f"{float(v):.{d}f}"  # for use inside math
+
+
+def mas(v):
+    return f"{float(v):.0f}" if v >= 20 else f"{float(v):.1f}"
+
+
+def count(v):
+    return f"{int(v):,d}"
+
+
+def word(v):
+    return SMALL[int(v)]
+
+
+def up(v):
+    return Value(math.ceil(v), v.src)
+
+
+def root(v):
+    return v**0.5
+
+
+def least(values):
+    return min(values)
+
+
+# --- the parts of the paper ---------------------------------------------------------------------------------------------------
+
+
+def table(prefix, t):
+    """Every method at every number of stars: error ratio, the same from the median, rms, the median tie's rms, coverage, and ranges over N."""
+    for m, rows in t.items():
+        if m not in METHOD:
+            continue
+        k = METHOD[m]
+        for n, r in rows.items():
+            w = WORD[int(n)]
+            put(f"{prefix}{k}Ratio{w}", r["ratio"]), put(f"{prefix}{k}RatioSe{w}", r["ratio_se"]), put(f"{prefix}{k}Rms{w}", r["rms"], mas)
+            put(f"{prefix}{k}Cov{w}", 100 * r["cov68"], "{:.0f}"), put(f"{prefix}{k}CovTwo{w}", 100 * r["cov95"], "{:.0f}")
+            if "ratio_median" in r:
+                put(f"{prefix}{k}Median{w}", r["ratio_median"]), put(f"{prefix}{k}Typical{w}", r["rms_median"], mas), put(f"{prefix}{k}Worst{w}", 100 * r["worst_e"], "{:.0f}")
+                put(f"{prefix}{k}FrameLo{w}", r["frame_lo"]), put(f"{prefix}{k}FrameHi{w}", r["frame_hi"])
+        r = {int(n): v["ratio"] for n, v in rows.items()}
+        for w, v in (("", list(r.values())), ("Four", [x for n, x in r.items() if n >= 4]), ("Hundred", [x for n, x in r.items() if n <= 100])):
+            if v:
+                put(f"{prefix}{k}RatioMin{w}", min(v)), put(f"{prefix}{k}RatioMax{w}", max(v))
+        put(f"{prefix}{k}RatioSe", max(v["ratio_se"] for v in rows.values()))
+    ours = t[MAIN]
+    for m, w in (("no distortion", "Affine"), ("no distortion + plate prior", "AffinePlate"), ("fit_then_gp tuned", "Tuned"), ("fit_then_gp", "Frozen"), ("joint", "Joint")):  # percent by which our rms is smaller
+        if m in t:
+            g = {n: 100 * (1 - ours[n]["rms"] / t[m][n]["rms"]) for n in ours if n in t[m]}
+            for n, v in g.items():
+                put(f"{prefix}Gain{w}{WORD[int(n)]}", v, "{:.0f}")
+            put(f"{prefix}Gain{w}Min", min(g.values()), "{:.0f}"), put(f"{prefix}Gain{w}Max", max(g.values()), "{:.0f}"), put(f"{prefix}{w}Agree", up(max(abs(v) for v in g.values())), "{:.0f}")
+    if "joint" in t and "rms_median" in t["joint"]["4"]:
+        for n in ("4", "5"):
+            put(f"{prefix}PriorTypical{WORD[int(n)]}", 100 * (1 - ours[n]["rms_median"] / t["joint"][n]["rms_median"]), "{:.0f}")
+
+
+def simulations():
+    T = []
+    for w, p in (("model", "SimModel"), ("screen", "Sim"), ("outliers", "SimBad")):
+        d = load(f"simulations/{w}")
+        table(p, d["table"])
+        T.append(d["table"])
+    s = d["made"]["settings"]
+    for k, n, f in (("query", "Query", word), ("exposures", "Exposures", count), ("exposures_beyond_40", "ExposuresBeyond", count), ("training", "Training", count), ("fewest", "Fewest", count), ("most", "Most", count), ("shift_mas", "Shift", "{:.0f}"), ("linear_mas", "Linear", "{:.0f}"), ("amplitude_mas", "Amp", "{:.0f}"), ("amplitude_factor", "AmpFactor", "{:.1f}"), ("jitter_mas", "Jitter", "{:.0f}"), ("bad_percent", "Bad", "{:.0f}"), ("bad_arcsec", "BadSize", lambda v: f"0\\farcs{10 * float(v):.0f}")):
+        put(f"SimSet{n}", s[k], f)
+    put("SimBadTunedPercent", up(100 * max(abs(v["ratio"] - 1) for n, v in T[2]["fit_then_gp tuned"].items() if int(n) >= 4)), "{:.0f}")
+    r = load("simulations/rubin")
+    put("RubinVisits", r["visits"], count), put("RubinStacks", r["stacks"], word), put("RubinGaia", r["n_gaia"], "{:.0f}"), put("RubinFaint", r["n_faint"], "{:.0f}")
+    for row, w in zip(r["table"].values(), ("Bright", "Mid", "Faint"), strict=True):
+        for m, v in row.items():
+            k = m.title()
+            put(f"Rubin{k}Pm{w}", v["pm"], "{:.3f}"), put(f"Rubin{k}PmSe{w}", v["pm_se"], "{:.3f}"), put(f"Rubin{k}Ratio{w}", v["ratio"]), put(f"Rubin{k}All{w}", v["ratio_all"])
+            put(f"Rubin{k}Over{w}", 100 * (v["over_joint"] - 1), "{:.0f}"), put(f"Rubin{k}OverSe{w}", 100 * v["over_joint_se"], "{:.0f}")
+    return T
+
+
+KERNEL = {"exp": "exponential", "matern32": "Mat\\'ern-3/2"}
+
+
+def learned(prefix, d):
+    text(f"{prefix}Kernel", KERNEL[d["kernel"]], d["plate_sd"])
+    put(f"{prefix}PlateSd", d["plate_sd"], "{:.0f}"), put(f"{prefix}PlateParts", d["plate_parts"], "{:.1f}"), put(f"{prefix}ErrScale", d["err_scale"])
+    put(f"{prefix}DistortOne", d["distortion_1arcmin"], "{:.0f}"), put(f"{prefix}DistortFive", d["distortion_5arcmin"], "{:.0f}")
+    put(f"{prefix}SigOut", d["sig_out"], lambda v: f"0\\farcs{10 * float(v):.0f}"), put(f"{prefix}Pout", 100 * d["p_out"], "{:.1f}")
+
+
+def sdss():
+    i, f = load("sdss/images"), load("sdss/facts")
+    for k, n, fmt in (("frames", "Images", count), ("scans", "Scans", count), ("patches", "Patches", count), ("stars", "AllStars", count), ("detections", "AllDetections", count), ("median_stars", "MedianStars", "{:.0f}")):
+        put(f"Sdss{n}", i[k], fmt)
+    put("SdssFirstYear", i["first_year"], lambda v: f"{int(v)}"), put("SdssLastYear", i["last_year"], lambda v: f"{int(v)}")
+    for k, n, fmt in f["for_the_paper"]:
+        put(n, f["facts"][k], fmt)
+    s = i["made"]["settings"]
+    put("SetTrain", s["n_train"], count), put("SetTest", s["n_test"], count), put("SetReps", s["reps"], word), put("SetClip", s["limit"], "{:.0f}"), put("SetGp", s["n_gp"], count)
+    p = load("sdss/pooled")
+    t = p["table"]
+    table("Sdss", t), learned("Sdss", p["learned"])
+    for k, v in t["info"].items():
+        put("Sdss" + k.title(), 100 * v if k == "blunders" else v, "{:.1f}" if k == "blunders" else count)
+    put("SdssHalfMin", p["halves"][0]), put("SdssHalfMax", p["halves"][1])
+    put("SharedError", up(10 * p["learned"]["shared_error"]) / 10, "{:.1f}"), put("OwnColor", 100 * p["learned"]["extra_sd"], "{:.0f}")
+    return t
+
+
+def refraction():
+    r, c, d, b = load("sdss/refraction"), load("sdss/refraction_color"), load("decam/refraction"), load("gaia/refraction_published")
+    for k, n in (("one", "AirOne"), ("east", "AirEast"), ("north", "AirNorth"), ("without_optics", "AirAlone")):
+        put(n, r[k], "{:.3f}"), put(n + "Err", r[k + "_err"], "{:.3f}")
+    put("AirEastLo", r["zenith_east"][0], signed(2)), put("AirEastHi", r["zenith_east"][1], signed(2)), put("AirNorthLo", r["zenith_north"][0]), put("AirNorthHi", r["zenith_north"][1])
+    put("HourLo", r["hour_angle"][0], signed(0)), put("HourHi", r["hour_angle"][1], signed(0))
+    put("LateralNorth", r["lateral_north"], "{:.4f}"), put("LateralEast", r["lateral_east"], "{:.4f}"), put("ScanScatter", r["scan_scatter"][0]), put("AirAloneBias", 100 * (r["one"] - r["without_optics"]) / r["one"], "{:.0f}")
+    put("OpticsLo", min(o[1][0] for o in r["optics"]), signed(2)), put("OpticsHi", max(o[1][0] for o in r["optics"]), signed(2))
+    # what the departure of the north component from the common strength means for a star: over the range of tan z cos q, for the 5-95% range of colors
+    put("AirNorthEffect", (r["north"] - r["one"]) * (r["zenith_north"][1] - r["zenith_north"][0]) * c["span"] / 2, "{:.1f}")
+    put("ColorBins", Value(len(c["bins"]), c["span"].src), word), put("ColorRms", c["rms_difference"], "{:.1f}"), put("ColorLargest", c["largest_difference"], "{:.1f}"), put("ColorSpan", c["span"], "{:.0f}")
+    for v in b["bands"].values():
+        assert v["measured"].src
+    for band, w in (("g", "G"), ("r", "R"), ("i", "I"), ("z", "Z")):
+        v, q = d["bands"][band], b["bands"][band]
+        put(f"Air{w}Mag", v["per_mag"], "{:.1f}"), put(f"Air{w}MagErr", v["per_mag_se"], "{:.1f}"), put(f"Air{w}Predicted", q["predicted"], "{:.1f}"), put(f"Air{w}Published", q["measured"], "{:.1f}")
+        put(f"Air{w}Slope", v["slope"]), put(f"Air{w}SlopeErr", v["slope_se"]), put(f"Air{w}Stars", v["stars"], count)
+    put("AirGNaiveErr", d["bands"]["g"]["naive_se"], "{:.3f}")
+
+
+def color():
+    s, d = load("sdss/color_pooled"), load("decam/color")
+    for pre, t in (("Col", s["table"]), ("ColG", d["bands"]["g"]["table"]), ("ColR", d["bands"]["r"]["table"])):
+        for m, groups in t.items():
+            for g, rows in groups.items():
+                for n, v in rows.items():
+                    k = f"{pre}{m.title()}{g.title()}"
+                    w = WORD[int(n)]
+                    put(f"{k}Rms{w}", v["rms"], mas), put(f"{k}Ratio{w}", v["ratio"]), put(f"{k}Up{w}", v["up"], signed(1)), put(f"{k}UpErr{w}", v["up_se"], "{:.1f}")
+    for h, w in (("", "A"), ("_b", "B")):
+        m = load(f"sdss/motions{h}")
+        put(f"MotionStars{w}", m["stars"], count)
+    p = load("sdss/motions_pooled")
+    put("MotionStars", p["stars"], count), put("MotionFar", p["far"], count), put("SetEpochs", p["min_epochs"], count)
+    for m, k in (("ours", "Ours"), ("no color", "NoColor"), ("affine", "Affine")):
+        for g, v in p["methods"][m].items():
+            w = {"all": "", "G<18": "Bright", "18-19": "Mid", "19-20": "Faint", "G>20": "Faintest"}.get(g, g.title())
+            put(f"Px{k}{w}", v["parallax"]["mean"], lambda x: f"{float(x):+.1f}"), put(f"Px{k}{w}Err", v["parallax"]["mean_se"], "{:.1f}"), put(f"Px{k}{w}Ratio", v["parallax"]["ratio"])
+            put(f"Pm{k}{w}Ratio", root((v["pmra"]["ratio"] ** 2 + v["pmdec"]["ratio"] ** 2) / 2)), put(f"PmRa{k}{w}", v["pmra"]["mean"], lambda x: f"{float(x):+.2f}"), put(f"PmRa{k}{w}Err", v["pmra"]["mean_se"])
+            put(f"PxErr{k}{w}", v["parallax"]["quoted"], "{:.1f}"), put(f"PmErr{k}{w}", v["pmra"]["quoted"])
+
+
+def sensitivity(ours):
+    d = load("sdss/sensitivity")
+    for n, v in d["training"].items():
+        w = {"10": "Ten", "40": "Forty"}[n]
+        put(f"Train{w}Draws", v["draws"], word if v["draws"] <= 12 else count), put(f"Train{w}Mean", v["mean"]), put(f"Train{w}Sd", v["sd"]), put(f"Train{w}Lo", v["lo"]), put(f"Train{w}Hi", v["hi"]), put(f"Train{w}Worse", 100 * v["worse"], "{:.0f}"), put(f"Train{w}Percent", 100 * v["sd"], "{:.0f}")
+    q = d["kernel"]
+    base = q["ours"][MAIN]
+    for k, w in (("exp", "Exp"), ("matern32", "Matern"), ("curlfree", "CurlFree")):
+        if k in q["ours"]:
+            r = [v["ratio"] for v in q["ours"][k].values()]
+            put(f"Kernel{w}Min", min(r)), put(f"Kernel{w}Max", max(r)), put(f"Kernel{w}Worse", 100 * max(q["ours"][k][n]["rms"] / base[n]["rms"] - 1 for n in base), "{:.0f}")
+    for shape, w in (("M32", "Smooth"), ("exp", "Rough")):
+        for m, k in (("fit_then_gp chosen", "Chosen"), ("fit_then_gp tuned", "Tuned")):
+            r = q[f"rival {shape}"].get(m)
+            if r is None:
+                continue
+            for n in ("3", "4", "5", "8"):
+                put(f"Rival{w}{k}{WORD[int(n)]}", r[n]["ratio"])
+            put(f"Rival{w}{k}Min", min(v["ratio"] for v in r.values())), put(f"Rival{w}{k}Max", max(v["ratio"] for v in r.values()))
+            worse = [100 * (r[n]["rms"] / base[n]["rms"] - 1) for n in ("3", "4", "5", "6")]
+            put(f"Rival{w}{k}WorseMin", min(worse), "{:.0f}"), put(f"Rival{w}{k}WorseMax", max(worse), "{:.0f}")
+    for n, w in (("5", "Five"), ("20", "Twenty")):
+        put(f"Outside{w}", 100 * d["hull"][n]["outside"], "{:.0f}"), put(f"OutsideRatio{w}", d["hull"][n]["ratio_outside"]), put(f"InsideRatio{w}", d["hull"][n]["ratio_inside"])
+    put("StrongRatio", d["strength"]["4"]["ratio"]), put("WeakRatio", d["strength"]["0"]["ratio"]), put("StrongAmp", d["strength"]["4"]["amp"] / d["strength"]["2"]["amp"], "{:.1f}")
+    for n, v in d["alone"].items():
+        w = WORD[int(n)]
+        put(f"AloneNaive{w}", 100 * v["naive95"], "{:.0f}"), put(f"AloneWider{w}", v["half95"] / v["ours_half95"], "{:.1f}")
+    for k, w in (("cov68", "Cov"), ("cov95", "CovTwo")):
+        r = [100 * v[k] for v in d["alone"].values()]
+        put(f"Alone{w}Min", min(r), "{:.0f}"), put(f"Alone{w}Max", max(r), "{:.0f}")
+    x = load("sdss/example_distortion")
+    put("ExAffine", x["rms_affine"], "{:.0f}"), put("ExTie", x["rms_tie"], "{:.0f}"), put("ExHeld", x["held_out"], count), put("ExStars", x["reference_stars"], count), put("ExAmp", x["amplitude"] / x["typical_amplitude"], "{:.1f}")
+
+
+def white_dwarfs():
+    d, f = load("sdss/dwarfs"), load("sdss/dwarfs_few")
+    S = d["stars"]
+    put("WdStars", d["n"], word), put("WdEpochsMin", min(r["epochs"] for r in S.values()), count), put("WdEpochsMax", max(r["epochs"] for r in S.values()), count), put("WdFast", d["made"]["settings"]["fast"], count), put("WdNearest", d["made"]["settings"]["nearest"], count)
+    name = {"survey": "Survey", "shift": "Shift", "affine": "Affine", "affine + GP": "Frozen", "local": "Local", "no color": "NoColor", "ours": "Ours"}
+    for pre, summary in (("Wd", d["summary"]), ("WdFew", f["summary"])):
+        for m, v in summary.items():
+            put(f"{pre}{name[m]}Rms", v["pm_rms"], "{:.1f}"), put(f"{pre}{name[m]}Ratio", v["pm_ratio"]), put(f"{pre}{name[m]}Quoted", v["pm_median_err"], "{:.1f}"), put(f"{pre}{name[m]}Px", v["parallax_rms"], "{:.1f}"), put(f"{pre}{name[m]}PxRatio", v["parallax_ratio"])
+    put("WdFewStars", f["made"]["settings"]["few"], word), put("WdFewDraws", f["made"]["settings"]["draws"], count), put("SurveyScatterLo", min(v for h in d["survey_scatter"] for v in h), "{:.0f}"), put("SurveyScatterHi", max(v for h in d["survey_scatter"] for v in h), "{:.0f}")
+    put("WdSurveyWorse", d["summary"]["survey"]["pm_rms"] / d["summary"]["ours"]["pm_rms"], "{:.0f}")
+    total = lambda v, e: (root(v[0] ** 2 + v[1] ** 2), root((v[0] * e[0]) ** 2 + (v[1] * e[1]) ** 2) / root(v[0] ** 2 + v[1] ** 2))
+    for star, w in (("2650215312368206976", "Talk"), ("2654423998066862464", "Second")):
+        r = S[star]
+        for key, k in (("ours", "Ours"), ("affine", "Affine"), ("survey", "Survey")):
+            v, e = total(r[key]["value"][3:], r[key]["err"][3:])
+            put(f"{w}{k}", v, "{:.1f}"), put(f"{w}{k}Err", e, "{:.1f}")
+        v, e = total(r["dr4"][3:], r["dr4_err"][3:])
+        put(f"{w}DrFour", v, "{:.1f}"), put(f"{w}DrFourErr", e, "{:.1f}"), put(f"{w}Published", r["published"][0], "{:.0f}"), put(f"{w}PublishedErr", r["published"][1], "{:.0f}"), put(f"{w}Epochs", r["epochs"], count), put(f"{w}G", r["G"], "{:.1f}")
+    r = min(S.values(), key=lambda r: r["bp_rp"])  # the bluest
+    text("BluestName", r["name"].replace("-", "$-$"), r["G"])
+    for key, k in (("no color", "NoColor"), ("ours", "Ours")):
+        put(f"Bluest{k}", r[key]["delta"][2], lambda v: f"{float(v):+.1f}"), put(f"Bluest{k}Err", r[key]["err"][2], "{:.1f}")
+    cell = lambda v, e, d=1: f"${float(v):+.{d}f}\\pm{float(e):.{d}f}$"
+    rows = []
+    for r in S.values():
+        c = [r["name"].replace("-", "$-$"), f"{float(r['G']):.1f}", f"{float(r['bp_rp']):.2f}", f"{int(r['epochs'])}", cell(r["dr4"][3], r["dr4_err"][3], 2).replace("+", ""), cell(r["dr4"][4], r["dr4_err"][4], 2).replace("+", "")]
+        c += [cell(r[m]["delta"][j], r[m]["err"][j]) for m in ("survey", "affine", "ours") for j in (3, 4)]
+        rows.append(" & ".join(c) + r" \\")
+    return "\n".join(rows)
+
+
+def blind():
+    d = load("stripe82/dr4_cuts_b")
+    for k, w in (("stars", "Stars"), ("predicted", "Predicted"), ("missing", "Missing"), ("no_motion", "NoMotion"), ("ruwe", "Ruwe")):
+        put(f"Cut{w}", d[k], count)
+    put("CutLost", d["missing"] + d["no_motion"] + d["ruwe"], count)
+    for k, w in (("both", "Both"), ("naive", "Naive"), ("dr3", "Three"), ("sdss", "Sdss"), ("position", "Pos"), ("position, no offset", "PosNaive")):
+        put(f"All{w}", d["used_tests"][k]["all"]), put(f"AllRuwe{w}", d["with_ruwe_tests"][k]["all"])
+    first = load("stripe82/first/dr4_compare")[MAIN]["all"]
+    put("FirstOpenedSdss", first["sdss"]["ratio"]), put("FirstOpenedBoth", first["both"]["ratio"])
+    d = load("stripe82/dr4_compare_b")[MAIN]
+    for g, w in (("all", ""), ("G<18", "Bright"), ("18-19", "Mid"), ("19-20", "Faint"), ("G>20", "Faintest")):
+        r = d[g]
+        put(f"BlindN{w}", r["n"], count), put(f"BlindGain{w}", 100 * (1 - r["both"]["err"] / r["dr3"]["err"]), "{:.0f}")
+        for s, k in (("dr3", "Three"), ("sdss", "Sdss"), ("naive", "Naive"), ("both", "Both"), ("position, no offset", "PosNaive"), ("position", "Pos")):
+            put(f"Blind{k}Ratio{w}", r[s]["ratio"]), put(f"Blind{k}Nested{w}", r[s]["nested"])
+    q = load("stripe82/offset_b")[MAIN]
+    put("OffsetFloor", q["floor"], "{:.1f}"), put("OffsetFrac", 100 * q["frac"], "{:.0f}"), put("OffsetBad", 100 * q["bad"], "{:.0f}"), put("OffsetWide", q["wide"], "{:.0f}")
+    s = load("stripe82/summary")
+    put("AddToFourFaint", s["adds_to_dr4"]["19-20"], "{:.0f}"), put("AddToFourFaintest", s["adds_to_dr4"]["20-21"], "{:.0f}")
+    w = s["dwarf"]
+    put("DwarfEpochs", w["epochs"], count)
+    for i, c in enumerate(("Ra", "Dec")):
+        for k, n in (("predicted", ""), ("dr3", "Three"), ("dr4", "Four")):
+            put(f"Dwarf{n}{c}", w[k][i], signed(2)), put(f"Dwarf{n}{c}Err", w[k + "_err"][i])
+
+
+def decam():
+    f = load("decam/facts")
+    for k, n, fmt in f["for_the_paper"]:
+        put(n, f["facts"][k], fmt)
+    d = load("decam/score")
+    table("Decam", d["table"]), learned("Decam", d["learned"])
+    for k, v in d["table"]["info"].items():
+        put("Decam" + k.title(), 100 * v if k == "blunders" else v, "{:.0f}" if k == "blunders" else count)
+    put("DecamRefs", d["reference_stars"], "{:.0f}"), put("RedG", abs(d["learned"]["red"]), "{:.0f}")
+    x = load("decam/score_loose")
+    put("DecamLooseLeft", x["left_out"], word)
+    for n, v in x["table"][MAIN].items():
+        put(f"DecamLoosePlateRatio{WORD[int(n)]}", v["ratio"])
+    s = load("decam/single")
+    put("SingleStars", s["stars"], count), put("SingleDetections", s["detections"], count), put("SingleKnown", s["known"], "{:.0f}"), put("SingleAll", s["all"], "{:.0f}")
+    spread = {"Bright": [], "Faint": []}
+    for g, w in (("15-18", "Bright"), ("18-19", "Mid"), ("19-20", "Faint"), ("20-21.5", "Faintest")):
+        for truth, t in (("own track", ""), ("DR4", "Gaia"), ("DR4, displaced star left out", "GaiaClean")):
+            v = s[f"{truth} {g}"]
+            put(f"Single{t}N{w}", v["stars"], count)
+            for m, k in {"plain": "Plain", "plain all": "PlainAll", "tied": "Tied", "joint": "Joint"}.items():
+                put(f"Single{t}{k}Rms{w}", v[m]["rms"], "{:.1f}"), put(f"Single{t}{k}Ratio{w}", v[m]["ratio"]), put(f"Single{t}{k}RatioSe{w}", v[m]["ratio_se"])
+                put(f"Single{t}{k}Gain{w}", 100 * (1 - v[m]["relative"]), "{:.0f}"), put(f"Single{t}{k}GainSe{w}", 100 * v[m]["relative_se"], "{:.0f}")
+                if truth == "own track":
+                    spread["Bright" if w in ("Bright", "Mid") else "Faint"].append(v[m]["ratio"])
+    for w, r in spread.items():
+        put(f"SingleRatioMin{w}", min(r)), put(f"SingleRatioMax{w}", max(r))
+    m = load("decam/motions")
+    for k, v in m["methods"].items():
+        w = k.title()
+        put(f"Stack{w}Ratio", v["ratio"]), put(f"Stack{w}RatioSe", v["ratio_se"]), put(f"Stack{w}Rms", v["rms"]), put(f"Stack{w}Relative", v["relative"]), put(f"Stack{w}RelativeSe", v["relative_se"])
+    for k in ("stars", "gaia", "exposures", "withheld", "seasons", "blocks", "nights"):
+        put("Stack" + k.title(), m[k], count)
+    put("StackYears", m["years"], "{:.0f}"), put("StackMotions", m["n"], count), put("StackBeyond", m["beyond5"], word), put("NoiseFrac", 100 * m["noise"]["frac"], "{:.0f}"), put("NoiseFloor", m["noise"]["floor"], "{:.1f}")
+    return d["table"]
+
+
+def few_star_table(sdss, decam):
+    names = {MAIN: "Joint, plate prior", "joint": "Joint, no plate prior", "no distortion + plate prior": "Affine + scatter, plate prior", "no distortion": "Affine + scatter", "fit_then_gp": "Affine first, then GP", "fit_then_gp tuned": "Same, tuned at each $N$", "local_linear": "Locally weighted"}
+    out = []
+    for title, t in (("SDSS Stripe 82", sdss), ("DECam", decam)):
+        out.append(f"\\hline\n\\multicolumn{{{len(NS) + 1}}}{{c}}{{{title}}} \\\\\n\\hline" if out else f"\\multicolumn{{{len(NS) + 1}}}{{c}}{{{title}}} \\\\\n\\hline")
+        for m, name in names.items():
+            r = t[m]
+            out.append(f"{name} & " + " & ".join(f"{r[str(n)]['ratio']:.2f} ({mas(r[str(n)]['rms'])})" if str(n) in r else r"\nodata" for n in NS) + r" \\")
+    return "\n".join(out)
+
+
+def everything():
+    T = simulations()
+    s = sdss()
+    refraction(), color(), sensitivity(s)
+    dwarf_rows = white_dwarfs()
+    blind()
+    d = decam()
+    put("FrozenManyExcess", max(v["ratio"] - q[MAIN][n]["ratio"] for q in [*T, s, d] for n, v in q["fit_then_gp"].items() if int(n) >= 20))
+    return {"table_fewstar.tex": few_star_table(s, d), "table_dwarfs.tex": dwarf_rows}
+
+
+# --- writing and checking -------------------------------------------------------------------------------------------------------
+
+HEADER = "% Written by experiments/paper.py in the pyBAST repository. Do not edit: rerun it.\n"
+
+
+def manuscript():
+    return re.sub(r"(?<!\\)%.*", "", (PAPER / "ms.tex").read_text())
+
+
+def used():
+    return set(re.findall(r"\\([A-Za-z]+)", manuscript()))
+
+
+def files():
+    """The contents of every file this script writes, by path."""
+    tables = everything()
+    keep = {k: v for k, v in sorted(macros.items()) if k in used()}
+    out = {PAPER / "results.tex": HEADER + "% Each line ends with the result file in experiments/results/ and the place in it that the number comes from.\n" + "".join(f"\\newcommand{{\\{k}}}{{{t}}} % {'; '.join(v.src[:4])}{' ...' if len(v.src) > 4 else ''}\n" for k, (t, v) in keep.items())}
+    for name, body in tables.items():
+        out[PAPER / name] = HEADER + body + "\n"
+    made = {}
+    for _, v in keep.values():
+        for s in v.src:
+            f = s.split(":/")[0]
+            made.setdefault(f, json.loads((record.RESULTS / f).read_text()).get("made", {}).get("command", "see experiments/stripe82/README.md"))
+    out[record.RESULTS / "index.tsv"] = "macro\tprinted\tvalue\tsource\tcommand\n" + "".join(f"{k}\t{t}\t{float(v)!r}\t{'; '.join(v.src)}\t{'; '.join(dict.fromkeys(made[s.split(':/')[0]] for s in v.src))}\n" for k, (t, v) in keep.items())
+    return out
+
+
+def write():
+    for p, body in files().items():
+        p.write_text(body)
+        print(p)
+    print(f"{len([k for k in macros if k in used()])} numbers used, of {len(macros)} available")
+
+
+# Numbers that may stand in the text as they are: names, notation, and quantities that are part of a definition. Everything else in the
+# sections on our own work must be a macro. Published values are typed, with their citation in the same sentence.
+ALLOWED = [r"Stripe~?82", r"\\citep?(\[[^\]]*\])*\{[^}]*\}", r"\\(ref|label|eqref)\{[^}]*\}", r"DR\d", r"SN~?\d+\w*", r"J\d{4,6}[.\d]*(\$-\$|\+)\d+[.\d]*", r"\\(texttt|url|includegraphics|plotone|input|tableinput)\{[^}]*\}", r"\d\\times\d", r"2\\times2", r"tan ?z ?= ?1", r"68\.3\\%", r"95\.4\\%"]
+
+
+def typed():
+    """Sentences of the experimental sections with a digit in them that is neither a macro, nor allowed above, nor next to a citation."""
+    s = manuscript()
+    i, j = s.index("\\label{sec:sims}"), s.index("\\begin{acknowledgments}")
+    body = re.sub(r"\\begin\{(equation|align|verbatim|deluxetable\*?)\}.*?\\end\{\1\}", " ", s[i:j], flags=re.S)
+    out = []
+    for sentence in re.split(r"(?<=[.?!])\s+(?=[A-Z\\])", body):
+        t = sentence
+        cited = re.search(r"\\cite", t)
+        for a in ALLOWED:
+            t = re.sub(a, " ", t)
+        if re.search(r"\d", t) and not cited:
+            out.append(re.sub(r"\s+", " ", sentence).strip())
+    return out
+
+
+def check():
+    bad = [str(p) for p, body in files().items() if not p.exists() or p.read_text() != body]
+    known = set(re.findall(r"\\(?:new|provide)command\{\\([A-Za-z]+)\}", (PAPER / "ms.tex").read_text() + (PAPER / "numbers.tex").read_text()))
+    missing = sorted(m for m in used() if m[0].isupper() and m not in macros and m not in known and m not in LATEX)
+    for b in bad:
+        print("differs from the results:", b)
+    for m in missing:
+        print("used but not defined:", m)
+    for t in typed():
+        print("typed number:", t[:220])
+    return not (bad or missing or typed())
+
+
+LATEX = {"Delta", "Gamma", "Lambda", "Omega", "Phi", "Pi", "Psi", "Sigma", "Theta", "Upsilon", "Xi", "TODO", "Big", "Bigg", "AA", "LaTeX"}
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["check"]:
+        sys.exit(0 if check() else 1)
+    write()

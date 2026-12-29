@@ -234,3 +234,31 @@ def test_reproduces_eichhorn_and_williams_1963():
     v = T.predict(xy)[1][:, 0, 0] / 1e-4 * m**2
     corner = T.predict([[300.0, 300.0]])[1][0, 0, 0] / 1e-4 * m**2
     assert np.isclose(v.mean(), 3, rtol=1e-3) and np.isclose(corner, 7, rtol=5e-3)
+
+
+def test_full_prior_covariance_of_the_linear_terms():
+    """Equal and uncorrelated terms give the same tie as plate_sd, and any covariance the same as adding it to the kernel by brute force."""
+    from dataclasses import replace
+
+    from pybast import Hyper, Tie, kernels
+
+    rng = np.random.default_rng(3)
+    h = Hyper(amp=(0.02, 0.015), scale=(200.0, 300.0), jitter=(0.004, 0.004), plate_sd=(0.3, 0.04))
+    p, q, S = rng.uniform(-300, 300, (7, 2)), rng.uniform(-300, 300, (4, 2)), np.full(7, 0.005**2)
+    u = rng.normal(0, 0.05, (7, 2))
+    a = Tie(p, u, S, h, center=(0, 0))
+    b = Tie(p, u, S, replace(h, plate_cov=tuple(map(tuple, np.eye(4) * 0.04**2))), center=(0, 0))
+    assert np.isclose(a.logz, b.logz) and all(np.allclose(x, y) for x, y in zip(a.predict(q), b.predict(q), strict=True))
+    A = rng.normal(size=(4, 4))
+    C = (A @ A.T + np.eye(4)) * 0.02**2
+    t = Tie(p, u, S, replace(h, plate_cov=tuple(map(tuple, C))), center=(0, 0))
+    B = np.zeros((6, 6))
+    B[:2, :2], B[2:, 2:] = np.eye(2) * 0.3**2, C
+    H = lambda x: np.kron(np.c_[np.ones(len(x)), x / h.plate_scale], np.eye(2))
+    K = lambda x, y: kernels.cov(x, y, h) + H(x) @ B @ H(y).T
+    V = K(p, p) + np.eye(14) * (0.005**2 + 0.004**2)
+    mu = (K(q, p) @ np.linalg.solve(V, u.ravel())).reshape(4, 2)
+    cov = K(q, q) - K(q, p) @ np.linalg.solve(V, K(p, q))
+    m, F = t.predict(q)
+    assert np.allclose(m, mu) and np.allclose(F, np.stack([cov[2 * i : 2 * i + 2, 2 * i : 2 * i + 2] for i in range(4)]))
+    assert np.isclose(t.logz, -0.5 * u.ravel() @ np.linalg.solve(V, u.ravel()) - 0.5 * np.linalg.slogdet(V)[1] - 7 * np.log(2 * np.pi))

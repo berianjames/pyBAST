@@ -1,18 +1,23 @@
-"""A dense DECam stack: do faint stars help each other, and are the errors honest?
+"""A dense DECam stack against Gaia DR4: do faint stars help each other, and are the errors honest?
 
-Everything starts from pixel positions on the two CCDs that cover the field in nearly every exposure. A static cubic per CCD and band, shared
-by all exposures, takes out the optics; every exposure then has its own free affine terms, distortion field, and terms in color,
-magnitude and magnitude squared. Refraction shifts stars by color, and the catalogue's isophotal centroids shift them by brightness; both
-grow with hour angle, which follows the season in this field, so without these terms they mimic parallax and proper motion.
+Everything starts from pixel positions on the two CCDs that cover the field in nearly every exposure, in g, r, i and z. What all exposures
+of a CCD and band share is taken out: the cubic distortion of the optics, the shift of blue against red stars by the optics, the shift of
+faint against bright stars that comes with isophotal centroids, and the refraction by the air, whose strength for each star is known from
+its Gaia spectrum or, for stars that Gaia does not have, from its color. What differs from exposure to exposure is left to each solution: a
+free affine, a distortion field, and small further terms in color and magnitude, whose usual size is learned. Refraction grows with hour angle,
+which follows the season in this field, so without these terms it would mimic parallax and proper motion.
 
 Half of the patch's Gaia stars are "withheld": the solution is told nothing about them, as if Gaia had never seen them. Their fitted
-positions, parallaxes and proper motions are then compared with Gaia DR3 (and later DR4). Three solutions of the same data are compared; see
+positions, parallaxes and proper motions are then compared with Gaia DR4. Three solutions of the same data are compared; see
 experiments/dense/stacks.py.
 
-  python experiments/decam/isolate.py       which stars are clean, from catalog flags
-  python experiments/decam/run.py prepare | learn | solve
-  python experiments/decam/run.py few       the few-star test of experiments/fewstar.py, on this telescope
-  python experiments/decam/run.py single    withheld stars in one exposure at full density, after solve
+  python experiments/decam/isolate.py          which stars are clean, from catalog flags
+  python experiments/decam/run.py prepare
+  python experiments/decam/run.py refraction   strength of the refraction in each band against the prediction
+  python experiments/decam/run.py learn solve  the stack
+  python experiments/decam/run.py single       withheld stars in one exposure at full density
+  python experiments/decam/run.py few loose    the few-star test of experiments/fewstar.py, on this telescope
+  python experiments/decam/run.py color        four ways to treat color, band by band
 """
 
 import json
@@ -32,8 +37,11 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "experiments" / "dense"), str(ROOT / "experiments")]
+import colors
 import fewstar
+import record
 from stacks import (
+    EPOCH,
     WIDE,
     WORKERS,
     known_noise,
@@ -46,11 +54,15 @@ from stacks import (
     white,
 )
 
-from pybast import Hyper, Tie, geometry, metrics
+from pybast import Hyper, Tie, geometry, instrument, metrics, refraction
 
-DATA = ROOT / "data" / "decam"
+DATA = ROOT / "data" / "decam4"
+SPECTRA = ROOT / "data" / "gaia"
+SITE = (-30.1697, -70.8065)  # Cerro Tololo: latitude, longitude east
+BANDS = ("g", "r", "i", "z")
 INF = float("inf")
 MIN_KNOWN, MIN_EPOCHS = 8, 15
+SETTINGS = dict(min_known=MIN_KNOWN, min_epochs=MIN_EPOCHS, max_ruwe=1.4, n_train=160, n_test=240, reps=6, limit=5.0)
 
 
 def _poly(x, y, order):
@@ -58,11 +70,26 @@ def _poly(x, y, order):
     return np.stack([x ** (d - j) * y**j for d in range(order + 1) for j in range(d + 1)], 1)
 
 
+def chromatic(stars):
+    """k (mas at tan z = 1) and its error for every star and band, relative to a star of g-i = 1: from its DR4 spectrum, else from its DES color."""
+    facts = json.load(open(SPECTRA / "chromatic.json"))
+    rel, own = facts["decam color"], pd.read_parquet(SPECTRA / "decam_chromatic.parquet").reindex(stars.index)
+    color = stars.color.fillna(stars.color.median()).to_numpy(float)
+    k, err = np.zeros((len(stars), 4)), np.zeros((len(stars), 4))
+    for i, b in enumerate(BANDS):
+        curve = np.array(rel["k"])[:, i]
+        usual, slope = np.interp(color, rel["g_i"], curve), np.abs(np.interp(color + 0.1, rel["g_i"], curve) - np.interp(color - 0.1, rel["g_i"], curve)) / 0.2
+        a, e = own[f"k_{b}"].to_numpy() + facts["decam"][f"{b} star"]["zero"] - rel["zero"][i], own[f"k_{b}_err"].to_numpy()
+        has = np.isfinite(a) & (e < 10)
+        k[:, i], err[:, i] = np.where(has, a, usual), np.where(has, e, np.hypot(rel["scatter"][i], np.where(stars.color.isna(), 1.0, 0.05) * slope))
+    return k, err
+
+
 def prepare(seed=3):
     det = pd.read_parquet(DATA / "detections.parquet")
     exp = pd.read_parquet(DATA / "exposures.parquet").set_index("exposure")
     ref = pd.read_parquet(DATA / "reference.parquet").set_index("source_id")
-    ref = ref[(ref.ruwe < 1.4) & ref.pmra_error.notna()]
+    ref = ref[(ref.ruwe < SETTINGS["max_ruwe"]) & ref.pmra_error.notna()]
     main = exp.ccd.value_counts()
     exp = exp[exp.ccd.isin(main.index[main >= 100])]
     det = det[det.exposure.isin(exp.index) & np.isfinite(det[["ra", "dec", "sx", "sy", "x", "y"]]).all(axis=1)]
@@ -80,6 +107,9 @@ def prepare(seed=3):
     ids = np.sort(det.star.unique())
     s = pd.Series(np.arange(len(ids)), index=ids).loc[det.star].to_numpy()
     gaia = ids > 0
+    des = pd.read_parquet(DATA / "stars.parquet").set_index("star").loc[ids]
+    K, Kerr = chromatic(des)
+    gi = des.color.fillna(des.color.median()).to_numpy(float)
     med = det.groupby("star")[["ra", "dec", "mag"]].median().loc[ids]
     r = ref.reindex(ids)
     ra, dec = np.where(gaia, r.ra, med.ra), np.where(gaia, r.dec, med.dec)
@@ -93,6 +123,11 @@ def prepare(seed=3):
     ex = det.groupby("exposure", sort=False).ngroup().to_numpy()
     edges = np.r_[0, np.flatnonzero(np.diff(ex)) + 1, len(ex)]
     spans = [slice(a, b) for a, b in zip(edges[:-1], edges[1:], strict=True)]
+    names, zen, air = det.exposure.to_numpy(), [], np.zeros_like(nominal)
+    for k in spans:
+        e = exp.loc[names[k.start]]
+        zen.append(refraction.zenith(e.ra0, e.dec0, e.mjd, *SITE))
+        air[k] = -refraction.shift(K[s[k], BANDS.index(e.band)], *zen[-1])  # how far the air displaces each star in this exposure, as predicted
     for k in spans:
         i = np.arange(k.start, k.stop)[gaia[s[k]]]
         nominal[i] = geometry.at_epoch({c: v.to_numpy() for c, v in r.iloc[s[i]].items()}, t[k.start], ra0, dec0)[0]
@@ -127,25 +162,25 @@ def prepare(seed=3):
             if len(q) < 4:
                 frame[k] = np.nan
                 continue
-            c = lsq(A1[q], (nominal - static)[q], w[q])
+            c = lsq(A1[q], (nominal + air - static)[q], w[q])
             frame[k] = A1[k] @ c
             jac[i] = c[1:].T / [1024, 2048]
-        res = nominal - frame - static
+        res = nominal + air - frame - static
         good = use & (np.abs(res).max(1) < max(0.1, 1.0 / 4**it))
-    # covariates: one colour and magnitude per star, centred; stars without a colour get the typical one
-    col = det.groupby("star").color.median().loc[ids].to_numpy(float)
-    m0 = med.mag.to_numpy(float)
-    Z = np.c_[np.nan_to_num(np.clip(col - np.nanmedian(col), -2, 2)), (m0 - 20) / 2, ((m0 - 20) / 2) ** 2]
+    # covariates: how strongly each star is refracted in this band, its magnitude, and the square of that
+    m0 = (med.mag.to_numpy(float) - 20) / 2
     exposures = []
-    names = det.exposure.to_numpy()
     for i, k in enumerate(spans):
         p = frame[k] + static[k]
-        yy = p - nominal[k]
-        ok = np.isfinite(yy).all(1) & (np.abs(yy).max(1) < 0.5)
+        yy = p - nominal[k]  # still with the refraction in it
+        ok = np.isfinite(yy).all(1) & (np.abs(yy - air[k]).max(1) < 0.5)
         if (known[s[k]] & ok).sum() < MIN_KNOWN:
             continue
         S = np.einsum("ij,njk,lk->nil", jac[i], geometry.pixel_covariance(det.sx.to_numpy(float)[k], det.sy.to_numpy(float)[k], np.nan_to_num(det.rho.to_numpy(float)[k])), jac[i])
-        exposures.append(dict(name=names[k.start], pix=np.c_[x, y][k][ok], static=static[k][ok], jac=jac[i], extra=Z[s[k][ok]], star=s[k][ok], p=p[ok], y=yy[ok], S=S[ok], mjd=float(t[k.start]), band=exp.band[names[k.start]], ccd=int(exp.ccd[names[k.start]])))
+        band, j, z = exp.band[names[k.start]], s[k][ok], 1e-3 * refraction.toward_zenith(*zen[i])
+        kk = K[j, BANDS.index(band)]
+        S = S[ok] + (Kerr[j, BANDS.index(band)] ** 2)[:, None, None] * np.outer(z, z)
+        exposures.append(dict(name=names[k.start], pix=np.c_[x, y][k][ok], static=static[k][ok], jac=jac[i], k=kk, tanz=float(zen[i][0]), q=float(zen[i][1]), red=np.clip(gi[j] - RED, 0, None), extra=np.c_[1e-3 * kk, m0[j], m0[j] ** 2], star=j, p=p[ok], y=yy[ok], S=S, mjd=float(t[k.start]), band=band, ccd=int(exp.ccd[names[k.start]])))
     # observing seasons, split at the gap when the field is behind the Sun
     m = np.array([e["mjd"] for e in exposures])
     order_t = np.argsort(m)
@@ -156,7 +191,10 @@ def prepare(seed=3):
     block[order_t] = np.r_[0, np.cumsum(np.diff(m[order_t]) > 0.02)]
     for e, g, b in zip(exposures, season, block, strict=True):
         e["group"], e["block"] = int(g), int(b)
-    pickle.dump(dict(ids=ids, ra=ra, dec=dec, mag=med.mag.to_numpy(), G=r.phot_g_mean_mag.to_numpy(), gaia=gaia, withheld=withheld, cov=cov, exposures=exposures, ra0=ra0, dec0=dec0), open(DATA / "stack.pkl", "wb"))
+    # one night of observing, for resampling
+    for e in exposures:
+        e["night"] = int(np.floor(e["mjd"] - 0.2))
+    pickle.dump(dict(ids=ids, ra=ra, dec=dec, mag=med.mag.to_numpy(), G=r.phot_g_mean_mag.to_numpy(), color=r.bp_rp.to_numpy(), k=K, gaia=gaia, withheld=withheld, cov=cov, exposures=exposures, ra0=ra0, dec0=dec0), open(DATA / "stack.pkl", "wb"))
     n = np.array([len(e["star"]) for e in exposures])
     q = np.array([known[e["star"]].sum() for e in exposures])
     print(f"{len(ids)} stars ({gaia.sum()} in Gaia, {withheld.sum()} withheld), {len(exposures)} CCD-exposures in {block.max() + 1} blocks and {season.max() + 1} seasons over {np.ptp(m) / 365.25:.1f} yr; stars per exposure median {np.median(n):.0f}, of which known {np.median(q):.0f}")
@@ -164,30 +202,142 @@ def prepare(seed=3):
     print(f"the archive's maps are cubics to {1e3 * np.max(misfit):.2f} mas; static map peak-to-peak {np.ptp(static, 0).round(2)} arcsec; rms about it of bright known stars {bright(known):.1f} mas, withheld {bright(withheld):.1f} mas")
 
 
-def load():
+# --- what all exposures share ---------------------------------------------------------------------------------------------
+
+
+RED = 2.0  # g-i of the reddest stars whose refraction the spectra predict well in g
+
+
+class Shared:
+    """The shared terms, for pybast.instrument: for each CCD and band the shift with color (constant and linear across the CCD) and with magnitude,
+    each along both axes; and the refraction. air: "one" strength for all bands, "bands" (one for each), or "none"; optics: with color terms or not;
+    red: with a correction to the prediction for the reddest stars in g, in proportion to g-i beyond RED."""
+
+    def __init__(self, air="bands", optics=True, red=True):
+        self.air, self.optics, self.red = {"none": 0, "one": 1, "bands": 4}[air], optics, red and air != "none"
+        self.first = self.air * (1 + self.red)
+        self.m = 2 + 3 * optics
+        self.n = self.first + 16 * self.m
+
+    def __call__(self, im):
+        n, a, m, b = len(im["k"]), (1 + self.red) * (self.air > 0), self.m, BANDS.index(im["band"])
+        k, det = 1e-3 * im["k"], (im["pix"] - [1024, 2048]) / 2048
+        B = np.c_[im["bright"], k, k[:, None] * det][:, :m]
+        D = np.zeros((n, 2, a + 2 * m))
+        for i, x in enumerate((im["k"], 10 * im["red"] * (b == 0))[:a]):  # the second in units of 10 mas per magnitude
+            D[:, :, i] = refraction.shift(x, im["tanz"], im["q"])
+        D[:, 0, a : a + m] = D[:, 1, a + m :] = B
+        mine = np.arange(a) * self.air + (b if self.air == 4 else 0)
+        return np.r_[mine, self.first + 2 * m * (2 * b + (im["ccd"] == 35)) + np.arange(2 * m)], D
+
+    def prior(self):
+        """Wide but proper: some CCDs and bands have few bright stars. In arcsec for the magnitude terms; the color terms are in units of tan z."""
+        return np.zeros(self.n), np.r_[np.full(self.air, INF), np.full(self.air * self.red, 3.0), np.tile(np.r_[0.02, 0.02, np.full(3 * self.optics, 0.5)], 16)]
+
+
+FREE = ("amp", "scale", "jitter", "amp_spread", "err_scale", "extra_sd")  # the affine is free in every exposure
+START = Hyper(amp=(0.006, 0.006), scale=(200.0, 200.0), jitter=(0.007, 0.007), err_scale=1.2, amp_spread=0.4, plate_sd=(INF, INF), extra_sd=(0.05, 0.003, 0.003), p_out=0.02, sig_out=0.1)
+
+
+def known_images(d, exposures=None):
+    """The known Gaia stars of every exposure as pybast.instrument wants them."""
+    out = []
+    for e in d["exposures"] if exposures is None else exposures:
+        p, u, S, k, z = reference(e, d["ra"], d["dec"], d["prior"], d["known"])
+        out.append(dict(xy=p, u=u, S=S, extra=z, bright=z[:, 1:], k=e["k"][k], red=e["red"][k], pix=e["pix"][k], tanz=e["tanz"], q=e["q"], band=e["band"], ccd=e["ccd"], group=e["night"]))
+    return out
+
+
+def learn_instrument(images, design, start=START, free=FREE, n_hyper=80, rounds=2):
+    return instrument.learn(images, design, design.n, start, free=free, prior=design.prior(), n_hyper=n_hyper, rounds=rounds, workers=WORKERS, maxiter=30)
+
+
+def load(corrected=True):
+    """The stack; with ``corrected``, once the instrument is known, the shared terms are taken out of the measured positions."""
     d = pickle.load(open(DATA / "stack.pkl", "rb"))
     d["known"] = d["gaia"] & ~d["withheld"]
     d["prior"] = d["cov"].copy()
     d["prior"][~d["known"]] = WIDE
+    if corrected:
+        H = pickle.load(open(DATA / "hyper.pkl", "rb"))
+        inst = instrument.Instrument(Shared("bands"), H["matern32"], *H["shared"])
+        for e in d["exposures"]:
+            e["y"] = e["y"] + inst.mean(dict(e, bright=e["extra"][:, 1:]))  # y is measured minus nominal, the shared terms are the opposite
     return d
 
 
+def _residuals(args):
+    im, inst = args
+    r, _, C = inst.tie(im).leave_one_out()
+    return im["id"], r, C, np.tile([im["tanz"] * np.sin(im["q"]), im["tanz"] * np.cos(im["q"])], (len(r), 1))
+
+
+def refraction_test(min_exposures=60, clip=4.0):
+    """The refraction of every Gaia star measured from its own exposures, against the prediction from its spectrum, band by band.
+
+    The same stars are in every exposure and their spectra have errors of their own, so the slope's standard error comes from resampling stars. A
+    single strength fitted to all exposures at once, with only the nights resampled, looks several times more certain than it is."""
+    d = load(corrected=False)
+    d["known"], d["prior"] = d["gaia"], np.where(d["gaia"][:, None, None], d["cov"], WIDE)  # nothing is withheld here
+    X, bands, one = known_images(d), Shared("bands", red=False), Shared("one", optics=False, red=False)
+    for x, e in zip(X, d["exposures"], strict=True):
+        x["id"] = e["star"][d["gaia"][e["star"]]]
+    inst = learn_instrument(X, bands)
+    gi = pd.read_parquet(DATA / "stars.parquet").set_index("star").color.reindex(d["ids"]).to_numpy()
+    _, Kerr = chromatic(pd.read_parquet(DATA / "stars.parquet").set_index("star").loc[d["ids"]])
+    out, rng = {}, np.random.default_rng(0)
+    with Pool(WORKERS) as p:
+        pool = lambda f, x: p.map(f, x, chunksize=16)
+        alone = instrument.shared_terms(X, one, inst.hyper, one.n, prior=one.prior(), pool=pool, resample=0)[0][0]
+        # the color term of each exposure's own would hide part of what is measured here
+        bare = instrument.Instrument(bands, replace(inst.hyper, extra_sd=(1e-4, *inst.hyper.extra_sd[1:])), inst.theta, inst.cov)
+        for b, band in enumerate(BANDS):
+            s, r, C, w = (np.concatenate(v) for v in zip(*pool(_residuals, [(x, bare) for x in X if x["band"] == band]), strict=True))
+            rows = []
+            for i in np.unique(s):
+                k = (s == i) & (np.sqrt((metrics.whiten(r, C) ** 2).sum(1) / 2) < clip)
+                if k.sum() < min_exposures:
+                    continue
+                # what is left along the direction of the zenith, in proportion to tan z, besides a constant offset of the star
+                A = np.zeros((k.sum(), 2, 3))
+                A[:, 0, 0], A[:, 1, 0], A[:, 0, 1], A[:, 1, 2] = -w[k, 0], -w[k, 1], 1, 1
+                W = np.linalg.inv(C[k])
+                M = np.einsum("nai,nab,nbj->ij", A, W, A)
+                c = np.linalg.solve(M, np.einsum("nai,nab,nb->i", A, W, r[k]))
+                rows.append((d["k"][i, b], Kerr[i, b], inst.theta[b] * d["k"][i, b] + 1e3 * c[0], 1e3 * np.linalg.inv(M)[0, 0] ** 0.5, gi[i], d["G"][i]))
+            v = np.array(rows)
+            pred, perr, meas, merr, color, G = v.T
+
+            def slope(k, x, floor=1.5):  # errors on both axes, and a floor for what neither knows about
+                w = 1 / (merr[k] ** 2 + perr[k] ** 2 + floor**2)  # noqa: B023
+                a, m = x[k] - np.average(x[k], weights=w), meas[k] - np.average(meas[k], weights=w)  # noqa: B023
+                return (w * a * m).sum() / (w * a * a).sum()
+
+            every, mild = np.arange(len(v)), np.flatnonzero((color > -0.2) & (color < 1.8))
+            boot = [slope(rng.choice(every, len(every)), pred) for _ in range(500)]
+            per = [-slope(rng.choice(mild, len(mild)), color) for _ in range(500)]
+            out[band] = dict(slope=slope(every, pred), slope_se=np.std(boot), per_mag=-slope(mild, color), per_mag_se=np.std(per), naive=inst.theta[b], naive_se=inst.cov[b, b] ** 0.5, stars=len(v), mild=len(mild), exposures=sum(x["band"] == band for x in X), nights=len({x["group"] for x in X if x["band"] == band}),
+                             points=dict(predicted=pred, predicted_err=perr, measured=meas - np.average(meas - pred, weights=1 / (merr**2 + 1)), measured_err=merr, g_i=color, G=G))
+            print(f"{band}: measured against predicted, slope {out[band]['slope']:.3f} ± {out[band]['slope_se']:.3f} over {len(v)} stars; {out[band]['per_mag']:.1f} ± {out[band]['per_mag_se']:.1f} mas per mag of g-i; one fit to all exposures {inst.theta[b]:.3f} ± {inst.cov[b, b] ** 0.5:.3f}", flush=True)
+    z = np.array([[x["tanz"] * np.sin(x["q"]), x["tanz"] * np.cos(x["q"])] for x in X])
+    record.save("decam/refraction", dict(bands=out, without_optics=alone, zenith_east=[z[:, 0].min(), z[:, 0].max()], zenith_north=[z[:, 1].min(), z[:, 1].max()], extra_sd=inst.hyper.extra_sd[0], exposures=len(X)), [DATA / "stack.pkl"], dict(SETTINGS, min_exposures=min_exposures, clip=clip))
+
+
 def learn_hyper():
+    d, t0, out = load(corrected=False), time.time(), {}
+    inst = learn_instrument(known_images(d), Shared("bands"))
+    out["shared"], out["matern32"] = (inst.theta, inst.cov), inst.hyper
+    print(f"refraction in g, r, i, z {inst.theta[:4].round(3)}, for red stars in g more by {10 * inst.theta[4]:.1f} mas per mag; {inst.hyper} [{time.time() - t0:.0f} s]", flush=True)
+    pickle.dump(out, open(DATA / "hyper.pkl", "wb"))
     d = load()
     a = (d["exposures"], d["ra"], d["dec"], d["prior"], d["known"])
-    t0 = time.time()
-    out = {}
-    for fam in ("matern32", "curlfree"):
-        start = Hyper(amp=(0.01, 0.01), scale=(300.0, 300.0), jitter=(0.005, 0.005), amp_spread=0.4, plate_sd=(INF, INF), p_out=0.02, sig_out=0.1, family=fam)
-        out[fam] = learn(*a, start, ("amp", "scale", "jitter", "amp_spread", "err_scale"), n=80)
-        print(fam, out[fam], f"[{time.time() - t0:.0f} s]")
     out["plain"] = learn(*a, out["matern32"].without_distortion(), ("jitter", "err_scale"), n=80)
-    print("plain", out["plain"], f"[{time.time() - t0:.0f} s]")
+    print("plain", out["plain"], f"[{time.time() - t0:.0f} s]", flush=True)
     # noise that exposures share, from the known stars, each tied by the others
     for k in ("matern32", "plain"):
         N, far, n, _ = known_noise(*a, out[k])
         out[k + " noise"], out[k + " far"] = N, far
-        print(f"{k}: {n} known stars; {N}; {far.sum()} too far from their Gaia place to be references [{time.time() - t0:.0f} s]")
+        print(f"{k}: {n} known stars; {N}; {far.sum()} too far from their Gaia place to be references [{time.time() - t0:.0f} s]", flush=True)
     pickle.dump(out, open(DATA / "hyper.pkl", "wb"))
 
 
@@ -219,7 +369,7 @@ def solve(family="matern32"):
 
 
 def report(d, res, noise):
-    """Proper motions of withheld Gaia stars against DR3, on the same stars for every method."""
+    """Proper motions of withheld Gaia stars against DR4, on the same stars for every method."""
     G, w, out = d["G"], d["withheld"], {}
     k = w & np.all([np.isfinite(p[:, 0]) for p, _ in res.values()], axis=0)
     Z = {}
@@ -229,7 +379,7 @@ def report(d, res, noise):
     ok = np.all([np.sqrt((z**2).sum(1) / 2) < 5 for _, z, _ in Z.values()], axis=0)
     pick = np.random.default_rng(0).integers(0, ok.sum(), (2000, ok.sum()))
     boot = lambda v: np.sqrt((v[ok] ** 2).mean(1)[pick].mean(1))
-    print(f"\nproper motions of {ok.sum()} withheld Gaia stars against DR3 ({(~ok).sum()} beyond 5 sigma left out): error ratio | rms (mas/yr) | median quoted | rms relative to plain")
+    print(f"\nproper motions of {ok.sum()} withheld Gaia stars against DR4 ({(~ok).sum()} beyond 5 sigma left out): error ratio | rms (mas/yr) | median quoted | rms relative to plain")
     for m, (e, z, q) in Z.items():
         out[m] = dict(ratio=metrics.error_ratio(z[ok]), ratio_se=float(boot(z).std()), rms=float(np.sqrt(np.mean(e[ok] ** 2))), quoted=float(np.median(q[ok])), relative=float(np.sqrt(np.mean(e[ok] ** 2) / np.mean(Z["plain"][0][ok] ** 2))), relative_se=float((boot(e) / boot(Z["plain"][0])).std()))
         v = out[m]
@@ -242,7 +392,8 @@ def report(d, res, noise):
         g = ~d["gaia"] & (d["mag"] >= lo) & (d["mag"] < lo + 1)
         faint[lo] = dict(n=int(g.sum()), **{m: float(np.nanmedian(np.sqrt(c[g][:, 3, 3]))) for m, (_, c) in res.items()})
     print("stars Gaia does not have, median quoted proper-motion error (mas/yr):", {k: {a: round(b, 2) for a, b in v.items()} for k, v in faint.items()})
-    json.dump(dict(methods=out, n=int(ok.sum()), beyond5=int((~ok).sum()), stars=len(G), gaia=int(d["gaia"].sum()), withheld=int(w.sum()), exposures=len(ex), seasons=len({e["group"] for e in ex}), blocks=len({e["block"] for e in ex}), years=(max(t) - min(t)) / 365.25, faint=faint, noise=vars(noise)), open(DATA / "motions.json", "w"), indent=1)
+    per = [np.median([len(e["star"]) for e in ex]), np.median([d["known"][e["star"]].sum() for e in ex])]
+    record.save("decam/motions", dict(methods=out, n=int(ok.sum()), beyond5=int((~ok).sum()), stars=len(G), gaia=int(d["gaia"].sum()), withheld=int(w.sum()), exposures=len(ex), by_band={b: sum(e["band"] == b for e in ex) for b in BANDS}, nights=len({e["night"] for e in ex}), stars_per_exposure=per[0], known_per_exposure=per[1], seasons=len({e["group"] for e in ex}), blocks=len({e["block"] for e in ex}), years=(max(t) - min(t)) / 365.25, faint=faint, noise=vars(noise)), [DATA / "stack.pkl", DATA / "hyper.pkl"], SETTINGS)
 
 
 def stored_report():
@@ -251,69 +402,87 @@ def stored_report():
 
 
 def _gaia_error(e, d):
-    """Covariance (arcsec^2) of the DR3 track of each of the exposure's Gaia stars; zero for the others."""
+    """Covariance (arcsec^2) of the DR4 track of each of the exposure's Gaia stars; zero for the others."""
     s = e["star"]
     return np.where(d["gaia"][s][:, None, None], track_cov(e, d["ra"], d["dec"], d["cov"], s), 0.0)
 
 
-def few_frames(n_train=160, n_test=240):
-    """Training and test exposures for the few-star test. Positions come from each CCD's typical linear map, so nothing in them was fitted to the exposure itself. Known
-    stars in even blocks of exposures teach the hyperparameters; withheld stars in odd blocks are predicted from known ones. The color and
-    magnitude terms common to all exposures are removed for every method; none has terms of its own for each exposure."""
-    d = load()
+def few_frames(treatment=None, band=None):
+    """Training and test exposures for the few-star test, corrected, as experiments/fewstar.py wants them, and the instrument they were corrected with.
+
+    Positions come from each CCD's typical linear map, so nothing in them was fitted to the exposure itself. Known stars in even blocks of
+    exposures teach the shared terms and the hyperparameters; withheld stars in odd blocks are predicted from known ones. ``treatment`` of color as
+    in experiments/sdss/run.py."""
+    how = dict(ignored=("none", False, None), fixed=("none", True, None), free=("none", True, 10.0), predicted=("one" if band else "bands", True, "learned"))[treatment or "predicted"]
+    d = load(corrected=False)
     J = {c: np.median([e["jac"] for e in d["exposures"] if e["ccd"] == c and e["block"] % 2 == 0], axis=0) for c in {e["ccd"] for e in d["exposures"]}}
     F = []
     for e in d["exposures"]:
         s = e["star"]
         g = d["gaia"][s]
+        if (band and e["band"] != band) or d["known"][s].sum() < 20:
+            continue
         p = (e["pix"] - [1024, 2048]) @ J[e["ccd"]].T + e["static"]
         u = e["p"] - e["y"] - p
-        F.append(dict(p=p[g], u=u[g] - np.median(u[g], 0), S=(e["S"] + _gaia_error(e, d))[g], extra=e["extra"][g], G=d["G"][s][g], star=d["ids"][s][g], ref=d["known"][s][g], target=d["withheld"][s][g],
-                      field=e["block"], center=np.zeros(2), mjd=e["mjd"], cam=(e["ccd"], e["band"])))
-    # color and magnitude terms common to all exposures of a CCD and band, from known stars of the training blocks, removed for every method
-    for cam in {f["cam"] for f in F}:
-        X, Y = [], []
-        for f in F:
-            if f["cam"] == cam and f["field"] % 2 == 0:
-                k = f["ref"]
-                w = 1 / np.sqrt(np.einsum("nii->n", f["S"][k]) / 2 + 0.008**2)[:, None]
-                B = np.c_[np.ones(k.sum()), f["p"][k] / 300] * w
-                x, y = (q * w - B @ np.linalg.lstsq(B, q * w, rcond=None)[0] for q in (f["extra"][k], f["u"][k]))
-                ok = np.abs(y / w).max(1) < 0.1
-                X.append(x[ok]), Y.append(y[ok])
-        c = np.linalg.lstsq(np.concatenate(X), np.concatenate(Y), rcond=None)[0]
-        for f in F:
-            if f["cam"] == cam:
-                f["u"], f["extra"] = f["u"] - f["extra"] @ c, np.zeros((len(f["p"]), 0))
-    F = [f for f in F if f["ref"].sum() >= 20]
-    return tuple(fewstar.subset([f for f in F if f["field"] % 2 == i], n, i + 1) for i, n in enumerate((n_train, n_test)))
+        F.append(dict(xy=p[g], u=u[g] - np.median(u[g], 0), S=(e["S"] + _gaia_error(e, d))[g], extra=e["extra"][g], bright=e["extra"][g][:, 1:], k=e["k"][g], red=e["red"][g], pix=e["pix"][g], tanz=e["tanz"], q=e["q"], band=e["band"], ccd=e["ccd"], group=e["night"], G=d["G"][s][g], color=d["color"][s][g], star=d["ids"][s][g],
+                      ref=d["known"][s][g], target=d["withheld"][s][g], field=e["block"], center=np.zeros(2), mjd=e["mjd"]))
+    train, design = [f for f in F if f["field"] % 2 == 0], Shared(how[0], how[1])
+    covariates = slice(None) if how[2] else slice(1, None)
+    pick = lambda f: {**f, **{k: f[k][f["ref"]] for k in ("xy", "u", "S", "bright", "k", "red", "pix")}, "extra": f["extra"][f["ref"]][:, covariates]}
+    # as in the stack, but a few stars also need the prior on the linear plate terms
+    start = replace(START, plate_sd=(INF, 0.03), extra_sd=START.extra_sd[covariates])
+    if how[2] == 10.0:
+        start = replace(start, extra_sd=(INF, *START.extra_sd[1:]))
+    inst = learn_instrument([pick(f) for f in train], design, start, instrument.FREE + ("extra_sd",), n_hyper=80 if treatment is None else 160)
+    if how[2] == 10.0:
+        inst.hyper = replace(inst.hyper, extra_sd=(10.0, *inst.hyper.extra_sd[1:]))
+    for f in F:
+        f["p"], f["u"], f["extra"] = f["xy"], f["u"] - inst.mean(f), f["extra"][:, covariates]
+    n = SETTINGS["n_train"], SETTINGS["n_test"]
+    return *(fewstar.subset([f for f in F if f["field"] % 2 == i], n[i], i + 1) for i in (0, 1)), inst
 
 
 def few():
     """The few-star test of experiments/fewstar.py."""
-    train, test = few_frames()
-    start = Hyper(amp=(0.006, 0.006), scale=(200.0, 200.0), jitter=(0.007, 0.007), amp_spread=0.4, plate_sd=(INF, 0.03), extra_sd=0.004, p_out=0.02, sig_out=0.1)
-    H = fewstar.learn(train, start, ("matern32", "exp"), WORKERS)
+    train, test, inst = few_frames()
+    H = fewstar.learn(train, inst.hyper, ("matern32", "exp"), WORKERS)
     R = fewstar.learn_rivals(train, WORKERS)
-    pickle.dump(dict(hyper=H, rivals=R), open(DATA / "few.pkl", "wb"))
-    json.dump(fewstar.score(test, H, R, WORKERS, stars_too=True), open(DATA / "score.json", "w"), indent=1)
-    loose()
+    h = H["joint + plate prior"]
+    kernel = {"exp": lambda x: np.exp(-x), "matern32": lambda x: (1 + np.sqrt(3) * x) * np.exp(-np.sqrt(3) * x)}[h.family]
+    diff = lambda r: 1e3 * np.sqrt(np.mean(2 * np.square(h.amp) * np.exp(2 * h.amp_spread**2) * (1 - kernel(r / np.array(h.scale)))))
+    learned = dict(kernel=h.family, plate_sd=1e3 * h.plate_sd[1], plate_scale=h.plate_scale, linear=fewstar.linear_terms(h), plate_parts=1e4 * h.plate_sd[1] / h.plate_scale, err_scale=h.err_scale, amp_spread=h.amp_spread, extra_sd=h.extra_sd, p_out=h.p_out, sig_out=h.sig_out, distortion_1arcmin=diff(60), distortion_5arcmin=diff(300), refraction=inst.theta[:4], red=10 * inst.theta[4])
+    pickle.dump(dict(hyper=H, rivals=R, test=test), open(DATA / "few.pkl", "wb"))
+    refs = [int(f["ref"].sum()) for f in test]
+    record.save("decam/score", dict(table=fewstar.score(test, H, R, WORKERS, stars_too=True), learned=learned, reference_stars=np.median(refs)), [DATA / "stack.pkl"], SETTINGS)
 
 
 def loose():
-    """The same for our tie alone, leaving out nothing but the star that is 0.3 arcsec from its Gaia place in every exposure."""
-    d, H, X = load(), pickle.load(open(DATA / "few.pkl", "rb"))["hyper"], pickle.load(open(DATA / "solution.pkl", "rb"))
-    far = d["ids"][d["withheld"] & (np.hypot(*X["res"]["joint"][0][:, :2].T) > 200)]
+    """The same for our tie alone, with nothing left out but withheld stars that the whole stack puts far from their Gaia place."""
+    d, X, Y = load(corrected=False), pickle.load(open(DATA / "few.pkl", "rb")), pickle.load(open(DATA / "solution.pkl", "rb"))
+    far = d["ids"][d["withheld"] & (np.hypot(*Y["res"]["joint"][0][:, :2].T) > 200)]
     print(f"left out: {far.tolist()}")
     m = "joint + plate prior"
-    json.dump(fewstar.score(few_frames()[1], {m: H[m]}, None, WORKERS, stars_too=True, limit=np.inf, skip=far), open(DATA / "score_loose.json", "w"), indent=1)
+    record.save("decam/score_loose", dict(table=fewstar.score(X["test"], {m: X["hyper"][m]}, None, WORKERS, stars_too=True, limit=np.inf, skip=far), left_out=len(far)), [DATA / "stack.pkl"], SETTINGS)
+
+
+def color():
+    """The few-star test with four treatments of color, for each band."""
+    out = {}
+    for b in BANDS:
+        versions, hyper = {}, {}
+        for t in ("ignored", "fixed", "free", "predicted"):
+            _, versions[t], inst = few_frames(t, b)
+            hyper[t] = inst.hyper
+        print(f"=== {b}", flush=True)
+        out[b] = colors.score(versions, hyper, WORKERS, ns=(3, 4, 5, 6, 8, 12, 20))
+    record.save("decam/color", dict(bands=out), [DATA / "stack.pkl"], SETTINGS)
 
 
 SINGLE = ("plain", "tied", "plain all", "joint")
 
 
 def _single(a):
-    """Withheld stars of one exposure by each method: tied position minus the star's nominal (DR3) track, and the covariance of the frame."""
+    """Withheld stars of one exposure by each method: tied position minus the star's nominal (DR4) track, and the covariance of the frame."""
     e, d, plain, h, par, cov, scale, block_sd, typical, drop = a
     s, one = e["star"], lambda h: replace(h, jitter=(1e-6, 1e-6), err_scale=1.0)
     block = lambda sd: ((sd[s] / 1e3) ** 2)[:, None, None] * np.eye(2)
@@ -324,7 +493,7 @@ def _single(a):
         mu, F = Tie(p, u, S, one(hh), extra=z).predict(e["p"][q], extra=e["extra"][q])
         out[m] = (e["y"][q] + mu, F)
     # every star of the stack is now a reference, at the place its own motion puts it; the target itself is left out
-    A = geometry.motion_design(d["ra"][s], d["dec"][s], np.full(len(s), e["mjd"]), geometry.MJD_J2016)
+    A = geometry.motion_design(d["ra"][s], d["dec"][s], np.full(len(s), e["mjd"]), EPOCH)
     track, St = np.einsum("nij,nj->ni", A, par[s]) / 1e3, np.einsum("nij,njk,nlk->nil", A, cov[s], A) / 1e6
     for m, like, hh in (("plain all", "plain", plain), ("joint", "tied", h)):
         r, F, _ = Tie(e["p"], track - e["y"], noise[like] + St, one(hh), extra=e["extra"], bad=drop).leave_one_out()
@@ -337,7 +506,7 @@ def _single(a):
 def single():
     """How well does each method place a withheld star in one exposure at full density?
 
-    Judged twice: against the star's own track in these images, which tests the tie alone, and against its DR3 track, where the constant
+    Judged twice: against the star's own track in these images, which tests the tie alone, and against its DR4 track, where the constant
     offset between the two catalogs' ideas of where the star is comes in as well. Standard errors resample both nights and stars.
     """
     d, X = load(), pickle.load(open(DATA / "solution.pkl", "rb"))
@@ -345,7 +514,7 @@ def single():
     typical = N.frac * one
     slim = {**{k: d[k] for k in ("ra", "dec", "cov", "gaia", "withheld")}, "prior": X["prior"], "known": X["known"]}
     with Pool(WORKERS) as p:
-        R = p.map(_single, [({k: v for k, v in e.items() if k not in ("pix", "static")}, slim, X["hyper"]["plain"], X["hyper"][X["family"]], par, cov, scale, block_sd, typical, dr) for e, dr in zip(d["exposures"], X["drop"], strict=True)], chunksize=8)
+        R = p.map(_single, [({k: v for k, v in e.items() if k not in ("pix", "static", "k", "red")}, slim, X["hyper"]["plain"], X["hyper"][X["family"]], par, cov, scale, block_sd, typical, dr) for e, dr in zip(d["exposures"], X["drop"], strict=True)], chunksize=8)
     s, block, track, St, gaia = (np.concatenate([r[i] for r in R]) for i in range(5))
     slow = (N.season(typical[s]) / 1e3) ** 2
     offset = (N.offset**2 + (N.offset_frac * one[s]) ** 2) / 1e6
@@ -354,7 +523,7 @@ def single():
     far = d["withheld"] & (np.hypot(*par[:, :2].T) > 200)  # a star 0.2 arcsec or more from its Gaia place
     out = dict(detections=len(s), stars=len(set(s)), known=float(np.median([r[7][0] for r in R])), all=float(np.median([r[7][1] for r in R])), displaced=int(far.sum()))
     print(f"{len(s)} detections of {out['stars']} withheld stars; reference stars per exposure: {out['known']:.0f} known, {out['all']:.0f} in all; {out['displaced']} star(s) more than 0.2 arcsec from Gaia")
-    for truth in ("own track", "DR3", "DR3, displaced star left out"):
+    for truth in ("own track", "DR4", "DR4, displaced star left out"):
         print(f"against {truth}: rms (mas) and error ratio")
         for lo, hi in ((15, 18), (18, 19), (19, 20), (20, 21.5)):
             k = (G >= lo) & (G < hi) & ~(far[s] if "left out" in truth else np.zeros(len(s), bool))
@@ -371,9 +540,10 @@ def single():
                 row[m]["relative"], row[m]["relative_se"] = row[m]["rms"] / row["plain"]["rms"], float(np.std(boot[m] / boot["plain"]))
             out[f"{truth} {lo}-{hi}"] = row
             print(f"  G={lo}-{hi}: {row['n']:6d} of {row['stars']:3d} stars   " + "   ".join(f"{m} {row[m]['rms']:.2f} {row[m]['ratio']:.2f}±{row[m]['ratio_se']:.2f}" + (f" (gain {100 * (1 - row[m]['relative']):.1f}±{100 * row[m]['relative_se']:.1f}%)" if m != "plain" else "") for m in SINGLE))
-    json.dump(out, open(DATA / "single.json", "w"), indent=1)
+    record.save("decam/single", out, [DATA / "solution.pkl"], SETTINGS)
 
 
 if __name__ == "__main__":
-    for step in sys.argv[1:] or ["prepare", "learn", "solve", "single", "few"]:
-        {"prepare": prepare, "learn": learn_hyper, "solve": solve, "few": few, "loose": loose, "single": single, "report": stored_report}[step]()
+    steps = dict(prepare=prepare, refraction=refraction_test, learn=learn_hyper, solve=solve, few=few, loose=loose, single=single, color=color, report=stored_report)
+    for step in sys.argv[1:]:
+        steps[step]()

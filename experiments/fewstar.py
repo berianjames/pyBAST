@@ -44,16 +44,24 @@ def learn(frames, start, families, workers):
         ex.append((f["p"][k], f["u"][k], f["S"][k], f["center"], f["extra"][k]))
     t0, out = time.time(), {}
     for fam in families:
-        out[fam] = fit_hyper(ex, replace(start, family=fam), free=("amp", "scale", "jitter", "amp_spread", "err_scale", "plate_sd", "extra_sd"), workers=workers)
+        out[fam] = fit_hyper(ex, replace(start, family=fam), free=("amp", "scale", "jitter", "amp_spread", "err_scale", "plate_sd", "plate_cov", "extra_sd"), workers=workers)
         print(f"{fam:9s} lnZ {out[fam].logz:.1f}  {out[fam].hyper}  [{time.time() - t0:.0f} s]")
     full = out[max(out, key=lambda k: out[k].logz)].hyper
-    nod = fit_hyper(ex, full.without_distortion(), free=("jitter", "err_scale", "plate_sd"), workers=workers).hyper
+    nod = fit_hyper(ex, full.without_distortion(), free=("jitter", "err_scale", "plate_sd", "plate_cov"), workers=workers).hyper
     nodf = fit_hyper(ex, nod.flat(), free=("jitter", "err_scale"), workers=workers).hyper
     flat = fit_hyper(ex, full.flat(), free=("amp", "scale", "jitter", "amp_spread", "err_scale"), workers=workers).hyper
     H = {"joint + plate prior": full, "joint": flat, "no distortion + plate prior": nod, "no distortion": nodf}
     for k, v in H.items():
         print(k, v)
     return H
+
+
+def linear_terms(h):
+    """How much images differ in scale, rotation and the two shears: standard deviations, as displacements in mas at plate_scale from the centre."""
+    A = np.array([[1, 0, 0, 1], [0, 1, -1, 0], [1, 0, 0, -1], [0, 1, 1, 0]]) / 2  # columns: x to east, x to north, y to east, y to north
+    C = np.array(h.plate_cov) if h.plate_cov is not None else np.eye(4) * h.plate_sd[1] ** 2
+    each = 1e3 * np.sqrt(np.diag(C))
+    return dict(zip(("scale", "rotation", "shear_plus", "shear_cross"), map(float, 1e3 * np.sqrt(np.diag(A @ C @ A.T))), strict=True)) | dict(least=float(each.min()), most=float(each.max()))
 
 
 def _fit_rival(method, exposures, kw):

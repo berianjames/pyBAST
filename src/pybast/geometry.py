@@ -7,6 +7,7 @@ import numpy as np
 ARCSEC = 206264.80624709636
 JYEAR = 365.25
 MJD_J2016 = 57388.5  # Gaia DR3 reference epoch (TCB vs UTC is far below what matters here)
+MJD_J2017_5 = 57936.375  # Gaia DR4 reference epoch
 
 
 def project(ra, dec, ra0, dec0):
@@ -83,8 +84,17 @@ def gaia_covariance(ref):
     return C * sd[:, :, None] * sd[:, None, :]
 
 
-def at_epoch(ref, mjd, ra0, dec0, mjd0=MJD_J2016):
-    """Reference positions (arcsec, tangent plane) and (N, 2, 2) covariances at one epoch."""
+def reference_mjd(ref):
+    """MJD at which the catalogue's positions hold: its ref_epoch (Julian years) if it has that column, otherwise the epoch of Gaia DR3."""
+    return MJD_J2016 if "ref_epoch" not in _names(ref) else 51544.5 + (np.asarray(ref["ref_epoch"], float) - 2000.0) * JYEAR
+
+
+def at_epoch(ref, mjd, ra0, dec0, mjd0=None):
+    """Reference positions (arcsec, tangent plane) and (N, 2, 2) covariances at one epoch.
+
+    ``mjd0`` is the epoch of the catalogue; by default it is taken from the catalogue itself, see :func:`reference_mjd`.
+    """
+    mjd0 = reference_mjd(ref) if mjd0 is None else mjd0
     ra, dec = np.asarray(ref["ra"], float), np.asarray(ref["dec"], float)
     par = np.stack([np.nan_to_num(np.asarray(ref[k], float)) for k in ("parallax", "pmra", "pmdec")], -1)
     A = motion_design(ra, dec, mjd, mjd0)

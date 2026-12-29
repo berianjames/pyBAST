@@ -1,0 +1,57 @@
+from dataclasses import replace
+
+import numpy as np
+
+from pybast import Hyper, fit_hyper
+
+
+def test_each_covariate_can_have_its_own_prior():
+    """Color and brightness terms differ in size. Their widths are learned separately, and one without a prior stays without."""
+    rng, ex = np.random.default_rng(4), []
+    for _ in range(60):
+        p, Z = rng.uniform(-200, 200, (30, 2)), rng.normal(size=(30, 3))
+        c = rng.normal(size=(3, 2)) * np.array([0.04, 0.008, 0.3])[:, None]
+        ex.append((p, Z @ c + rng.normal(0, 0.003, (30, 2)), np.full(30, 0.003**2), None, Z))
+    start = Hyper(amp=(1e-6, 1e-6), jitter=(1e-4, 1e-4), plate_sd=(float("inf"), 1e-4), extra_sd=(0.02, 0.02, float("inf")))
+    h = fit_hyper(ex, start, free=("extra_sd",), robust=False).hyper
+    assert np.allclose(h.extra_sd[:2], [0.04, 0.008], rtol=0.25) and np.isinf(h.extra_sd[2])
+    one = fit_hyper(ex, replace(start, extra_sd=0.02), free=("extra_sd",), robust=False).hyper
+    assert isinstance(one.extra_sd, float) and 0.008 < one.extra_sd < 0.3
+
+
+ANISO = np.array([[40.0**2, 0, 0, 900.0], [0, 60.0**2, -0.9 * 60 * 55, 0], [0, -0.9 * 60 * 55, 55.0**2, 0], [900.0, 0, 0, 25.0**2]]) * 1e-6
+
+
+def _plates(rng, n, stars=25):
+    """Exposures whose linear terms are mostly a rotation, as in a real camera."""
+    L, ex = np.linalg.cholesky(ANISO), []
+    for _ in range(n):
+        p = rng.uniform(-300, 300, (stars, 2))
+        b = np.r_[rng.normal(0, 0.2, 2), L @ rng.normal(size=4)].reshape(3, 2)
+        ex.append((p, np.c_[np.ones(stars), p / 300] @ b + rng.normal(0, 0.006, (stars, 2)), np.full(stars, 0.006**2), np.zeros(2)))
+    return ex
+
+
+def test_the_covariance_of_the_linear_terms_is_learned():
+    start = Hyper(amp=(1e-6, 1e-6), jitter=(1e-5, 1e-5), plate_sd=(float("inf"), 0.05))
+    h = fit_hyper(_plates(np.random.default_rng(8), 250), start, free=("plate_sd", "plate_cov"), robust=False).hyper
+    C = np.array(h.plate_cov)
+    s, t = np.sqrt(np.diag(C)), np.sqrt(np.diag(ANISO))
+    assert np.allclose(s, t, rtol=0.15) and np.allclose(C / np.outer(s, s), ANISO / np.outer(t, t), atol=0.15)
+    assert np.isclose(h.plate_sd[1], np.sqrt(np.trace(C) / 4)) and h.flat().plate_cov is None
+
+
+def test_knowing_that_covariance_helps_ties_of_three_stars():
+    from pybast import Tie, metrics
+
+    known = Hyper(amp=(1e-6, 1e-6), jitter=(1e-5, 1e-5), plate_sd=(float("inf"), float(np.sqrt(np.trace(ANISO) / 4))), plate_cov=tuple(map(tuple, ANISO)))
+    e = {True: [], False: []}
+    z = []
+    for p, u, S, c in _plates(np.random.default_rng(9), 300):
+        for full in e:
+            mu, C = Tie(p[:3], u[:3], S[:3], known if full else replace(known, plate_cov=None), center=c).predict(p[3:], S[3:])
+            e[full].append(u[3:] - mu)
+            if full:
+                z.append(metrics.whiten(u[3:] - mu, C))
+    rms = {k: np.sqrt(np.mean(np.concatenate(v) ** 2)) for k, v in e.items()}
+    assert rms[True] < 0.9 * rms[False] and 0.93 < np.sqrt(np.mean(np.concatenate(z) ** 2)) < 1.07

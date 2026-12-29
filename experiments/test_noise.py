@@ -7,7 +7,7 @@ import numpy as np
 
 sys.path[:0] = [str(Path(__file__).resolve().parent / d) for d in ("dense", ".")]
 from noise import learn_noise
-from stacks import fit_star
+from stacks import EPOCH, fit_star
 
 from pybast import geometry
 
@@ -45,7 +45,7 @@ def test_motions_are_honest_with_the_noise_model_and_not_without():
     for _ in range(150):
         r, v, b, g, t = _star(rng, rng.uniform(8, 25))
         true = rng.normal(size=5) * [50, 50, 0.5, 8, 8]
-        d = (r + geometry.motion_design(RA, DEC, t, geometry.MJD_J2016) @ true) / 1e3
+        d = (r + geometry.motion_design(RA, DEC, t, EPOCH) @ true) / 1e3
         C = (v / 1e6)[:, None, None] * np.eye(2)
         par, cov, _ = fit_star(d, C, t, RA, DEC, b, g, noise)
         z.append((par - true)[3:] / np.sqrt(np.diag(cov))[3:])

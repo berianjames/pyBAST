@@ -69,3 +69,13 @@ def test_missing_motions_get_a_wide_prior():
     ref["pmra"][1] = ref["pmra_error"][1] = np.nan
     _, S = g.at_epoch(ref, g.MJD_J2016 - 3652.5, 100, -30)
     assert np.isfinite(S).all() and S[1, 0, 0] > 100 * S[0, 0, 0]
+
+
+def test_the_catalogue_says_at_which_epoch_its_positions_hold():
+    """Gaia DR3 gives positions at J2016.0 and DR4 at J2017.5. Taking one for the other moves a star by 1.5 years of proper motion."""
+    ref = dict(ra=np.array([10.0]), dec=np.array([0.0]), parallax=np.zeros(1), pmra=np.array([100.0]), pmdec=np.zeros(1), **{f"{k}_error": np.full(1, 0.1) for k in ("ra", "dec", "parallax", "pmra", "pmdec")})
+    at = lambda r, year: 1e3 * g.at_epoch(r, 51544.5 + (year - 2000) * 365.25, 10.0, 0.0)[0][0, 0]
+    assert np.isclose(at(ref, 2016.0), 0.0, atol=1e-6) and np.isclose(at(ref, 2006.0), -1000.0, atol=1e-3)
+    dr4 = dict(ref, ref_epoch=np.array([2017.5]))
+    assert np.isclose(at(dr4, 2017.5), 0.0, atol=1e-6) and np.isclose(at(dr4, 2006.0), -1150.0, atol=1e-3)
+    assert np.isclose(g.reference_mjd(dr4)[0], g.MJD_J2017_5)

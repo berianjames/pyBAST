@@ -16,7 +16,7 @@ from scipy.linalg import cho_solve, solve_triangular
 
 from . import kernels
 from .geometry import MJD_J2016, motion_design
-from .tie import _I2, _as_cov, _basis
+from .tie import _I2, _as_cov, _basis, _prior
 
 DIFFUSE = np.array([300.0, 300.0, 5.0, 30.0, 30.0])  # mas, mas, mas, mas/yr, mas/yr
 
@@ -50,11 +50,10 @@ def _reduce(e, A):
         for b in (0, 1):
             V[2 * i + a, 2 * i + b] += N[:, a, b]
     B, sd = _basis(e.p, e.p.mean(0) if e.center is None else e.center, h, e.extra)
-    H, sd = np.kron(B, _I2), np.repeat(sd, 2)
+    H = np.kron(B, _I2)
     L = np.linalg.cholesky(V)
     Hw = solve_triangular(L, H, lower=True, check_finite=False)
-    P0 = np.where(np.isinf(sd), 0.0, 1.0 / np.where(np.isinf(sd), 1.0, sd) ** 2)
-    R = np.linalg.cholesky(Hw.T @ Hw + np.diag(P0))
+    R = np.linalg.cholesky(Hw.T @ Hw + _prior(sd, h)[0])
     Vi = cho_solve((L, True), np.eye(2 * n), check_finite=False)
     W = solve_triangular(R, (Vi @ H).T, lower=True, check_finite=False)
     Q = (Vi - W.T @ W) * 1e-6  # per mas^2, since the star parameters are in mas

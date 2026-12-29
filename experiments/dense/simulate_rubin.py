@@ -2,22 +2,30 @@
 
 The distortion is not drawn from the tie's kernel, and the hyperparameters are learned from the simulated data, as they would be for real.
 Five solutions of the same data are compared; see stacks.py. "repeated" is the sequential one with its last two steps done five times.
-The only errors that visits share here are those of the Gaia stars; the blocks, seasons and constant offsets found in DECam are left out.
-Usage: python experiments/dense/simulate_rubin.py [visits] [seed]      writes data/simulations/rubin_<visits>_<seed>.json
+Each Gaia star has the errors, with all their correlations, of a real star of its magnitude in DR4. The only errors that visits share here are those
+of the Gaia stars; the blocks, seasons and constant offsets found in DECam are left out, and so is refraction.
+
+  python experiments/dense/simulate_rubin.py <visits> <seed>      one stack
+  python experiments/dense/simulate_rubin.py pool <visits>        all stacks with that many visits together
 """
 
-import json
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
-from stacks import WIDE, joint, learn, sequential, tie_then_fit
+import pandas as pd
+from stacks import EPOCH, WIDE, joint, learn, sequential, tie_then_fit
 
 from pybast import Hyper, geometry, metrics, simulate
 
-OUT = Path(__file__).resolve().parents[2] / "data" / "simulations"
-RA0, DEC0, SIZE = 150.0, -30.0, 900.0  # a 15 arcmin patch
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import record
+
+GAIA = record.ROOT / "data" / "gaia" / "sdss_sources.parquet"
+OUT = record.RESULTS / "simulations"
+RA0, DEC0, SIZE, YEARS = 150.0, -30.0, 900.0, 10  # a 15 arcmin patch
+AMP, RUBIN = 0.018, dict(inner=600.0, outer=3000.0)  # size (arcsec) and scales of the turbulence; see "reach" in experiments/simulations/run.py
 INF = float("inf")
 
 
@@ -25,6 +33,14 @@ def centroid(mag):
     """Per-visit centroid error (arcsec): photon noise for a 0.7 arcsec image with 5-sigma depth r = 24.4, and a 2 mas floor."""
     snr = 5 * 10 ** (0.4 * (24.4 - mag))
     return np.hypot(0.3 / snr, 0.002)
+
+
+def gaia_errors(mag, rng):
+    """Covariances of real DR4 stars of these magnitudes."""
+    g = pd.read_parquet(GAIA)
+    g = g[g.pmra_error.notna() & (g.ruwe < 1.4)].sort_values("phot_g_mean_mag")
+    i = np.clip(np.searchsorted(g.phot_g_mean_mag.to_numpy(), mag) + rng.integers(-20, 21, len(mag)), 0, len(g) - 1)
+    return geometry.gaia_covariance({c: g[c].to_numpy()[i] for c in g.columns if c.endswith(("_error", "_corr")) or c == "ra"})
 
 
 def main(visits=100, seed=1):
@@ -37,16 +53,17 @@ def main(visits=100, seed=1):
     pos = (rng.random((n, 2)) - 0.5) * SIZE
     ra, dec = geometry.deproject(pos, RA0, DEC0)
     known = np.arange(n) < n_gaia
-    sd = np.where(known[:, None], np.outer(0.05 + 0.6 * 10 ** (0.35 * (mag - 20.5)), [0.8, 0.7, 1.0, 1.0, 0.9]), np.sqrt(np.diag(WIDE)))
-    prior_cov = np.einsum("si,ij->sij", sd**2, np.eye(5))
-    true = rng.normal(size=(n, 5)) * np.minimum(sd, [40, 40, 0.5, 8, 8])
+    prior_cov = np.tile(WIDE, (n, 1, 1))
+    prior_cov[known] = gaia_errors(mag[known], rng)
+    true = rng.normal(size=(n, 5)) * [40, 40, 0.5, 8, 8]
+    true[known] = np.einsum("nij,nj->ni", np.linalg.cholesky(prior_cov[known]), rng.normal(size=(n_gaia, 5)))
     exposures = []
-    for mjd in np.sort(rng.uniform(61000, 61000 + 3652, visits)):
-        screen = simulate.turbulence(0.018 * np.exp(0.4 * rng.normal()), rng, outer=3000.0, inner=600.0)  # correlation falls to 1/e at about 6 arcmin
+    for mjd in np.sort(rng.uniform(61000, 61000 + 365.25 * YEARS, visits)):
+        screen = simulate.turbulence(AMP * np.exp(0.4 * rng.normal()), rng, **RUBIN)
         up = rng.random(n) < 0.93
         s = np.flatnonzero(up)
         p = pos[s]
-        A = geometry.motion_design(ra[s], dec[s], np.full(len(s), mjd))
+        A = geometry.motion_design(ra[s], dec[s], np.full(len(s), mjd), EPOCH)
         sc = centroid(mag[s]) * np.exp(0.15 * rng.normal())
         plate = np.c_[np.ones(len(s)), p / 300] @ (rng.normal(size=(3, 2)) * [[0.05], [0.02], [0.02]])
         y = np.einsum("nij,nj->ni", A, true[s]) / 1e3 - screen(p) - plate + rng.normal(size=(len(s), 2)) * np.hypot(sc, 0.002)[:, None]
@@ -76,13 +93,14 @@ def main(visits=100, seed=1):
             row[name] = dict(n=int(g.sum()), pm=float(np.sqrt(np.mean(e[:, 3:] ** 2))), pm_err=float(np.sqrt(np.mean(cov[g][:, [3, 4], [3, 4]]))), ratio=metrics.error_ratio(metrics.whiten(e[:, 3:], cov[g][:, 3:, 3:])), ratio_all=metrics.error_ratio(z))
         out[f"{lo}-{hi}"] = row
         print(f"r={lo}-{hi}: n={row['joint']['n']:4d}  " + "  ".join(f"{m}: pm {v['pm']:.3f} (quoted {v['pm_err']:.3f}) ratio {v['ratio']:.2f}, all five {v['ratio_all']:.2f}" for m, v in row.items()))
-    json.dump(dict(visits=visits, seed=seed, n_gaia=int(n_gaia), n_faint=int(n_faint), hyper=repr(h), table=out), open(OUT / f"rubin_{visits}_{seed}.json", "w"), indent=1)
+    record.save(f"simulations/rubin_{visits}_{seed}", dict(visits=visits, seed=seed, n_gaia=int(n_gaia), n_faint=int(n_faint), hyper=repr(h), table=out), [GAIA], dict(size_arcmin=SIZE / 60, years=YEARS, visits=visits, seed=seed, amplitude_mas=1e3 * AMP, **RUBIN))
 
 
 def pooled(visits=150):
     """All stacks with this many visits together: mean square errors and ratios over all their stars, with standard errors from the scatter
     between stacks."""
-    D = [json.load(open(f)) for f in sorted(OUT.glob(f"rubin_{visits}_*.json"))]
+    files = sorted(OUT.glob(f"rubin_{visits}_*.json"))
+    D = [record.load(f"simulations/{f.stem}") for f in files]
     out = {}
     for b in D[0]["table"]:
         out[b] = {}
@@ -95,8 +113,13 @@ def pooled(visits=150):
                 out[b][m][q], out[b][m][q + "_se"] = float(np.sqrt((n * v**2).sum() / n.sum())), float(v.std(ddof=1) / np.sqrt(len(v)))
             v = np.array([x["pm"] / d["table"][b]["joint"]["pm"] for x, d in zip(r, D, strict=True)])
             out[b][m]["over_joint"], out[b][m]["over_joint_se"] = float(v.mean()), float(v.std(ddof=1) / np.sqrt(len(v)))
-    return dict(visits=visits, stacks=len(D), n_gaia=float(np.mean([d["n_gaia"] for d in D])), n_faint=float(np.mean([d["n_faint"] for d in D])), table=out)
+    for b, row in out.items():
+        print(f"r={b}: " + "  ".join(f"{m} {v['pm']:.3f}±{v['pm_se']:.3f} mas/yr, ratio {v['ratio']:.2f}, all five {v['ratio_all']:.2f}" for m, v in row.items()))
+    record.save("simulations/rubin", dict(visits=visits, stacks=len(D), n_gaia=float(np.mean([d["n_gaia"] for d in D])), n_faint=float(np.mean([d["n_faint"] for d in D])), table=out), files, D[0]["made"]["settings"])
 
 
 if __name__ == "__main__":
-    main(*(int(v) for v in sys.argv[1:]))
+    if sys.argv[1:2] == ["pool"]:
+        pooled(*(int(v) for v in sys.argv[2:]))
+    else:
+        main(*(int(v) for v in sys.argv[1:]))

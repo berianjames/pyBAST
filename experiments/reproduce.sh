@@ -1,0 +1,52 @@
+#!/bin/bash
+# Reproduce every number and figure of the paper from the public data.
+#
+#   experiments/reproduce.sh data           fetch and check the data (about 1 GB of traffic; everything is public, no login)
+#   experiments/reproduce.sh sdss           SDSS Stripe 82 against Gaia DR4         about 60 min on 16 cores
+#   experiments/reproduce.sh decam          DECam                                   about 20 min
+#   experiments/reproduce.sh simulations    few-star simulations and Rubin stacks   about 30 min
+#   experiments/reproduce.sh paper          figures, macros and tables of the manuscript, and the check that they agree with the results
+#
+# Results go to experiments/results/, each with the command and the commit that made it. WORKERS sets the number of processes. The blind test
+# from DR3 to DR4 cannot be repeated blind; experiments/stripe82/README.md says how to verify it. blind.py only summarizes it.
+set -e
+cd "$(dirname "$0")/.."
+py=${PYTHON:-.venv/bin/python}
+W=${WORKERS:-14}
+half=$(( W / 2 > 0 ? W / 2 : 1 ))
+
+both() {  # the same steps for the two halves of the sky, side by side
+  FOLD=0 WORKERS=$half $py experiments/sdss/run.py "$@" & a=$!
+  FOLD=1 WORKERS=$half $py experiments/sdss/run.py "$@" & b=$!
+  wait $a && wait $b
+}
+
+for part in "$@"; do
+  case $part in
+    data)
+      $py experiments/gaia/dr4.py sources && $py experiments/gaia/dr4.py spectra
+      $py experiments/sdss/fetch.py frames objects build dwarfs && $py experiments/sdss/check.py
+      $py experiments/decam/fetch.py all && $py experiments/decam/isolate.py && $py experiments/decam/check.py ;;
+    sdss)
+      $py experiments/gaia/chromatic.py && $py experiments/gaia/chromatic.py published && $py experiments/facts.py
+      $py experiments/sdss/run.py prepare
+      both learn conventional rivals
+      both score color motions
+      WORKERS=$W $py experiments/sdss/run.py pool refraction by_color
+      WORKERS=$W $py experiments/sdss/dwarfs.py fit few
+      WORKERS=$W $py experiments/sdss/example.py distortion five
+      WORKERS=$W $py experiments/sdss/sensitivity.py && $py experiments/sdss/sensitivity.py join ;;
+    decam)
+      $py experiments/decam/run.py prepare
+      WORKERS=$W $py experiments/decam/run.py refraction learn solve single few loose color ;;
+    simulations)
+      $py experiments/simulations/run.py reach
+      WORKERS=$W $py experiments/simulations/run.py
+      for seed in 1 2 3 4; do WORKERS=$W $py experiments/dense/simulate_rubin.py 150 $seed; done
+      $py experiments/dense/simulate_rubin.py pool 150 ;;
+    paper)
+      $py experiments/blind.py
+      $py experiments/figures.py && $py experiments/paper.py write && $py experiments/paper.py check ;;
+    *) echo "unknown part: $part"; exit 1 ;;
+  esac
+done

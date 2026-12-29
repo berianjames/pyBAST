@@ -49,8 +49,21 @@ def _basis(p, center, hyper, extra=None):
         if not np.isfinite(extra).all():
             raise ValueError("covariates must be finite; give stars with no measured value the typical one")
         cols += list(extra.T)
-        sd += [hyper.extra_sd] * extra.shape[1]
+        sd += list(np.broadcast_to(np.asarray(hyper.extra_sd, float), extra.shape[1:]))
     return np.stack(cols, 1), np.array(sd, float)
+
+
+def _prior(sd, hyper):
+    """Prior precision of the coefficients (two per term, east and north) and half its log determinant, leaving out terms with no prior."""
+    sd = np.repeat(sd, 2)
+    flat = np.isinf(sd)
+    P = np.diag(np.where(flat, 0.0, 1.0 / np.where(flat, 1.0, sd) ** 2))
+    half = -np.log(sd[~flat]).sum()
+    if hyper.plate_cov is not None:  # the linear terms vary together: columns 2 to 5 are x to east, x to north, y to east, y to north
+        P[2:6, 2:6] = np.linalg.inv(np.asarray(hyper.plate_cov, float))
+        half += (0.0 if flat[2] else np.log(sd[2:6]).sum()) + 0.5 * np.linalg.slogdet(P[2:6, 2:6])[1]
+        flat[2:6] = False
+    return P, half, flat
 
 
 def _gauss_logpdf(e, C):
@@ -75,12 +88,12 @@ class _State:
         self.L = np.linalg.cholesky(V)
         self.Hw = solve_triangular(self.L, tie.H, lower=True, check_finite=False)
         yw = solve_triangular(self.L, tie.y, lower=True, check_finite=False)
-        M = self.Hw.T @ self.Hw + np.diag(tie.prec0)
+        M = self.Hw.T @ self.Hw + tie.prec0
         self.R = np.linalg.cholesky(M)
         self.b = cho_solve((self.R, True), self.Hw.T @ yw, check_finite=False)
         r = yw - self.Hw @ self.b
         self.alpha = solve_triangular(self.L.T, r, lower=False, check_finite=False)
-        quad = r @ r + self.b @ (tie.prec0 * self.b)
+        quad = r @ r + self.b @ tie.prec0 @ self.b
         self.logz = -0.5 * quad - np.log(np.diag(self.L)).sum() - np.log(np.diag(self.R)).sum() + tie.logprior0 - 0.5 * (2 * n - tie.n_flat) * LOG2PI
 
     def loo(self):
@@ -126,10 +139,7 @@ class Tie:
         B, sd = _basis(self.xy, self.center, hyper, extra)
         self.n_extra = 0 if extra is None else B.shape[1] - (hyper.order + 1) * (hyper.order + 2) // 2
         self.H = np.kron(B, _I2)
-        sd = np.repeat(sd, 2)
-        flat = np.isinf(sd)
-        self.prec0 = np.where(flat, 0.0, 1.0 / np.where(flat, 1.0, sd) ** 2)
-        self.logprior0 = -np.log(sd[~flat]).sum()
+        self.prec0, self.logprior0, flat = _prior(sd, hyper)
         self.n_flat = int(flat.sum())
         if self.n_flat and np.linalg.matrix_rank(self.H[:, flat]) < self.n_flat:
             raise ValueError(f"{n} reference stars cannot constrain {self.n_flat // 2} plate terms per axis without a prior; "

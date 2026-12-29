@@ -1,12 +1,11 @@
-"""The paper's figures, from the result files the experiments write.
+"""The paper's figures, from the result files in experiments/results and nothing else.
 
-  python experiments/figures.py [name ...]     sims fewstar dr4 dense map
+  python experiments/figures.py [name ...]     sims five distortion refraction color fewstar dwarf dwarfs blind dense; all of them by default
 Writes PDFs to the manuscript's figures folder (PYBAST_FIGURES, default ~/MyPapers/astrometry-paper/figs).
 """
 
 import json
 import os
-import pickle
 import sys
 from pathlib import Path
 
@@ -15,11 +14,11 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
+from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.patches import Ellipse
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "data"
-sys.path[:0] = [str(ROOT / "experiments" / d) for d in (".", "baselines", "dense")]
+RESULTS = ROOT / "experiments" / "results"
 OUT = Path(os.environ.get("PYBAST_FIGURES", Path.home() / "MyPapers" / "astrometry-paper" / "figs"))
 INK, SOFT, GRID = "#191919", "#666666", "#e3e3e3"
 COL, FULL = 3.38, 7.1  # AASTeX column and page widths, inches
@@ -37,6 +36,23 @@ STYLE = {
 plt.rcParams.update({"font.family": "STIXGeneral", "mathtext.fontset": "stix", "font.size": 8.5, "axes.labelsize": 9, "axes.edgecolor": SOFT, "axes.linewidth": 0.6, "axes.labelcolor": INK, "text.color": INK,
                      "xtick.color": SOFT, "ytick.color": SOFT, "xtick.labelcolor": INK, "ytick.labelcolor": INK, "xtick.direction": "out", "ytick.direction": "out", "xtick.major.width": 0.6, "ytick.major.width": 0.6,
                      "xtick.minor.width": 0.4, "ytick.minor.width": 0.4, "legend.frameon": False, "legend.fontsize": 7.8, "axes.spines.top": False, "axes.spines.right": False, "pdf.fonttype": 42, "savefig.bbox": "tight", "savefig.pad_inches": 0.02})
+
+
+BLUE, GREEN, VIOLET, ORANGE, YELLOW = "#257de0", "#00b894", "#6a4ce2", "#f47230", "#f2a600"
+HUE = LinearSegmentedColormap.from_list("one hue", ["#f2f7fe", "#9cc4f4", "#257de0", "#12417a", "#08203d"])
+TIME = LinearSegmentedColormap.from_list("time", ["#f2a600", "#f47230", "#c23b6b", "#6a4ce2", "#1f4fa8"])  # early to late, light to dark
+
+
+def result(name):
+    return json.loads((RESULTS / f"{name}.json").read_text())
+
+
+def plain_log(ax, axis, ticks):
+    """A logarithmic axis with these ticks and no others."""
+    a = getattr(ax, f"{axis}axis")
+    getattr(ax, f"set_{axis}scale")("log")
+    getattr(ax, f"set_{axis}ticks")(ticks, [f"{t:g}" for t in ticks])
+    a.set_minor_locator(matplotlib.ticker.NullLocator())
 
 
 def save(fig, name):
@@ -83,7 +99,7 @@ def sims():
     fig, ax = plt.subplots(2, 3, figsize=(FULL, 4.0), sharex=True, sharey="row")
     M = ["fit_then_gp", "fit_then_gp tuned", "no distortion", "joint", "joint + plate prior"]
     for j, (w, title) in enumerate(worlds):
-        t = json.load(open(DATA / "simulations" / f"{w}.json"))["table"]
+        t = result(f"simulations/{w}")["table"]
         lines(ax[0, j], t, M, "ratio", "ratio_se")
         lines(ax[1, j], t, M, "rms", "rms_se")
         honest(ax[0, j], 10)
@@ -102,24 +118,18 @@ def sims():
     save(fig, "sims")
 
 
-def tables():
-    """The few-star results: SDSS with its two halves of the sky pooled, and DECam."""
-    from fewstar import pool
-
-    read = lambda p: json.load(open(DATA / p))
-    return pool([read("stripe82/score.json"), read("stripe82/score_b.json")]), read("decam/score.json")
+def few_star_tables():
+    return result("sdss/pooled")["table"], result("decam/score")["table"]
 
 
 def fewstar():
     fig, ax = plt.subplots(2, 2, figsize=(FULL, 4.6), sharex=True, sharey="row")
     M = ["local_linear", "fit_then_gp", "fit_then_gp tuned", "no distortion", "no distortion + plate prior", "joint", "joint + plate prior"]
-    for j, (t, title) in enumerate(zip(tables(), ("SDSS Stripe 82 (drift scan, 54 s)", "DECam (60–300 s)"), strict=True)):
+    for j, (t, title) in enumerate(zip(few_star_tables(), ("SDSS Stripe 82 (drift scan, 54 s)", "DECam (60–300 s)"), strict=True)):
         lines(ax[0, j], t, M, "ratio", "ratio_se")
         lines(ax[1, j], t, M, "rms", "rms_se")
         honest(ax[0, j], 4.5)
-        ax[1, j].set_yscale("log")
-        ax[1, j].set_yticks([10, 15, 20, 30, 50, 80], ["10", "15", "20", "30", "50", "80"])
-        ax[1, j].yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+        plain_log(ax[1, j], "y", [10, 15, 20, 30, 50, 80])
         ax[0, j].set_title(title, fontsize=9)
         for i in (0, 1):
             number_axis(ax[i, j], [3, 4, 5, 6, 8, 12, 20, 40])
@@ -131,20 +141,293 @@ def fewstar():
     save(fig, "fewstar")
 
 
-def dr4():
-    """The second, blind half of Stripe 82 against Gaia DR4."""
+def five():
+    """What three recipes claim about one real image tied with five stars: the predicted error across it."""
+    d = result("sdss/example_five")
+    a, b = np.array(d["ref"]), np.array(d["targets"])
+    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.75), sharex=True, sharey=True, layout="constrained")
+    for x, (key, title) in zip(ax, (("frozen", "Affine fitted first, then GP"), ("joint", "Joint, no plate prior"), ("prior", "Joint, learned plate prior")), strict=True):
+        r = d["recipes"][key]
+        im = x.pcolormesh(d["x"], d["y"], np.array(r["sd"]), cmap=HUE, norm=matplotlib.colors.LogNorm(8, 200), rasterized=True)
+        z = np.array(r["z"])
+        x.scatter(*b[z <= 2].T, s=9, fc="none", ec=INK, lw=0.6)
+        x.scatter(*b[z > 2].T, s=16, marker="X", fc=ORANGE, ec="white", lw=0.4, zorder=5)
+        x.plot(*a.T, marker="*", ls="", color="white", ms=9, mec=INK, mew=0.7, zorder=6)
+        x.set_title(f"{title}\nerror ratio {r['ratio']:.1f}", fontsize=8.5)
+        x.set_aspect("equal")
+        x.set_xlabel(r"$\xi$ (arcsec)")
+    ax[0].set_ylabel(r"$\eta$ (arcsec)")
+    cb = fig.colorbar(im, ax=ax, pad=0.01, shrink=0.9, ticks=[10, 20, 50, 100, 200])
+    cb.ax.set_yticklabels(["10", "20", "50", "100", "200"])
+    cb.set_label("Predicted error per axis (mas)")
+    save(fig, "five")
+
+
+def _arrows(ax, p, v, scale, **kw):
+    """Arrows of v (mas) at p (arcsec), drawn ``scale`` arcsec long per mas."""
+    v = np.asarray(v) * scale
+    return ax.quiver(p[:, 0], p[:, 1], v[:, 0], v[:, 1], angles="xy", scale_units="xy", scale=1, **kw)
+
+
+def distortion():
+    """The two parts of a tie in one real image, after the figure of the 2014 talk: the affine transformation, then the map of what is left."""
+    d = result("sdss/example_distortion")
+    ref, out = ({k: np.array(v) for k, v in d[q].items()} for q in ("ref", "out"))
+    own = np.sqrt((ref["S"][:, 0] + ref["S"][:, 2]) / 2)
+    good, poor = own < 15, (own >= 15) & (own < 40)
+    fig, ax = plt.subplots(1, 3, figsize=(FULL, 4.25), sharex=True, sharey=True)
+    scale, ink = 0.8, dict(width=0.0045, headwidth=3.4, headlength=4.0)
+    light = lambda c: LinearSegmentedColormap.from_list("light", ["#ffffff", *c])
+    x, y, V = (np.array(d["field"][k]) for k in ("x", "y", "vector"))
+    # 1: what the stars show, and the affine part of it
+    _arrows(ax[0], ref["p"][good], ref["linear"][good], scale, color=BLUE, width=0.011, headwidth=2.4, headlength=2.8, alpha=0.4, zorder=2)
+    _arrows(ax[0], ref["p"][poor], ref["offset"][poor], scale, color="#b9b9b9", width=0.003, headwidth=3.4, headlength=4.0, zorder=1)
+    _arrows(ax[0], ref["p"][good], ref["offset"][good], scale, color=INK, zorder=3, **ink)
+    ax[0].set_title("Step 1: affine transformation", fontsize=9)
+    # 2: what is left, with its errors, and the map learned from it
+    im = [None, ax[1].pcolormesh(x, y, np.hypot(V[..., 0], V[..., 1]), cmap=light(["#d9e8fc", "#8db9f2"]), vmin=0, shading="gouraud", rasterized=True)]
+    g = np.stack(np.meshgrid(x, y), -1)[1::3, 1::3].reshape(-1, 2)
+    _arrows(ax[1], g, V[1::3, 1::3].reshape(-1, 2), scale, color=BLUE, width=0.007, headwidth=2.8, headlength=3.2, zorder=2)
+    for p, v, S in zip(ref["p"][good], ref["residual"][good], ref["S"][good], strict=True):
+        w, U = np.linalg.eigh([[S[0], S[1]], [S[1], S[2]]])
+        ax[1].add_patch(Ellipse(p + v * scale, *(2 * scale * np.sqrt(w[::-1])), angle=np.degrees(np.arctan2(U[1, 1], U[0, 1])), fc="white", ec=INK, lw=0.4, alpha=0.75, zorder=3))
+    _arrows(ax[1], ref["p"][good], ref["residual"][good], scale, color=INK, zorder=4, **ink)
+    ax[1].set_title("Step 2: map of the distortion", fontsize=9)
+    # 3: its error, and stars that had no part in it
+    e = d["error"]
+    im.append(ax[2].pcolormesh(e["x"], e["y"], np.array(e["sd"]), cmap=light(["#ddd9f9", "#8f7fe8"]), vmin=0, rasterized=True))
+    _arrows(ax[2], out["p"], out["affine"], scale, color=ORANGE, width=0.011, headwidth=2.4, headlength=2.8, zorder=3)
+    _arrows(ax[2], out["p"], out["tie"], scale, color=INK, zorder=4, **ink)
+    ax[2].plot(*out["p"].T, ls="", marker="o", ms=2.8, color=INK, mec="white", mew=0.4, zorder=5)
+    ax[2].set_title(f"Held-out stars: rms {d['rms_affine']:.0f} $\\to$ {d['rms_tie']:.0f} mas", fontsize=9)
+    for a in ax:
+        a.set_aspect("equal")
+        a.set_xlabel(r"$\xi$ (arcsec)")
+        a.set_xlim(x[0] - 12, x[-1] + 12), a.set_ylim(y[0] - 12, y[-1] + 12)
+        a.spines[["top", "right"]].set_visible(True)
+    ax[0].set_ylabel(r"$\eta$ (arcsec)")
+    fig.subplots_adjust(left=0.075, right=0.995, top=0.94, bottom=0.215, wspace=0.05)
+    fig.canvas.draw()
+    boxes = [a.get_position() for a in ax]
+    # below the first panel a key to its arrows, below the others their color bars
+    k = fig.add_axes([boxes[0].x0, 0.045, boxes[0].width, 0.05])
+    k.set_xlim(0, boxes[0].width), k.set_ylim(0, 1), k.axis("off")
+    per = boxes[0].width / (x[-1] - x[0] + 24)  # figure units per arcsec
+    for y0, c, lw, lab in ((0.85, INK, 1.2, "star, 100 mas"), (0.0, BLUE, 3.0, "affine part, 100 mas")):
+        k.annotate("", (100 * scale * per, y0), (0, y0), arrowprops=dict(arrowstyle="-|>", color=c, lw=lw, alpha=0.45 if c == BLUE else 1, shrinkA=0, shrinkB=0, mutation_scale=8), annotation_clip=False)
+        k.text(100 * scale * per + 0.012, y0, lab, va="center", fontsize=8)
+    for b, m, lab in zip(boxes[1:], im[1:], ("Size of the distortion (mas)", "Predicted error of the tie (mas)"), strict=True):
+        cb = fig.colorbar(m, cax=fig.add_axes([b.x0, 0.075, b.width, 0.018]), orientation="horizontal", label=lab)
+        cb.outline.set_linewidth(0.4)
+    save(fig, "distortion")
+
+
+def refraction():
+    """Refraction measured from the images against the prediction from Gaia DR4 spectra, and the color term of the camera's optics."""
+    s, c, d = result("sdss/refraction"), result("sdss/refraction_color"), result("decam/refraction")
+    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.6), layout="constrained")
+    b = {k: np.array([r[k] for r in c["bins"]], float) for k in c["bins"][0]}
+    o = np.argsort(b["color"])
+    col = np.r_[b["color"], c["zero"]]
+    pred = np.r_[b["predicted"], 0.0]
+    q = np.argsort(col)
+    ax[0].plot(col[q], pred[q], color=ORANGE, lw=1.4, label="predicted from spectra", zorder=2)
+    ax[0].errorbar(b["color"][o], b["measured"][o], yerr=b["err"][o], color=BLUE, marker="o", ls="", ms=4.4, mec="white", mew=0.5, elinewidth=0.9, label="measured in images", zorder=3)
+    ax[0].set_xlabel("$G_{\\rm BP}-G_{\\rm RP}$ (mag)")
+    ax[0].set_ylabel("Refraction at $\\tan z=1$ (mas)")
+    ax[0].set_title("SDSS $r$, by color", fontsize=9)
+    ax[0].legend(loc="upper right")
+    for band, color, mk in (("g", GREEN, "s"), ("r", ORANGE, "D"), ("i", VIOLET, "^")):
+        p = {k: np.array(v, float) for k, v in d["bands"][band]["points"].items()}
+        k = p["measured_err"] < 4
+        ax[1].errorbar(p["predicted"][k], p["measured"][k], xerr=p["predicted_err"][k], yerr=p["measured_err"][k], color=color, marker=mk, ls="", ms=3.0, mec="white", mew=0.3, elinewidth=0.4, alpha=0.85, label=f"${band}$", zorder=3)
+    lim = np.array([-85, 75])
+    ax[1].plot(lim, lim, color=INK, lw=0.7, zorder=1)
+    ax[1].set_xlim(lim), ax[1].set_ylim(lim)
+    ax[1].set_xlabel("Predicted from spectrum (mas)")
+    ax[1].set_ylabel("Measured in images (mas)")
+    ax[1].set_title("DECam, star by star", fontsize=9)
+    ax[1].legend(loc="upper left", handletextpad=0.2)
+    x, O, E = np.array(s["column_offset"]), np.array(s["optics"])[:, :, 0], np.array(s["optics_err"])[:, :, 0]
+    for i, (lab, color, mk) in enumerate((("along the scan", SOFT, "s"), ("across the scan", BLUE, "o"))):
+        ax[2].errorbar(x, O[:, i], yerr=E[:, i], color=color, marker=mk, ls="", ms=4.4, mec="white", mew=0.5, elinewidth=0.9, label=lab, zorder=3)
+    line = np.array([-70, 70])
+    ax[2].plot(line, np.polyval(np.polyfit(x, O[:, 1], 1), line), color=BLUE, lw=0.9, zorder=2)
+    ax[2].axhline(36 * s["lateral_north"], color=SOFT, lw=0.9, ls="--", zorder=2)
+    ax[2].set_xlabel("Camera column, from the axis (arcmin)")
+    ax[2].set_ylabel("Shift by the optics\n(refraction at $\\tan z=1$)")
+    ax[2].set_title("SDSS, color term of the optics", fontsize=9)
+    ax[2].legend(loc="upper left", handletextpad=0.2)
+    for a in ax:
+        a.grid(color=GRID, lw=0.5)
+        a.set_axisbelow(True)
+    save(fig, "refraction")
+
+
+TREAT = {"ignored": dict(color=VIOLET, marker="^", ls="--", label="ignored"), "fixed": dict(color=YELLOW, marker="v", ls=":", label="fixed term per detector"), "free": dict(color=ORANGE, marker="D", ls="-.", label="free term per image"), "predicted": dict(color=BLUE, marker="o", ls="-", label="refraction predicted")}
+
+
+def color():
+    """What knowing the refraction is worth: few-star ties by treatment of color, and parallaxes from SDSS alone by color of the star."""
+    s, d, m = result("sdss/color_pooled")["table"], result("decam/color")["bands"], [result(f"sdss/motions{f}") for f in ("", "_b")]
+    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.6), layout="constrained")
+    for a, t, title, ticks in ((ax[0], {k: v["blue"] for k, v in s.items()}, "SDSS $r$, blue stars", [10, 15, 20, 30, 40, 60]), (ax[1], {k: v["all"] for k, v in d["g"]["table"].items()}, "DECam $g$, all stars", [10, 15, 20, 30, 40, 60])):
+        for i, (k, st) in enumerate(TREAT.items()):
+            n = np.array(sorted(int(v) for v in t[k]))
+            a.errorbar(n * (1 + 0.02 * (i - 1.5)), [t[k][str(v)]["rms"] for v in n], yerr=[t[k][str(v)]["rms_se"] for v in n], lw=1.4, ms=4.2, mec="white", mew=0.5, elinewidth=0.8, **st)
+        plain_log(a, "y", ticks)
+        number_axis(a, [3, 4, 5, 6, 8, 12, 20, 40][: 8 if "SDSS" in title else 7])
+        a.set_title(title, fontsize=9)
+        a.set_ylabel("rms error of bright stars (mas)")
+    ax[0].legend(loc="upper right", title="Color of the stars", title_fontsize=7.8)
+    # mean parallax error by color, the two halves of the sky pooled
+    names = ("blue", "middle", "red")
+    for i, (k, lab, color, mk) in enumerate((("affine", "affine, color ignored", VIOLET, "^"), ("no color", "our tie, color ignored", GREEN, "s"), ("ours", "our tie", BLUE, "o"))):
+        v = np.array([[h["methods"][k][n]["parallax"]["mean"] for n in names] for h in m])
+        w = 1 / np.array([[h["methods"][k][n]["parallax"]["mean_se"] for n in names] for h in m]) ** 2
+        ax[2].errorbar(np.arange(3) + 0.12 * (i - 1), (w * v).sum(0) / w.sum(0), yerr=w.sum(0) ** -0.5, color=color, marker=mk, ls="", ms=5, mec="white", mew=0.5, elinewidth=1, label=lab)
+    ax[2].axhline(0, color=INK, lw=0.7)
+    ax[2].set_xticks(range(3), ["blue\n$<0.7$", "middle\n$0.7$–$2$", "red\n$>2$"])
+    ax[2].set_xlabel("$G_{\\rm BP}-G_{\\rm RP}$ (mag)")
+    ax[2].set_ylabel("Mean parallax error (mas)")
+    ax[2].set_title("SDSS alone against DR4", fontsize=9)
+    ax[2].legend(loc="upper left", handletextpad=0.2)
+    ax[2].grid(axis="y", color=GRID, lw=0.5)
+    ax[2].set_axisbelow(True)
+    save(fig, "color")
+
+
+YEAR = lambda mjd: 2000 + (np.asarray(mjd) - 51544.5) / 365.25
+WD = {"survey": ("#8a8a8a", "s", "SDSS coordinates"), "shift": (YELLOW, "v", "shift of nearest stars"), "affine": (VIOLET, "^", "affine"), "affine + GP": (ORANGE, "D", "affine first, then GP"), "local": ("#c23b6b", "P", "locally weighted"), "no color": (GREEN, "s", "our tie, color ignored"), "ours": (BLUE, "o", "our tie")}
+
+
+def _track(r, mjd):
+    """DR4 track (arcsec east and north) relative to its place at the middle of the epochs."""
+    from pybast import geometry
+
+    A = geometry.motion_design(r["ra"], r["dec"], np.atleast_1d(mjd), geometry.MJD_J2017_5)
+    par = np.r_[0, 0, r["dr4"][2:]]
+    return (A @ par - (geometry.motion_design(r["ra"], r["dec"], np.array([np.mean(r["mjd"])]), geometry.MJD_J2017_5) @ par)) / 1e3
+
+
+def dwarf(star="2650215312368206976"):
+    """The white dwarf of the 2012 and 2014 talks: its place on the sky at every SDSS epoch, colored by time, and how its motion becomes known."""
+    r = result("sdss/dwarfs")["stars"][star]
+    t = np.array(r["mjd"])
+    year, norm = YEAR(t), matplotlib.colors.Normalize(1998.5, 2008)
+    fig = plt.figure(figsize=(FULL, 3.75))
+    grid = fig.add_gridspec(2, 2, width_ratios=[1.5, 1], left=0.07, right=0.99, top=0.94, bottom=0.115, hspace=0.3, wspace=0.27)
+    sky = [fig.add_subplot(grid[i, 0]) for i in (0, 1)]
+    fine = np.linspace(t.min() - 60, t.max() + 60, 600)
+    for a, m, title in zip(sky, ("survey", "ours"), ("Coordinates given by SDSS", "Our tie to Gaia DR4"), strict=True):
+        a.plot(*_track(r, fine).T, color=INK, lw=0.8, zorder=4)
+        e = r[m]["epochs"]
+        for x, d, S, y in zip(_track(r, t), np.array(e["offset"]) / 1e3, np.array(e["cov"]) / 1e6, year, strict=True):
+            w, U = np.linalg.eigh([[S[0], S[1]], [S[1], S[2]]])
+            c = TIME(norm(y))
+            a.add_patch(Ellipse(x + d, *(2 * np.sqrt(w[::-1])), angle=np.degrees(np.arctan2(U[1, 1], U[0, 1])), fc=(*c[:3], 0.16), ec=c, lw=0.7, zorder=3))
+        a.set_aspect("equal")
+        a.set_xlim(0.86, -1.42), a.set_ylim(-0.42, 0.72)
+        a.set_title(title, fontsize=9, loc="left")
+        a.set_ylabel("North (arcsec)")
+        a.spines[["top", "right"]].set_visible(True)
+        a.text(0.02, 0.92, rf"$\mu={np.hypot(*r[m]['value'][3:]):.1f}\pm{np.hypot(*(np.array(r[m]['value'][3:]) * r[m]['err'][3:])) / np.hypot(*r[m]['value'][3:]):.1f}$ mas yr$^{{-1}}$", transform=a.transAxes, va="top", fontsize=8.5)
+    sky[1].set_xlabel("East (arcsec)")
+    sky[0].text(0.02, 0.79, rf"DR4: $\mu={np.hypot(*r['dr4'][3:]):.1f}\pm{np.hypot(*(np.array(r['dr4'][3:]) * r['dr4_err'][3:])) / np.hypot(*r['dr4'][3:]):.1f}$", transform=sky[0].transAxes, va="top", fontsize=8.5)
+    fig.canvas.draw()
+    box = sky[1].get_position()
+    bar = fig.add_axes([box.x1 - 0.215, box.y0 + 0.075, 0.2, 0.016])
+    cb = fig.colorbar(matplotlib.cm.ScalarMappable(norm, TIME), cax=bar, orientation="horizontal", ticks=[1999, 2002, 2005, 2008])
+    cb.ax.tick_params(labelsize=7, length=2, pad=1), cb.outline.set_linewidth(0.4)
+    # what is left after the DR4 track, along the direction of motion
+    a = fig.add_subplot(grid[0, 1])
+    u = np.array(r["dr4"][3:]) / np.hypot(*r["dr4"][3:])
+    for m, kw in (("survey", dict(color="#c9c9c9", zorder=1, label="SDSS coordinates")), ("ours", dict(zorder=3))):
+        e = r[m]["epochs"]
+        d, S = np.array(e["offset"]) @ u, np.array(e["cov"])
+        sd = np.sqrt(S[:, 0] * u[0] ** 2 + 2 * S[:, 1] * u[0] * u[1] + S[:, 2] * u[1] ** 2)
+        d = d - np.average(d, weights=1 / sd**2)
+        if m == "survey":
+            a.errorbar(year, d, yerr=sd, ls="", marker="s", ms=2.4, elinewidth=0.6, **kw)
+        else:
+            for y, v, q in zip(year, d, sd, strict=True):
+                a.errorbar(y, v, yerr=q, ls="", marker="o", ms=2.8, elinewidth=0.6, color=TIME(norm(y)), **kw)
+            a.plot([], [], marker="o", ls="", ms=3.4, color=TIME(0.6), label="our tie")
+    a.axhline(0, color=INK, lw=0.7, zorder=2)
+    a.set_ylabel("Position minus DR4\ntrack (mas)")
+    a.set_ylim(-190, 190)
+    a.legend(loc="upper left", ncol=2, handletextpad=0.1, columnspacing=0.8, borderpad=0.1)
+    # the motion as epochs accumulate
+    b = fig.add_subplot(grid[1, 1])
+    for m in ("survey", "ours"):
+        q = r[m]["running"]
+        v, e = np.array(q["pm"]) @ u, np.sqrt((np.array(q["err"]) ** 2) @ u**2)
+        c, z = ("#9a9a9a", 1) if m == "survey" else (BLUE, 3)
+        b.fill_between(YEAR(q["mjd"]), v - e, v + e, color=c, alpha=0.25, lw=0, zorder=z)
+        b.plot(YEAR(q["mjd"]), v, color=c, lw=1.3, zorder=z + 1, label=WD[m][2])
+    b.axhline(0, color=INK, lw=0.7, zorder=2)
+    b.set_ylim(-18, 18)
+    b.set_ylabel("Proper motion minus DR4\n(mas yr$^{-1}$)")
+    b.set_xlabel("Year of the last epoch used")
+    b.legend(loc="lower left", ncol=2, handlelength=1.4, columnspacing=1.0)
+    for q in (a, b):
+        q.set_xlim(1998.3, 2008.4)
+        q.grid(axis="y", color=GRID, lw=0.5)
+        q.set_axisbelow(True)
+    save(fig, "dwarf")
+
+
+def dwarfs():
+    """All ten white dwarfs: proper motions minus DR4's by method, and what five reference stars per image give."""
+    d, few = result("sdss/dwarfs"), result("sdss/dwarfs_few")["summary"]
+    stars = list(d["stars"].values())
+    fig, ax = plt.subplots(1, 4, figsize=(FULL, 3.0), gridspec_kw=dict(width_ratios=[1.35, 1.35, 1, 1]))
+    show = ("survey", "affine", "ours")
+    for j, a in enumerate(ax[:2]):
+        for i, r in enumerate(stars):
+            for k, m in enumerate(show):
+                c, mk, lab = WD[m]
+                a.errorbar(r[m]["delta"][3 + j], -i - 0.22 * (k - 1), xerr=np.hypot(r[m]["err"][3 + j], r["dr4_err"][3 + j]), color=c, marker=mk, ms=3.6, mec="white", mew=0.4, elinewidth=0.9, label=lab if i == 0 else None)
+        a.axvline(0, color=INK, lw=0.7, zorder=1)
+        a.set_xlim(-11, 13)
+        a.set_ylim(-len(stars) + 0.4, 0.6)
+        a.set_xlabel(rf"$\Delta\mu_{{{('alpha*', 'delta')[j]}}}$ (mas yr$^{{-1}}$)".replace("{alpha*}", r"{\alpha*}").replace("{delta}", r"{\delta}"))
+        a.set_yticks(-np.arange(len(stars)), [r["name"][:5] + r["name"][10:13] + r["name"][13:15] for r in stars] if j == 0 else [])
+        a.grid(axis="x", color=GRID, lw=0.5)
+        a.set_axisbelow(True)
+    ax[0].tick_params(axis="y", labelsize=7.6, length=0)
+    h, lab = ax[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="upper left", bbox_to_anchor=(0.12, 1.0), ncol=3, handletextpad=0.1, columnspacing=1.0)
+    order = ("shift", "local", "affine + GP", "affine", "ours")
+    for a, key, lab in ((ax[2], "pm_rms", "rms difference\nfrom DR4 (mas yr$^{-1}$)"), (ax[3], "pm_ratio", "error ratio\n(1 = honest)")):
+        for i, m in enumerate(order):
+            c, mk, name = WD[m]
+            v = few[m][key]
+            a.plot([0 if key == "pm_rms" else 1, v], [-i, -i], color=c, lw=1.2, alpha=0.5, solid_capstyle="butt")
+            a.plot(v, -i, marker=mk, color=c, ms=5.5, mec="white", mew=0.5)
+            a.annotate(f"{v:.2f}", (v, -i), xytext=(5, 0), textcoords="offset points", va="center", fontsize=7.8)
+        a.set_yticks(-np.arange(len(order)), [WD[m][2].replace("shift of nearest stars", "shift").replace("affine first, then GP", "affine first,\nthen GP") for m in order] if key == "pm_rms" else [])
+        a.tick_params(axis="y", labelsize=7.6, length=0)
+        a.set_ylim(-len(order) + 0.4, 0.6)
+        a.set_xlabel(lab)
+        a.set_axisbelow(True)
+    ax[2].set_xlim(0, 4.9), ax[3].set_xlim(0.7, 4.1)
+    ax[3].axvline(1, color=INK, lw=0.7, zorder=1)
+    fig.text(0.79, 0.975, "Five reference stars per image", ha="center", va="top", fontsize=9)
+    fig.tight_layout(w_pad=0.9, rect=(0, 0, 1, 0.94))
+    save(fig, "dwarfs")
+
+
+def blind():
+    """The second, blind half of Stripe 82: motions predicted from SDSS and Gaia DR3 against Gaia DR4."""
     from scipy.stats import norm
 
-    d4 = pd.read_parquet(DATA / "stripe82" / "dr4_b.parquet").drop_duplicates("source_id").set_index("source_id")
-    d3 = pd.read_parquet(DATA / "stripe82" / "reference.parquet").set_index("source_id")
-    p = pd.read_parquet(DATA / "stripe82" / "predictions_b.parquet")
-    p = p[(p.method == "joint + plate prior") & p.source_id.isin(d4.index[(d4.ruwe < 1.4) & d4.pmra_error.notna()])]
-    a, b = d4.loc[p.source_id], d3.loc[p.source_id]
+    d = result("stripe82/summary")
     fig, ax = plt.subplots(1, 2, figsize=(FULL, 2.7))
+    e = np.array(d["histogram"]["edges"])
+    for src, c, ls, lab in (("naive", VIOLET, (0, (2, 1)), "SDSS + DR3, offset ignored"), ("sdss", ORANGE, "-", "SDSS alone"), ("both", BLUE, "-", "SDSS + DR3")):
+        ax[0].stairs(d["histogram"]["density"][src], e, color=c, lw=1.4, ls=ls, label=lab)
     x = np.linspace(-5, 5, 300)
-    for src, c, ls, lab in (("naive", "#6a4ce2", (0, (2, 1)), "SDSS + DR3, offset ignored"), ("sdss", "#f47230", "-", "SDSS alone"), ("both", "#257de0", "-", "SDSS + DR3")):
-        z = np.concatenate([((b[q].to_numpy() + p[f"{src}_{q}"].to_numpy() - a[q].to_numpy()) / np.hypot(p[f"{src}_{q}_err"], a[q + "_error"].to_numpy())) for q in ("pmra", "pmdec")])
-        ax[0].hist(z, np.arange(-5, 5.01, 0.25), density=True, histtype="step", color=c, lw=1.4, ls=ls, label=lab)
     ax[0].plot(x, norm.pdf(x), color=INK, lw=0.9, label="honest errors")
     ax[0].set_yscale("log")
     ax[0].set_ylim(1e-4, 2.5)
@@ -152,63 +435,16 @@ def dr4():
     ax[0].set_xlabel("(predicted motion $-$ DR4) / predicted error")
     ax[0].set_ylabel("Density")
     ax[0].legend(loc="upper center", ncol=2, columnspacing=1.0, handlelength=1.8)
-    G = p.G.to_numpy()
-    e = np.arange(15, 21.1, 0.5)
-    mid = 0.5 * (e[1:] + e[:-1])
-    md = lambda v: [np.nanmedian(v[(G >= lo) & (G < hi)]) if ((G >= lo) & (G < hi)).sum() > 15 else np.nan for lo, hi in zip(e[:-1], e[1:], strict=True)]
-    for v, c, mk, ls, lab in ((p.sdss_pmra_err.to_numpy(), "#f47230", "D", "-.", "SDSS alone"), (b.pmra_error.to_numpy(), SOFT, "s", "--", "Gaia DR3"), (p.both_pmra_err.to_numpy(), "#257de0", "o", "-", "SDSS + DR3"), (a.pmra_error.to_numpy(), "#00b894", "^", ":", "Gaia DR4")):
-        ax[1].plot(mid, md(v), color=c, marker=mk, ls=ls, lw=1.4, ms=4.2, mec="white", mew=0.5, label=lab)
-    ax[1].set_yscale("log")
-    ax[1].set_yticks([0.02, 0.05, 0.1, 0.2, 0.5, 1, 2], ["0.02", "0.05", "0.1", "0.2", "0.5", "1", "2"])
-    ax[1].yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    G = [r["G"] for r in d["errors"]]
+    for k, c, mk, ls, lab in (("sdss", ORANGE, "D", "-.", "SDSS alone"), ("dr3", SOFT, "s", "--", "Gaia DR3"), ("both", BLUE, "o", "-", "SDSS + DR3"), ("dr4", GREEN, "^", ":", "Gaia DR4")):
+        ax[1].plot(G, [r[k] for r in d["errors"]], color=c, marker=mk, ls=ls, lw=1.4, ms=4.2, mec="white", mew=0.5, label=lab)
+    plain_log(ax[1], "y", [0.02, 0.05, 0.1, 0.2, 0.5, 1, 2])
     ax[1].set_xlabel("$G$ (mag)")
     ax[1].set_ylabel("Proper-motion error (mas yr$^{-1}$)")
     ax[1].grid(axis="y", color=GRID, lw=0.5)
     ax[1].legend(loc="lower right")
     fig.tight_layout(w_pad=1.5)
-    save(fig, "dr4")
-
-
-def map():
-    """What the two recipes claim about one real exposure tied with five stars: the predicted error across the frame."""
-    import methods as M
-    from matplotlib.colors import LinearSegmentedColormap
-
-    from pybast import Tie
-
-    H, R = (pickle.load(open(DATA / "stripe82" / f, "rb")) for f in ("hyper.pkl", "rivals.pkl"))
-    F = [f for f in pickle.load(open(DATA / "stripe82" / "frames.pkl", "rb"))["frames"] if f["role"] == "test" and len(f["star"]) > 80]
-    f = F[len(F) // 3]
-    k = np.random.default_rng(12).permutation(len(f["star"]))
-    a, b = k[:5], k[5:]
-    b = b[np.sqrt(f["S"][b, 0, 0]) < 0.012]
-    g = [np.linspace(f["p"][:, i].min() - 5, f["p"][:, i].max() + 5, 60) for i in (0, 1)]
-    q = np.stack(np.meshgrid(*g), -1).reshape(-1, 2)
-    zero = np.zeros((len(q), 2, 2))
-    q2 = R["err_scale"] ** 2
-    train = dict(xy=f["p"][a], u=f["u"][a], S=q2 * f["S"][a], mag=f["G"][a])
-    ours = lambda h, x, S, z: Tie(f["p"][a], f["u"][a], f["S"][a], h, center=f["center"], extra=f["extra"][a]).predict(x, S, extra=z)
-    show = [("Affine fitted first, then GP", lambda x, S, z: M.predict_star(M.fit_then_gp, train, x, q2 * S, R["fit_then_gp"], np.full(len(x), 17.0))),
-            ("Joint, no plate prior", lambda x, S, z: ours(H["joint"], x, S, z)), ("Joint, learned plate prior", lambda x, S, z: ours(H["joint + plate prior"], x, S, z))]
-    cmap = LinearSegmentedColormap.from_list("one hue", ["#f2f7fe", "#9cc4f4", "#257de0", "#12417a", "#08203d"])
-    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.75), sharex=True, sharey=True, layout="constrained")
-    for x, (title, predict) in zip(ax, show, strict=True):
-        s = 1e3 * np.sqrt(np.einsum("nii->n", predict(q, zero, np.zeros((len(q), f["extra"].shape[1])))[1]) / 2)
-        im = x.pcolormesh(*g, s.reshape(60, 60), cmap=cmap, norm=matplotlib.colors.LogNorm(8, 200), rasterized=True)
-        mu, C = predict(f["p"][b], f["S"][b], f["extra"][b])
-        z = np.sqrt((np.linalg.solve(np.linalg.cholesky(C), (f["u"][b] - mu)[..., None])[..., 0] ** 2).sum(1) / 2)
-        x.scatter(*f["p"][b][z <= 2].T, s=9, fc="none", ec="#191919", lw=0.6)
-        x.scatter(*f["p"][b][z > 2].T, s=16, marker="X", fc="#f47230", ec="white", lw=0.4, zorder=5)
-        x.plot(*f["p"][a].T, marker="*", ls="", color="white", ms=9, mec=INK, mew=0.7, zorder=6)
-        x.set_title(f"{title}\nerror ratio {np.sqrt(np.mean(z**2)):.1f}", fontsize=8.5)
-        x.set_aspect("equal")
-        x.set_xlabel(r"$\xi$ (arcsec)")
-        print(f"{title}: median predicted error {np.median(s):.0f} mas, error ratio {np.sqrt(np.mean(z**2)):.2f}, beyond 2 sigma {(z > 2).sum()} of {len(z)}")
-    ax[0].set_ylabel(r"$\eta$ (arcsec)")
-    cb = fig.colorbar(im, ax=ax, pad=0.01, shrink=0.9, ticks=[10, 20, 50, 100, 200])
-    cb.ax.set_yticklabels(["10", "20", "50", "100", "200"])
-    cb.set_label("Predicted error per axis (mas)")
-    save(fig, "map")
+    save(fig, "blind")
 
 
 def dense():
@@ -217,7 +453,7 @@ def dense():
          "joint": ("#257de0", "o", "-", "joint solution")}
     kw = lambda m: dict(color=S[m][0], marker=S[m][1], ls=S[m][2], lw=1.1 if m == "repeated" else 1.4, ms=3.6 if m == "repeated" else 4.4, mfc="white" if m == "repeated" else S[m][0], mec=S[m][0] if m == "repeated" else "white", mew=0.8 if m == "repeated" else 0.5)
     fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.45))
-    d = json.load(open(DATA / "decam" / "single.json"))
+    d = result("decam/single")
     bins = ("15-18", "18-19", "19-20", "20-21.5")
     x = np.arange(len(bins))
     S["plain all"] = ("#6a4ce2", "^", (0, (1, 1.2)), "affine + scatter, all stars")
@@ -231,9 +467,7 @@ def dense():
     ax[0].set_xlabel("$G$ (mag)")
     ax[0].set_ylabel("rms error relative to affine tie")
     ax[0].set_title("DECam", fontsize=9)
-    from simulate_rubin import pooled
-
-    t = pooled()["table"]
+    t = result("simulations/rubin")["table"]
     x = np.arange(len(t))
     for m in ("plain", "tied", "sequential", "repeated", "joint"):
         ax[1].errorbar(x, [r[m]["pm"] for r in t.values()], yerr=[r[m]["pm_se"] for r in t.values()], elinewidth=0.8, label=S[m][3], **kw(m))
@@ -256,6 +490,9 @@ def dense():
     save(fig, "dense")
 
 
+ALL = (sims, five, distortion, refraction, color, fewstar, dwarf, dwarfs, blind, dense)
+
 if __name__ == "__main__":
-    for n in sys.argv[1:]:
-        globals()[n]()
+    for f in ALL:
+        if f.__name__ in sys.argv[1:] or not sys.argv[1:]:
+            f()

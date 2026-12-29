@@ -2,18 +2,19 @@
 """Build the dense DECam data set (docs/design.md format) from public catalogues.
 
 One sky patch, the middle two CCDs of the DES supernova field E1, seen by DECam in
-r, i, z several hundred times between 2012 and 2018.
+g, r, i, z several hundred times between 2012 and 2019, and matched to Gaia DR4.
 
-    fetch.py tables   catalogue tables for the patch (Gaia, DES classes, NSC objects, CCD list)
+    fetch.py tables   catalogue tables for the patch (DES classes, NSC objects, CCD list)
     fetch.py meas     single-exposure measurements, in resumable chunks
     fetch.py build    match to Gaia at each epoch, convert errors to pixels, write parquet
     fetch.py verify   check the final files
-    fetch.py clean    verify, then delete data/decam/raw/
+    fetch.py clean    verify, then delete data/decam4/raw/
     fetch.py all      everything except clean
 
-Every finished request is a file in data/decam/raw/, named after a hash of its query, so any
+Gaia is not queried: its rows are data/gaia/decam_sources.parquet, from experiments/gaia/dr4.py.
+Every finished request is a file in data/decam4/raw/, named after a hash of its query, so any
 step can be re-run after a failure and only fetches what is missing or has changed.
-Anonymous access, at most 3 requests at a time.
+Anonymous access to Astro Data Lab, at most 3 requests at a time.
 """
 import hashlib
 import io
@@ -28,39 +29,38 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import requests
-from astropy.coordinates import get_body_barycentric
+from astropy import units as u
+from astropy.coordinates import AltAz, EarthLocation, SkyCoord, get_body_barycentric
 from astropy.time import Time
+from astropy.utils import iers
 from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "data" / "decam"
+OUT = ROOT / "data" / "decam4"
 RAW = OUT / "raw"
+GAIA = ROOT / "data" / "gaia" / "decam_sources.parquet"  # DR4, positions at its ref_epoch, J2017.5
 
 FIELD = "E1"
 BOX = (7.655, 8.095, -43.175, -42.840)  # ra_min, ra_max, dec_min, dec_max (deg): stars
 MARGIN = 0.010  # deg, for the catalogue tables, so matches near the edge are complete
-BANDS = ("r", "i", "z")
+BANDS = ("g", "r", "i", "z")
 EXPTIME = (59, 301)  # s
 STAR_RMAX = 23.75  # DES r (PSF) limit for stars that are not in Gaia
+AUTO_I = (19, 25)  # DES i for which the coadd's MAG_AUTO is trusted; it is far too faint for saturated stars
 MATCH = 0.5  # arcsec, Gaia match at the epoch of the exposure
 EDGE = 30  # pixels: closer to a CCD edge, DECam positions are pulled by up to 0.2"
 NX, NY = 2046, 4094  # size of a trimmed DECam CCD image
 MIN_GAIA, MIN_STARS = 15, 40  # per CCD exposure
 MIN_DET = 10  # CCD exposures, for a star that is not in Gaia
 CHUNK, WORKERS = 40, 3
+CENTER = ((BOX[0] + BOX[1]) / 2, (BOX[2] + BOX[3]) / 2)  # of the patch, deg
+LAT, LON, HEIGHT = -30.1697, -70.8065, 2207.0  # the Blanco telescope: deg, deg east, m
 
 QUERY_URL = "https://datalab.noirlab.edu/query/query"
 HEADERS = {"User-Agent": "python-requests", "X-DL-AuthToken": "anonymous.0.0.anon_access"}
-GAIA_URL = "https://gea.esac.esa.int/tap-server/tap/sync"
 AS = 3600.0
 D2R = np.pi / 180.0
 
-GAIA_COLS = (
-    "source_id,ra,dec,ref_epoch,ra_error,dec_error,parallax,parallax_error,pmra,pmra_error,"
-    "pmdec,pmdec_error,ra_dec_corr,ra_parallax_corr,ra_pmra_corr,ra_pmdec_corr,"
-    "dec_parallax_corr,dec_pmra_corr,dec_pmdec_corr,parallax_pmra_corr,parallax_pmdec_corr,"
-    "pmra_pmdec_corr,phot_g_mean_mag,bp_rp,ruwe,astrometric_params_solved"
-)
 MEAS_COLS = (
     "measid,objectid,exposure,ccdnum,x,y,ra,dec,raerr,decerr,mag_auto,magerr_auto,"
     "asemierr,bsemierr,thetaerr,fwhm,flags"
@@ -69,7 +69,7 @@ CHIP_COLS = (
     "exposure,expnum,ccdnum,mjd,filter,exptime,airmass,ra,dec,nmeas,fwhm,rarms,decrms,"
     "ngaiamatch,depth95"
 )
-OBJ_COLS = "id,ra,dec,mjd,ndet,ndetr,ndeti,ndetz,class_star"
+OBJ_COLS = "id,ra,dec,mjd,ndet,ndetg,ndetr,ndeti,ndetz,class_star"
 DES_COLS = (
     "coadd_object_id,alphawin_j2000,deltawin_j2000,extended_class_coadd,extended_class_wavg,"
     + ",".join(f"wavg_mag_psf_{b},mag_auto_{b},flags_{b}" for b in "griz")
@@ -118,40 +118,25 @@ def log(name, sql, rows, note=""):
                             "rows": rows, "note": note, "sql": sql}) + "\n")
 
 
-def box_sql(ra="ra", dec="dec", margin=MARGIN):
+def wide_box(margin=MARGIN):
     m = margin / np.cos(BOX[2] * D2R)
-    return (f"{ra} between {BOX[0] - m:.5f} and {BOX[1] + m:.5f} and "
-            f"{dec} between {BOX[2] - margin:.5f} and {BOX[3] + margin:.5f}")
+    return BOX[0] - m, BOX[1] + m, BOX[2] - margin, BOX[3] + margin
+
+
+def box_sql(ra="ra", dec="dec", margin=MARGIN):
+    a, b, c, d = wide_box(margin)
+    return f"{ra} between {a:.5f} and {b:.5f} and {dec} between {c:.5f} and {d:.5f}"
 
 
 # ---------------------------------------------------------------- tables
 
 def gaia_table():
-    """Gaia DR3 from ESA if it answers, else from the copy at Astro Data Lab."""
-    path = RAW / f"gaia-{hashlib.md5((GAIA_COLS + box_sql()).encode()).hexdigest()[:8]}.csv.gz"
-    if path.exists():
-        return pd.read_csv(path)
-    where = f"SELECT {GAIA_COLS} FROM {{}} WHERE {box_sql()}"
-    for k in range(3):
-        try:
-            sql = where.format("gaiadr3.gaia_source")
-            r = requests.post(GAIA_URL, headers={"User-Agent": "python-requests"}, timeout=60,
-                              data={"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "QUERY": sql})
-            if r.status_code == 200 and r.text.startswith("source_id"):
-                text, note = r.text, "ESA Gaia archive"
-                break
-            print(f"  ESA: HTTP {r.status_code}", flush=True)
-        except requests.RequestException as e:
-            print("  ESA:", type(e).__name__, flush=True)
-        time.sleep(5 * 2**k)
-    else:
-        sql = where.format("gaia_dr3.gaia_source")
-        text, note = datalab(sql), "Astro Data Lab copy (ESA archive not answering)"
-    df = pd.read_csv(io.StringIO(text)).sort_values("source_id")
-    df.to_csv(path, index=False, compression="gzip")
-    log("gaia", sql, len(df), note)
-    print(f"gaia: {len(df)} rows, {note}", flush=True)
-    return df
+    """Gaia DR4 in the patch and its margin, all columns, from the file that is already on disk."""
+    if not GAIA.exists():
+        sys.exit(f"{GAIA} is missing: run 'experiments/gaia/dr4.py sources decam' first")
+    g = pd.read_parquet(GAIA)
+    a, b, c, d = wide_box()
+    return g[g.ra.between(a, b) & g.dec.between(c, d)].sort_values("source_id").reset_index(drop=True)
 
 
 def tables():
@@ -170,7 +155,7 @@ def tables():
 
 # ---------------------------------------------------------------- star list
 
-def plane(ra, dec, ra0=(BOX[0] + BOX[1]) / 2, dec0=(BOX[2] + BOX[3]) / 2):
+def plane(ra, dec, ra0=CENTER[0], dec0=CENTER[1]):
     """Gnomonic projection to (xi east, eta north) in arcsec."""
     ra, dec = np.asarray(ra) * D2R, np.asarray(dec) * D2R
     a, d = ra - ra0 * D2R, dec0 * D2R
@@ -228,7 +213,7 @@ def star_list(g, des, obj):
 
 
 def measurements(o, fetch):
-    """All r, i, z measurements of the listed NSC objects, in chunks of CHUNK objects."""
+    """All g, r, i, z measurements of the listed NSC objects, in chunks of CHUNK objects."""
     ids = sorted(o.objectid)
     parts = [ids[i:i + CHUNK] for i in range(0, len(ids), CHUNK)]
     bands = ",".join(f"'{b}'" for b in BANDS)
@@ -261,21 +246,24 @@ def build():
     g, des, obj, chips = tables()
     o, s = star_list(g, des, obj)
     m = measurements(o, fetch=False).drop_duplicates("measid")
-    count = {"measurements fetched": len(m)}
+    left = {"measurements fetched": len(m)}  # detections that are left after each cut
     m = m.merge(o, on="objectid").merge(
         chips.rename(columns={"ra": "ra0", "dec": "dec0", "fwhm": "seeing"}),
         on=["exposure", "ccdnum"])
-    count[f"in a {EXPTIME[0] + 1}-{EXPTIME[1] - 1} s exposure"] = len(m)
+    left[f"in a {EXPTIME[0] + 1}-{EXPTIME[1] - 1} s exposure"] = len(m)
+    listed = chips[chips.ccdnum == 28]
+    kept = listed.exposure.isin(m.exposure[m.ccdnum == 28])
     m = m[(m["flags"] & 4) == 0]
-    count["not saturated"] = len(m)
+    left["not saturated"] = len(m)
     m = m[m.ra.between(*BOX[:2]) & m.dec.between(*BOX[2:])]
-    count["inside the patch"] = len(m)
+    left["inside the patch"] = len(m)
     m = m[m.x.between(EDGE, NX - EDGE) & m.y.between(EDGE, NY - EDGE)]
-    count[f"at least {EDGE} px from the CCD edges"] = len(m)
+    left[f"at least {EDGE} px from the CCD edges"] = len(m)
 
     # DES stars that are not in Gaia keep the NSC id; Gaia stars are matched epoch by epoch
     sr = plane(s.alphawin_j2000, s.deltawin_j2000)
-    gi, gcol, dg, ig = colours(g, des, s)
+    cs, cg, dg, ig = colours(g, des, s)
+    gi, gcol = cs.color.values, cg.color.values
     # class 3 is a resolved galaxy, except for bright stars that saturate the DES coadds
     galaxy = (dg < 1.0) & (des.extended_class_coadd.values[ig] == 3) & (g.phot_g_mean_mag.values > 17)
     out, exps = [], []
@@ -318,59 +306,88 @@ def build():
         out.append(f.drop(columns="_d"))
     x = pd.DataFrame(exps)
     d = pd.concat(out, ignore_index=True)
-    count["matched to a star"] = len(d)
+    left["matched to a star"] = len(d)
     d = d[(d.star > 0) | (d.groupby("star").star.transform("size") >= MIN_DET)]
-    count[f"in Gaia or seen >= {MIN_DET} times"] = len(d)
-    count["CCD exposures"] = len(x)
+    left[f"in Gaia or seen >= {MIN_DET} times"] = len(d)
+    images = {"with at least 10 measurements": len(x)}
     ok = (x.n_gaia >= MIN_GAIA) & (x.n_star >= MIN_STARS) & (x.nsc_rarms < 1) & (x.nsc_decrms < 1)
     x = x[ok].sort_values(["mjd", "ccd"]).reset_index(drop=True)
     d = d[d.exposure.isin(x.exposure)].reset_index(drop=True)
     n = d.groupby("exposure").star.agg(["size", lambda v: int((v > 0).sum())]).reindex(x.exposure)
     x["n_star"], x["n_gaia"] = n.iloc[:, 0].values, n.iloc[:, 1].values
-    count[f"CCD exposures with >= {MIN_GAIA} Gaia and >= {MIN_STARS} stars"] = len(x)
-    count["detections kept"] = len(d)
+    x.insert(x.columns.get_loc("parang") + 1, "tanz", tan_zenith(x.mjd.values))
+    images[f"with >= {MIN_GAIA} Gaia stars, >= {MIN_STARS} stars and a valid NSC fit"] = len(x)
+    left["in a CCD exposure that is kept"] = len(d)
+    count = {"detections left after each cut": left, "CCD exposures left": images,
+             "exposures listed for CCD 28": len(listed), "of these, with no measurement in NSC": int((~kept).sum())}
     inbox = g.ra.between(*BOX[:2]) & g.dec.between(*BOX[2:]) | g.source_id.isin(d.star)
     ref = g[inbox].reset_index(drop=True)
+    own = o[o.kind == "des"].drop_duplicates("k")
+    stars = pd.concat([
+        pd.concat([g[["source_id", "ra", "dec"]].rename(columns={"source_id": "star"}), cg], axis=1),
+        cs.iloc[own.k].assign(star=own.primary.map(nsc_star_id).values, ra=s.alphawin_j2000.values[own.k],
+                              dec=s.deltawin_j2000.values[own.k])], ignore_index=True)
+    stars = stars[stars.star.isin(d.star)].sort_values("star").reset_index(drop=True)
+    stars["in_gaia"] = stars.star > 0
     d.to_parquet(OUT / "detections.parquet", index=False, compression="zstd")
     x.to_parquet(OUT / "exposures.parquet", index=False, compression="zstd")
     ref.to_parquet(OUT / "reference.parquet", index=False, compression="zstd")
+    stars.to_parquet(OUT / "stars.parquet", index=False, compression="zstd")
     (OUT / "counts.json").write_text(json.dumps(count, indent=1))
     print(json.dumps(count, indent=1))
     verify()
 
 
 def colours(g, des, s):
-    """DES g-i for every star, so that Gaia and non-Gaia stars share one colour.
+    """DES magnitudes and g-i for every star, so that Gaia and non-Gaia stars share one colour.
 
-    Single-epoch PSF magnitudes where DES has them; else coadd MAG_AUTO (red stars that are
-    too faint in g for one exposure); else, for stars that saturate in DES, Gaia BP-RP
-    through a cubic fitted to this patch. NaN if none of these exists.
+    g, r, i, z are the single-epoch PSF magnitude where DES has one, else the coadd's MAG_AUTO.
+    `color` is g-i in PSF magnitudes; else in MAG_AUTO (red stars that are too faint in g for one
+    exposure); else, for stars that saturate in DES, from Gaia BP-RP through a cubic fitted to this
+    patch; else NaN. `color_from` says which.
+
+    Returns this table for the rows of `s` and for the rows of `g`, and the distance (arcsec) and
+    row of the DES object nearest to each Gaia source.
     """
     def ok(m):
         return m.where(m.between(10, 30))
 
-    psf = ok(des.wavg_mag_psf_g) - ok(des.wavg_mag_psf_i)
-    auto = (ok(des.mag_auto_g) - ok(des.mag_auto_i)).where(
-        (des[["flags_g", "flags_i"]].max(axis=1) < 4) & des.mag_auto_i.between(16, 25))
-    des_gi = psf.fillna(auto)
+    # The coadd masks the cores of saturated stars, which makes their MAG_AUTO magnitudes too faint
+    faint = des.mag_auto_i.between(*AUTO_I)
+    psf = pd.DataFrame({b: ok(des[f"wavg_mag_psf_{b}"]) for b in BANDS})
+    auto = pd.DataFrame({b: ok(des[f"mag_auto_{b}"]).where(faint & (des[f"flags_{b}"] < 4)) for b in BANDS})
+    c_psf, c_auto = psf["g"] - psf["i"], auto["g"] - auto["i"]
+    t = psf.fillna(auto)
+    t["color"] = c_psf.fillna(c_auto)
+    t["color_from"] = np.select([c_psf.notna(), c_auto.notna()], ["psf", "auto"], "")
+
     d, i = cKDTree(plane(des.alphawin_j2000, des.deltawin_j2000)).query(plane(*at_epoch(g, 57200.0)))
-    gcol = np.where(d < 1.0, des_gi.values[i], np.nan)
-    bright = (g.phot_g_mean_mag.values > 15.5) & (g.phot_g_mean_mag.values < 20)
-    bp_rp = g.bp_rp.values
-    fit = bright & np.isfinite(gcol) & np.isfinite(bp_rp)
+    tg = t.iloc[i].reset_index(drop=True)
+    tg.loc[d >= 1.0] = [np.nan] * 5 + [""]
+    gcol, bp_rp = tg.color.values.copy(), g.bp_rp.values
+    fit = g.phot_g_mean_mag.between(15.5, 20, inclusive="neither").values & np.isfinite(gcol) & np.isfinite(bp_rp)
     for _ in range(4):
         p = np.polyfit(bp_rp[fit], gcol[fit], 3)
         fit = fit & (np.abs(gcol - np.polyval(p, bp_rp)) < 0.3)
-    gcol = np.where(np.isfinite(gcol), gcol, np.polyval(p, bp_rp))
-    return des_gi.reindex(s["index"]).values, gcol, d, i
+    by_gaia = ~np.isfinite(gcol) & (bp_rp >= bp_rp[fit].min()) & (bp_rp <= bp_rp[fit].max())
+    tg.loc[by_gaia, "color"], tg.loc[by_gaia, "color_from"] = np.polyval(p, bp_rp[by_gaia]), "bp_rp"
+    return t.loc[s["index"]].reset_index(drop=True), tg, d, i
 
 
-def sky_angles(mjd, ra, dec, lat=-30.1697 * D2R, lon=-70.8065 * D2R):
+def sky_angles(mjd, ra, dec, lat=LAT * D2R, lon=LON * D2R):
     """Hour angle and parallactic angle (north through east) at the Blanco telescope, deg."""
     era = 2 * np.pi * (0.779057273264 + 1.00273781191135448 * (mjd - 51544.5))
     ha = (era + lon - ra * D2R + np.pi) % (2 * np.pi) - np.pi
     q = np.arctan2(np.sin(ha), np.tan(lat) * np.cos(dec * D2R) - np.sin(dec * D2R) * np.cos(ha))
     return ha / D2R, q / D2R
+
+
+def tan_zenith(mjd, ra=CENTER[0], dec=CENTER[1]):
+    """Tangent of the true (not refracted) zenith distance at the Blanco telescope, at UTC mjds."""
+    site = EarthLocation(lat=LAT * u.deg, lon=LON * u.deg, height=HEIGHT * u.m)
+    with iers.conf.set_temp("auto_download", False):  # the Earth orientation that astropy ships will do
+        sky = AltAz(obstime=Time(mjd, format="mjd", scale="utc"), location=site)
+        return np.tan(SkyCoord(ra * u.deg, dec * u.deg).transform_to(sky).zen.rad)
 
 
 def pixel_errors(e, J):
@@ -394,19 +411,28 @@ def pixel_errors(e, J):
 # ---------------------------------------------------------------- verify
 
 def verify():
-    d, x, g = (pd.read_parquet(OUT / f"{n}.parquet") for n in ("detections", "exposures", "reference"))
+    names = ("detections", "exposures", "reference", "stars")
+    d, x, g, s = (pd.read_parquet(OUT / f"{n}.parquet") for n in names)
     assert list(d.columns) == ["exposure", "star", "x", "y", "sx", "sy", "rho", "ra", "dec",
                                "mag", "mag_err", "color"]
     assert not d.duplicated(["exposure", "star"]).any(), "a star appears twice in an exposure"
     assert x.exposure.is_unique and set(d.exposure) == set(x.exposure)
+    assert not x.duplicated(["expnum", "ccd"]).any(), "one raw exposure appears under two names"
     assert g.source_id.is_unique and set(d.star[d.star > 0]) <= set(g.source_id)
-    assert set(GAIA_COLS.split(",")) == set(g.columns)
+    source = pd.read_parquet(GAIA).set_index("source_id")
+    pd.testing.assert_frame_equal(g.set_index("source_id"), source.loc[g.source_id])  # every column, unchanged
     need = ["x", "y", "sx", "sy", "rho", "ra", "dec", "mag", "mag_err"]
     assert np.isfinite(d[need]).all().all() and (d.sx > 0).all() and (d.sy > 0).all()
     assert (d.rho.abs() < 1).all()
     assert d.x.between(EDGE, NX - EDGE).all() and d.y.between(EDGE, NY - EDGE).all()
     assert x.band.isin(BANDS).all() and x.exptime.between(*EXPTIME).all()
-    size = sum((OUT / f"{n}.parquet").stat().st_size for n in ("detections", "exposures", "reference"))
+    assert s.star.is_unique and set(s.star) == set(d.star) and (s.in_gaia == s.star.isin(g.source_id)).all()
+    assert d.groupby("star").color.nunique(dropna=False).max() == 1
+    assert d.groupby("star").color.first().equals(s.set_index("star").color.rename_axis("star"))
+    # the archive's airmass is that of the start of the exposure, to two decimals
+    off = np.hypot(1, tan_zenith(x.mjd.values - x.exptime.values / 2 / 86400)) - x.airmass
+    assert off.abs().max() < 0.05 and off.abs().median() < 0.005, off.describe()
+    size = sum((OUT / f"{n}.parquet").stat().st_size for n in names)
     print(f"verified: {len(d)} detections of {d.star.nunique()} stars "
           f"({d.star[d.star > 0].nunique()} Gaia) in {len(x)} CCD exposures of {x.parent.nunique()} "
           f"exposures; {len(g)} Gaia rows; {size / 1e6:.1f} MB")
