@@ -1,7 +1,7 @@
 {
  "made": {
   "command": "python experiments/decam/hidden.py population epochs",
-  "commit": "539ffe811980",
+  "commit": "0353b3461741",
   "clean": true,
   "versions": {
    "python": "3.12.15",

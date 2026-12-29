@@ -1,13 +1,16 @@
-"""Every number of our own in the manuscript, as a LaTeX macro that says where it comes from.
+"""Every number of our own in the two manuscripts, as a LaTeX macro that says where it comes from.
 
-  python experiments/paper.py write     results.tex and the tables in the manuscript's folder, and experiments/results/index.tsv
-  python experiments/paper.py check     do the manuscript's files agree with the results in this repository? Are numbers typed where a macro belongs?
+  python experiments/paper.py write     the macro files and tables in the manuscripts' folder, and experiments/results/index.tsv
+  python experiments/paper.py check     do the manuscripts' files agree with the results in this repository? Are numbers typed where a macro belongs?
+
+  ms.tex        Paper I: ties with priors on the camera, the air and the objects      results.tex
+  stacks.tex    Paper II: deep stacks                                                 results_stacks.tex
 
 The chain is  public data -> experiments/*/fetch.py -> experiments/*/run.py -> experiments/results/*.json -> this script -> macro -> text.
-Each line of results.tex ends with the result file and the place in it; index.tsv adds the value in full and the command that made the file.
-A value that does not come from a result file raises an error here, and a macro that is used but not defined stops LaTeX.
+Each line of a macro file ends with the result file and the place in it; index.tsv adds the value in full, the papers that use it, and the command that
+made the file. A value that does not come from a result file raises an error here, and a macro that is used but not defined stops LaTeX.
 
-The manuscript's folder is PYBAST_PAPER, by default ~/MyPapers/astrometry-paper. Macro names spell numbers out, since LaTeX names take letters only.
+The manuscripts' folder is PYBAST_PAPER, by default ~/MyPapers/astrometry-paper. Macro names spell numbers out, since LaTeX names take letters only.
 """
 
 import json
@@ -21,6 +24,7 @@ import record
 from record import Value, load
 
 PAPER = Path(os.environ.get("PYBAST_PAPER", Path.home() / "MyPapers" / "astrometry-paper"))
+PAPERS = {"ms.tex": ("results.tex", "sec:data"), "stacks.tex": ("results_stacks.tex", "sec:decam")}  # its macros, and the section where our own work begins
 NS = (3, 4, 5, 6, 8, 12, 20, 40)
 WORD = {3: "Three", 4: "Four", 5: "Five", 6: "Six", 8: "Eight", 12: "Twelve", 20: "Twenty", 40: "Forty", 100: "Hundred", 300: "ThreeHundred"}
 SMALL = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
@@ -70,6 +74,11 @@ def root(v):
     return v**0.5
 
 
+def effective(logp):
+    """The effective error (mas, per axis) of positions with this mean log predictive density; see pybast.metrics.effective_error."""
+    return math.e ** (-0.5 * logp - 0.5 * math.log(2 * math.pi) - 0.5)
+
+
 def minutes(v):
     """An angle in arcminutes as AASTeX sets it."""
     return f"{int(v)}\\farcm{round(10 * (float(v) % 1))}"
@@ -100,7 +109,7 @@ def table(prefix, t):
         for n, r in rows.items():
             w = WORD[int(n)]
             put(f"{prefix}{k}Ratio{w}", r["ratio"]), put(f"{prefix}{k}RatioSe{w}", r["ratio_se"]), put(f"{prefix}{k}Rms{w}", r["rms"], mas)
-            put(f"{prefix}{k}Cov{w}", 100 * r["cov68"], "{:.0f}"), put(f"{prefix}{k}CovTwo{w}", 100 * r["cov95"], "{:.0f}")
+            put(f"{prefix}{k}Cov{w}", 100 * r["cov68"], "{:.0f}"), put(f"{prefix}{k}CovTwo{w}", 100 * r["cov95"], "{:.0f}"), put(f"{prefix}{k}Eff{w}", effective(r["logp"]), mas)
             if "ratio_median" in r:
                 put(f"{prefix}{k}Median{w}", r["ratio_median"]), put(f"{prefix}{k}Typical{w}", r["rms_median"], mas), put(f"{prefix}{k}Worst{w}", 100 * r["worst_e"], "{:.0f}")
                 put(f"{prefix}{k}FrameLo{w}", r["frame_lo"]), put(f"{prefix}{k}FrameHi{w}", r["frame_hi"])
@@ -110,6 +119,10 @@ def table(prefix, t):
                 put(f"{prefix}{k}RatioMin{w}", min(v)), put(f"{prefix}{k}RatioMax{w}", max(v))
         put(f"{prefix}{k}RatioSe", max(v["ratio_se"] for v in rows.values()))
     ours = t[MAIN]
+    for m, rows in t.items():  # how much larger the effective error is than ours
+        for n, r in rows.items() if m in METHOD and m != MAIN else ():
+            if n in ours:
+                put(f"{prefix}{METHOD[m]}EffOver{WORD[int(n)]}", effective(r["logp"]) / effective(ours[n]["logp"]), "{:.2f}")
     for m, w in (("no distortion", "Affine"), ("no distortion + plate prior", "AffinePlate"), ("fit_then_gp tuned", "Tuned"), ("fit_then_gp", "Frozen"), ("joint", "Joint")):  # percent by which our rms is smaller
         if m in t:
             g = {n: 100 * (1 - ours[n]["rms"] / t[m][n]["rms"]) for n in ours if n in t[m]}
@@ -377,6 +390,105 @@ def decam():
     return d["table"]
 
 
+KNOWN = {"0": "Zero", "1": "One", "3": "Three", "5": "Five", "10": "Ten", "20": "Twenty", "40": "Forty"}  # stars with a Gaia motion
+TREATED = {"left out": "Out", "at rest": "Rest", "wide": "Wide", "wide, centered": "Centered", "learned": "Learned", "learned, around": "Around"}
+PIXEL = 200.0  # mas, of the Rubin camera
+
+
+def objects():
+    """Two occasions of the DECam field tied to each other with DR4 hidden for most stars, and the population that is learned."""
+    d = load("decam/hidden")
+    for part, pre in (("real", "Obj"), ("simulated", "ObjSim")):
+        for how, row in d[part]["0-19"].items():
+            for k, v in row.items():
+                n = f"{pre}{TREATED[how]}", KNOWN[k]
+                put("Rms".join(n), v["rms"], "{:.1f}"), put("RmsSe".join(n), v["rms_se"], "{:.1f}"), put("Ratio".join(n), v["ratio"]), put("RatioSe".join(n), v["ratio_se"]), put("Eff".join(n), v["effective"], "{:.1f}")
+        r = [v["ratio"] for how in ("learned", "learned, around") for v in d[part]["0-19"][how].values()]
+        put(f"{pre}LearnedRatioMin", min(r)), put(f"{pre}LearnedRatioMax", max(r))
+    t = d["real"]["0-19"]
+    for k, n, f in (("pairs", "Pairs", count), ("gap", "Gap", "{:.1f}"), ("others", "Others", "{:.0f}"), ("without_gaia", "NoGaia", "{:.0f}"), ("targets", "Targets", "{:.0f}"), ("quasars", "Quasars", word), ("around", "AroundStars", count), ("images", "Images", "{:.0f}")):
+        put(f"Obj{n}", d[k], f)
+    drift = root(t["at rest"]["1"]["rms"] ** 2 - t["learned"]["40"]["rms"] ** 2) / d["gap"]  # of the frame, per axis: what a good tie would leave is taken off
+    put("ObjDrift", drift, "{:.0f}"), put("ObjDriftDecade", 10 * drift, "{:.0f}"), put("ObjDriftPixels", 10 * drift / PIXEL, "{:.1f}")
+    p = load("decam/hidden_population")
+    q = p["population"]
+    put("PopN", p["n"], count), put("PopHalf", 100 * p["half"], "{:.0f}"), put("PopInner", 100 * p["inner"], "{:.0f}"), put("PopYears", p["years"], "{:.1f}"), put("PopDof", q["dof"], "{:.1f}")
+    put("PopFainter", 100 * (1 - math.e ** q["slope"][0]), "{:.0f}"), put("PopRedder", math.e ** q["slope"][1], "{:.1f}")
+    rows = []
+    for how, name in (("at rest", "Assumed to be at rest"), ("left out", "Left out"), ("wide", "Wide prior around zero"), ("wide, centered", "Wide prior around their mean"), ("learned", "Learned population"), ("learned, around", "Same, with DR4 stars around the images")):
+        rows.append(f"{name} & " + " & ".join(f"{t[how][k]['rms']:.1f} ({t[how][k]['ratio']:.2f})" if k in t[how] else r"\nodata" for k in KNOWN) + r" \\")
+    return "\n".join(rows)
+
+
+def epochs():
+    """The same with many occasions: proper motions of stars withheld from the solution, and of stars that Gaia does not have."""
+    d = load("decam/hidden_epochs")
+    N = {"2": "Two", "3": "Three", "5": "Five", "9": "Nine", "17": "Seventeen"}
+    put("EpSets", d["sets"], word)
+    for K in ("5", "40"):
+        for group, by in (("withheld", {"0-19": ""}), ("faint", {"20-22": "Mid", "22-24": "Faint"})):
+            for lim, w in by.items():
+                for how, row in d[K][group][lim].items():
+                    for n, v in row.items():
+                        k = f"Ep{KNOWN[K]}{TREATED[how]}{w}", N[n]
+                        put("Rms".join(k), v["rms"], "{:.1f}"), put("RmsSe".join(k), v["rms_se"], "{:.1f}"), put("Ratio".join(k), v["ratio"])
+        for lim, w in (("20-22", "Mid"), ("22-24", "Faint")):  # percent by which the learned population makes the motions of stars beyond Gaia more accurate
+            g = {n: 100 * (1 - d[K]["faint"][lim]["learned"][n]["rms"] / d[K]["faint"][lim]["wide"][n]["rms"]) for n in N}
+            put(f"Ep{KNOWN[K]}{w}GainMin", min(g.values()), "{:.0f}"), put(f"Ep{KNOWN[K]}{w}GainMax", max(g.values()), "{:.0f}")
+        r = [v["ratio"] for lim in ("20-22", "22-24") for v in d[K]["faint"][lim]["learned"].values()] + [v["ratio"] for v in d[K]["withheld"]["0-19"]["learned"].values()]
+        put(f"Ep{KNOWN[K]}LearnedRatioMin", min(r)), put(f"Ep{KNOWN[K]}LearnedRatioMax", max(r))
+        rest = [v["rms"] for v in d[K]["withheld"]["0-19"]["at rest"].values()]
+        put(f"Ep{KNOWN[K]}RestMin", min(rest), "{:.1f}"), put(f"Ep{KNOWN[K]}RestMax", max(rest), "{:.1f}")
+
+
+def traditional():
+    """The white dwarfs with an ordinary affine tie and one Gaussian error per image, against ours, with DR4 as the truth."""
+    d, q = load("sdss/dwarfs_traditional"), load("sdss/dwarfs_posterior")
+    S, Z = d["summary"], d["scores"]
+    for where, w in (("all", ""), ("five", "Few")):
+        for tie, k in (("ours", "Ours"), ("scatter", "Scatter"), ("standard error", "Mean")):
+            for how, h in (("sampled", ""), ("quoted", "Quoted")):
+                v = S[where][tie][how]
+                put(f"Trad{w}{k}{h}PxErr", v["parallax_err"], "{:.1f}"), put(f"Trad{w}{k}{h}PxRatio", v["parallax_ratio"]), put(f"Trad{w}{k}{h}PmErr", v["pm_err"]), put(f"Trad{w}{k}{h}PmRatio", v["pm_ratio"])
+                for part, x in (("parallax", "Px"), ("pm", "Pm")):
+                    z = Z[where][tie][f"{how} {part}"]
+                    put(f"Trad{w}{k}{h}{x}Eff", z["effective"], "{:.1f}" if x == "Px" else "{:.2f}")
+                    if tie != "ours":
+                        put(f"Trad{w}{k}{h}{x}Over", z["over_ours"]), put(f"Trad{w}{k}{h}{x}OverLo", z["over_ours_range"][0], "{:.1f}"), put(f"Trad{w}{k}{h}{x}OverHi", z["over_ours_range"][1], "{:.1f}")
+                        put(f"Trad{w}{k}{h}{x}Epochs", z["over_ours"] ** 2, "{:.1f}"), put(f"Trad{w}{k}{h}{x}Better", z["better_for_ours"], word)
+            put(f"Trad{w}{k}Extra", S[where][tie]["extra"], "{:.0f}")
+            if tie != "ours":
+                put(f"Trad{w}{k}Wider", S[where][tie]["wider_parallax"]), put(f"Trad{w}{k}WiderLo", S[where][tie]["wider_parallax_range"][0], "{:.1f}"), put(f"Trad{w}{k}WiderHi", S[where][tie]["wider_parallax_range"][1], "{:.1f}")
+    rows = d["stars"]["scatter"].values()
+    middle = lambda v: (sorted(v)[len(v) // 2] + sorted(v)[(len(v) - 1) // 2]) / 2
+    put("TradScatter", middle([r["scatter"] for r in rows]), "{:.0f}"), put("TradStars", middle([r["references"] for r in rows]), lambda v: f"{10 * round(v / 10)}")
+    s = d["made"]["settings"]
+    put("TradBright", s["bright"], "{:.0f}"), put("TradClip", s["clip"], "{:.0f}"), put("TradDraws", s["draws"], count)
+    v = [x[k] for name, x in d["variants"].items() for k in ("scatter",) if name != "as above"]
+    put("TradVariantScatterLo", min(v), "{:.0f}"), put("TradVariantScatterHi", max(v), "{:.0f}")
+    v = [x["parallax_err"] for name, x in d["variants"].items() if name != "as above"]
+    put("TradVariantPxLo", min(v), "{:.1f}"), put("TradVariantPxHi", max(v), "{:.1f}")
+    star = q["shown"]
+    for r, k in ((q["stars"][star], "ShownOurs"), (d["stars"]["scatter"][star], "ShownTrad"), (d["five"]["ours"], "ShownFewOurs"), (d["five"]["scatter"], "ShownFewTrad")):
+        put(f"{k}Px", r["median"][2], "{:.1f}"), put(f"{k}PxErr", r["sd"][2], "{:.1f}")
+
+
+def published():
+    """Published ties of supernovae to images from before the explosion, and what quoting the scatter does to their errors."""
+    d = load("published/supernovae")
+    for k, n, f in (("ties", "Ties", count), ("supernovae", "Supernovae", count), ("stars_median", "StarsMedian", "{:.0f}"), ("stars_least", "StarsLeast", "{:.0f}"), ("stars_most", "StarsMost", "{:.0f}"), ("too_large", "TooLarge", "{:.1f}"), ("too_large_least", "TooLargeLeast", "{:.1f}"), ("too_large_most", "TooLargeMost", "{:.1f}"), ("area", "Area", word),
+                    ("years_most", "YearsMost", "{:.0f}"), ("accepted", "Accepted", word), ("accepted_ratio", "AcceptedRatio", "{:.2f}"), ("accepted_ratio_se", "AcceptedRatioSe", "{:.2f}"), ("honest_within_two_sigma", "AcceptedHonest", "{:.2f}")):
+        put(f"Sn{n}", d[k], f)
+    rows = []
+    one = lambda v, fmt="{:.0f}": r"\nodata" if v is None else fmt.format(float(v))
+    for r in d["rows"]:
+        name, band = (r["supernova"] + " ").split(" ")[:2]
+        off = one(r["offset_mas"]) + (f"$\\,\\pm\\,${one(r['offset_error_mas'])}" if r["offset_error_mas"] else "") + ("\\tablenotemark{c}" if r["candidate"] == "not accepted" else "")
+        note = {"2008bk": "\\tablenotemark{a}", "2011fe": "\\tablenotemark{b}", "2022acko": "\\tablenotemark{d}"}.get(name, "")
+        rows.append(f"{name}{note} & {r['images']}{f' ({band})' if band else ''} & {one(r['years'])} & {one(r['stars'])} & {one(r['error_mas'])} & {one(r['independent_mas'])} & {off} & \\citet{{{r['reference']}}} \\\\")
+    return "\n".join(rows)
+
+
 def few_star_table(sdss, decam):
     names = {MAIN: "Joint, plate prior", "joint": "Joint, no plate prior", "no distortion + plate prior": "Affine + scatter, plate prior", "no distortion": "Affine + scatter", "fit_then_gp": "Affine first, then GP", "fit_then_gp tuned": "Same, tuned at each $N$", "local_linear": "Locally weighted"}
     out = []
@@ -400,10 +512,12 @@ def everything():
     s = sdss()
     refraction(), color(), sensitivity(s)
     dwarf_rows = white_dwarfs()
-    blind()
+    traditional(), blind()
     d = decam()
+    object_rows = objects()
+    epochs()
     put("FrozenManyExcess", max(v["ratio"] - q[MAIN][n]["ratio"] for q in [*T, s, d] for n, v in q["fit_then_gp"].items() if int(n) >= 20))
-    return {"table_fewstar.tex": few_star_table(s, d), "table_dwarfs.tex": dwarf_rows}
+    return {"table_fewstar.tex": few_star_table(s, d), "table_dwarfs.tex": dwarf_rows, "table_objects.tex": object_rows, "table_supernovae.tex": published()}
 
 
 # --- writing and checking -------------------------------------------------------------------------------------------------------
@@ -411,30 +525,36 @@ def everything():
 HEADER = "% Written by experiments/paper.py in the pyBAST repository. Do not edit: rerun it.\n"
 
 
-def manuscript():
-    return re.sub(r"(?<!\\)%.*", "", (PAPER / "ms.tex").read_text())
+def manuscripts():
+    return [name for name in PAPERS if (PAPER / name).exists()]
 
 
-def used():
-    return set(re.findall(r"\\([A-Za-z]+)", manuscript()))
+def manuscript(name):
+    return re.sub(r"(?<!\\)%.*", "", (PAPER / name).read_text())
+
+
+def used(name):
+    return set(re.findall(r"\\([A-Za-z]+)", manuscript(name)))
 
 
 def files():
     """The contents of every file this script writes, by path."""
-    tables = everything()
-    n = len([k for k in macros if k in used()]) + 1
-    text("MacroCount", f"{n:,d}".replace(",", "{,}"), next(iter(macros.values()))[1])
-    keep = {k: v for k, v in sorted(macros.items()) if k in used()}
-    out = {PAPER / "results.tex": HEADER + "% Each line ends with the result file in experiments/results/ and the place in it that the number comes from.\n" + "".join(f"\\newcommand{{\\{k}}}{{{t}}} % {'the number of macros in this file' if k == 'MacroCount' else '; '.join(v.src[:4]) + (' ...' if len(v.src) > 4 else '')}\n" for k, (t, v) in keep.items())}
-    for name, body in tables.items():
-        out[PAPER / name] = HEADER + body + "\n"
-    made = {}
+    tables, out, where = everything(), {}, {}
+    for name in manuscripts():
+        mine = {k: v for k, v in sorted(macros.items()) if k in used(name)}
+        for k in mine:
+            where.setdefault(k, []).append(name.removesuffix(".tex"))
+        out[PAPER / PAPERS[name][0]] = HEADER + "% Each line ends with the result file in experiments/results/ and the place in it that the number comes from.\n" + f"\\newcommand{{\\MacroCount}}{{{len(mine)}}} % how many of them there are\n" + "".join(f"\\newcommand{{\\{k}}}{{{t}}} % {'; '.join(v.src[:4]) + (' ...' if len(v.src) > 4 else '')}\n" for k, (t, v) in mine.items())
+        for t in tables:
+            if t in manuscript(name):
+                out[PAPER / t] = HEADER + tables[t] + "\n"
+    made, keep = {}, {k: macros[k] for k in sorted(where)}
     for _, v in keep.values():
         for s in v.src:
             f = s.split(":/")[0]
             made.setdefault(f, json.loads((record.RESULTS / f).read_text()).get("made", {"command": "see experiments/stripe82/README.md", "clean": True}))
     unclean.update(f for f, m in made.items() if not m["clean"])
-    out[record.RESULTS / "index.tsv"] = "macro\tprinted\tvalue\tsource\tcommand\n" + "".join(f"{k}\t{t}\t{float(v)!r}\t{'; '.join(v.src)}\t{'; '.join(dict.fromkeys(made[s.split(':/')[0]]['command'] for s in v.src))}\n" for k, (t, v) in keep.items())
+    out[record.RESULTS / "index.tsv"] = "macro\tprinted\tvalue\tpaper\tsource\tcommand\n" + "".join(f"{k}\t{t}\t{float(v)!r}\t{', '.join(where[k])}\t{'; '.join(v.src)}\t{'; '.join(dict.fromkeys(made[s.split(':/')[0]]['command'] for s in v.src))}\n" for k, (t, v) in keep.items())
     return out
 
 
@@ -442,7 +562,7 @@ def write():
     for p, body in files().items():
         p.write_text(body)
         print(p)
-    print(f"{len([k for k in macros if k in used()])} numbers used, of {len(macros)} available")
+    print("; ".join(f"{name}: {len([k for k in macros if k in used(name)])} numbers" for name in manuscripts()) + f"; {len(macros)} available")
 
 
 # Digits that may stand in the text as they are, because they name something and are not a result: a survey, an object or a release; units,
@@ -459,10 +579,10 @@ ALLOWED = [
 ]
 
 
-def typed():
+def typed(name):
     """Sentences of the experimental sections with a digit in them that is neither a macro, nor allowed above, nor next to a citation."""
-    s = manuscript()
-    i, j = s.index("\\label{sec:sims}"), s.index("\\begin{acknowledgments}")
+    s = manuscript(name)
+    i, j = s.index(f"\\label{{{PAPERS[name][1]}}}"), s.index("\\begin{acknowledgments}")
     body = re.sub(r"\\begin\{(equation|align|verbatim|deluxetable\*?)\}.*?\\end\{\1\}", " ", s[i:j], flags=re.S)
     out = []
     for sentence in re.split(r"(?<=[.?!])\s+(?=[A-Z\\])", body):
@@ -479,15 +599,15 @@ def check():
     bad = [str(p) for p, body in files().items() if not p.exists() or p.read_text() != body]
     for f in sorted(unclean):
         print("made with code that was not committed:", f)
-    known = set(re.findall(r"\\(?:new|provide)command\{\\([A-Za-z]+)\}", (PAPER / "ms.tex").read_text()))
-    missing = sorted(m for m in used() if m[0].isupper() and m not in macros and m not in known and m not in LATEX)
     for b in bad:
         print("differs from the results:", b)
-    for m in missing:
-        print("used but not defined:", m)
-    for t in typed():
-        print("typed number:", t[:220])
-    return not (bad or missing or unclean or typed())
+    wrong = []
+    for name in manuscripts():
+        known = set(re.findall(r"\\(?:new|provide)command\{\\([A-Za-z]+)\}", (PAPER / name).read_text())) | {"MacroCount"}
+        wrong += [f"{name}: used but not defined: {m}" for m in sorted(used(name)) if m[0].isupper() and m not in macros and m not in known and m not in LATEX]
+        wrong += [f"{name}: typed number: {t[:220]}" for t in typed(name)]
+    print("\n".join(wrong))
+    return not (bad or unclean or wrong)
 
 
 LATEX = {"NAT", "Delta", "Gamma", "Lambda", "Omega", "Phi", "Pi", "Psi", "Sigma", "Theta", "Upsilon", "Xi", "TODO", "Big", "Bigg", "AA", "LaTeX"}
