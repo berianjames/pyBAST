@@ -38,7 +38,8 @@ into the text. `paper.py` refuses a value that does not come from a result file.
 | `sdss/traditional.py` | the same posteriors with an ordinary affine fit in place of our tie, and one Gaussian error per image | `sdss/dwarfs_traditional`, `dwarfs_corners_traditional.pdf` |
 | `sdss/example.py` | two single images in detail, for figures | `sdss/example_*` |
 | `decam/fetch.py`, `isolate.py`, `check.py` | the DECam stack: pixel positions, clean stars | `decam/facts` |
-| `decam/run.py` | refraction star by star in four bands; the stack solution; single exposures; the few-star and color tests | `decam/` |
+| `decam/run.py` | refraction star by star in four bands, and the shift with brightness; the stack solution; single exposures; the few-star and color tests | `decam/` |
+| `decam/whole.py` | the complete stack as one fit: objects, their population, the shift with brightness and the noise of every star in turns; the same with few Gaia stars, and with simulated positions. For Paper II | `decam/whole*` |
 | `decam/hidden.py` | a field with few Gaia stars, or none: the other stars left out, at rest, with a wide prior around zero or around their mean, or drawn from a population learned in the same fit. `pairs` and `population` are for Paper I, `epochs` for Paper II | `decam/hidden*` |
 | `published/ties.py` | published ties of supernovae to images from before the explosion (`published/supernovae.tsv`), and what quoting the scatter does to their errors | `published/` |
 | `dense/` | solutions of a stack (`stacks.py`), noise that epochs share (`noise.py`), simulated Rubin stacks (`simulate_rubin.py`) | `simulations/rubin*` |

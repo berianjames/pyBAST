@@ -25,11 +25,13 @@ from record import Value, load
 
 PAPER = Path(os.environ.get("PYBAST_PAPER", Path.home() / "MyPapers" / "astrometry-paper"))
 PAPERS = {"ms.tex": ("results.tex", "sec:data"), "stacks.tex": ("results_stacks.tex", "sec:decam")}  # its macros, and the section where our own work begins
+OTHERS = {"ms.tex": ("sec:app_previous", "sec:app_model")}  # from here to there an appendix is about the work of others
 NS = (3, 4, 5, 6, 8, 12, 20, 40)
 WORD = {3: "Three", 4: "Four", 5: "Five", 6: "Six", 8: "Eight", 12: "Twelve", 20: "Twenty", 40: "Forty", 100: "Hundred", 300: "ThreeHundred"}
 SMALL = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
 METHOD = {"joint + plate prior": "Plate", "joint": "Joint", "no distortion": "Affine", "no distortion + plate prior": "AffinePlate", "fit_then_gp": "Frozen", "fit_then_gp tuned": "Tuned", "fit_then_gp chosen": "Chosen", "local_linear": "Local"}
 MAIN = "joint + plate prior"
+FAINTNESS = {12.0: "Mid", 25.0: "Faint", 50.0: "Fainter"}  # centroid errors (mas) at which the shift of DECam centroids with brightness is quoted
 macros, unclean = {}, set()
 
 
@@ -205,6 +207,18 @@ def refraction():
     # what the departure of the north component from the common strength means for a star: over the range of tan z cos q, for the 5-95% range of colors
     put("AirNorthEffect", (r["north"] - r["one"]) * (r["zenith_north"][1] - r["zenith_north"][0]) * c["span"] / 2, "{:.1f}")
     put("AirTemperature", b["air"]["sdss"]["temperature"], "{:.0f}"), put("ColorZero", c["zero"], "{:.1f}")
+    # DECam's shift with brightness along the direction of the zenith, relative to a star whose centroid is good to TiltZero mas
+    t = d["tilt"]
+    same = t["same"]["r, i, z"]
+    put("TiltZero", t["zero"], "{:.0f}"), put("TiltSameChi", same["chi2"], "{:.0f}"), put("TiltSameDof", same["dof"], "{:.0f}")
+    for band in "griz":
+        for e, v, se in zip(t["error"], d["bands"][band]["tilt"], d["bands"][band]["tilt_se"], strict=True):
+            if FAINTNESS.get(float(e)) == "Faint":
+                put(f"Tilt{band.upper()}", abs(v), "{:.1f}"), put(f"Tilt{band.upper()}Err", se, "{:.1f}")
+    for e, v, se in zip(same["error"], same["mean"], same["se"], strict=True):
+        if float(e) in FAINTNESS:
+            w = FAINTNESS[float(e)]
+            put(f"Tilt{w}Error", e, "{:.0f}"), put(f"Tilt{w}", abs(v), "{:.1f}"), put(f"Tilt{w}Err", se, "{:.1f}")
     put("ColorBins", Value(len(c["bins"]), c["span"].src), word), put("ColorSpan", c["span"], "{:.0f}")
     put("ColorStrength", c["strength_without_reddest"], "{:.3f}"), put("ColorStrengthErr", c["strength_without_reddest_se"], "{:.3f}"), put("ColorStrengthAll", c["strength"], "{:.3f}"), put("ColorStrengthAllErr", c["strength_se"], "{:.3f}")
     *most, red = c["bins"]
@@ -445,6 +459,64 @@ def epochs():
         put(f"Ep{KNOWN[K]}RestMin", min(rest), "{:.1f}"), put(f"Ep{KNOWN[K]}RestMax", max(rest), "{:.1f}")
 
 
+BRIGHTNESS = {"G 15-19": "Bright", "G 19-20": "Mid", "G 20-21.5": "Dim", "r 21-22": "TwentyOne", "r 22-23": "TwentyTwo", "r 23-24.5": "TwentyThree"}
+
+
+def whole():
+    """The complete DECam stack as one fit, the shift with brightness that it reveals, and the same with DR4 hidden from most stars."""
+    d, k, m = load("decam/whole"), load("decam/whole_known"), load("decam/whole_simulated")
+    for q, f in (("known", count), ("quasars", word), ("drawn", count), ("exposures", count), ("detections", count), ("occasions", count)):
+        put("Whole" + q.title(), d[q], f)
+    last = d["rounds"][-1]
+    put("WholeRounds", Value(len(d["rounds"]), d["known"].src), word), put("WholeMoved", 100 * last["moved"], "{:.0f}"), put("WholeLeft", last["left_out"], count)
+    for how, w in (("wide", "Wide"), ("learned", "Learned")):
+        for g, x in (("withheld", ""), ("withheld, all", "All")):
+            v = d["methods"][how][g]
+            put(f"Whole{w}{x}Rms", v["rms"]), put(f"Whole{w}{x}RmsSe", v["rms_se"]), put(f"Whole{w}{x}Ratio", v["ratio"]), put(f"Whole{w}{x}RatioSe", v["ratio_se"]), put(f"Whole{w}{x}N", v["n"], count)
+        for g, x in (("20-22", "Mid"), ("22-23", "Faint"), ("23-24", "Faintest")):
+            put(f"Whole{w}Err{x}", d["methods"][how]["faint"][g]["error"], "{:.1f}")
+    q = last["population"]
+    put("WholeFainter", 100 * (1 - math.e ** q["slope"][0]), "{:.0f}"), put("WholeRedder", math.e ** q["slope"][1], "{:.1f}"), put("WholeHalf", 100 * d["inside"]["half"], "{:.0f}"), put("WholeInner", 100 * d["inside"]["inner"], "{:.0f}"), put("WholeInsideN", d["inside"]["n"], count)
+    # false parallaxes, by what is done about the shift with brightness
+    for how, w in (("left out", "Out"), ("from Gaia stars", "Gaia"), ("from all stars", "All")):
+        for g, x in BRIGHTNESS.items():
+            v = d["parallax"][how][g]
+            put(f"WholePx{w}{x}", v["mean"], signed(1, plus=True)), put(f"WholePx{w}{x}Err", v["mean_se"], "{:.1f}")
+        put(f"WholePx{w}Largest", max(abs(d["parallax"][how][g]["mean"]) for g in BRIGHTNESS), "{:.1f}")
+        beyond = [d["parallax"][how][g]["mean"] for g in BRIGHTNESS if g.startswith("r")]
+        put(f"WholePx{w}Min", min(beyond), signed(1)), put(f"WholePx{w}Max", max(beyond), signed(1))
+    put("WholePxOutPc", 1000 / d["parallax"]["left out"]["r 22-23"]["mean"], lambda v: f"{round(float(v), -1):.0f}")
+    t = d["tilt"]
+    for e, v, se in zip(t["error"], t["all"], t["all_se"], strict=True):
+        if float(e) in FAINTNESS:
+            put(f"WholeTilt{FAINTNESS[float(e)]}", abs(v), "{:.1f}"), put(f"WholeTilt{FAINTNESS[float(e)]}Err", se, "{:.1f}")
+    put("WholeTiltChi", d["rounds"][0]["tilt_chi2"], "{:.0f}")
+    # with K stars that have a Gaia motion
+    put("WkDraws", k["draws"], count), put("WkEvery", k["all_known"], count)
+    names = KNOWN | {"all": "Every"}
+    for x, pre in ((k, "Wk"), (m, "Ws")):
+        for how, row in x["withheld"].items():
+            for n, v in row.items():
+                w = f"{pre}{TREATED[how]}", names[n]
+                put("Rms".join(w), v["rms"], "{:.2f}" if v["rms"] < 1.995 else "{:.1f}"), put("RmsSe".join(w), v["rms_se"], "{:.2f}" if v["rms"] < 1.995 else "{:.1f}"), put("Ratio".join(w), v["ratio"]), put("RatioSe".join(w), v["ratio_se"])
+        r = [v["ratio"] for v in x["withheld"]["learned"].values()]
+        put(f"{pre}LearnedRatioMin", min(r)), put(f"{pre}LearnedRatioMax", max(r))
+        r = [v["rms"] for v in x["withheld"]["at rest"].values()]
+        put(f"{pre}RestRmsMin", min(r), "{:.1f}"), put(f"{pre}RestRmsMax", max(r), "{:.1f}")
+    put("WsStacks", m["simulations"], word)
+    for n, v in m["each"].items():  # single simulated stacks
+        put(f"WsEach{names[n]}Lo", v["ratio"][0]), put(f"WsEach{names[n]}Hi", v["ratio"][-1])
+    # with five Gaia stars: how many times smaller the errors become with the learned population
+    put("WkGainFive", k["withheld"]["left out"]["5"]["rms"] / k["withheld"]["learned"]["5"]["rms"], "{:.1f}"), put("WkGainOne", k["withheld"]["left out"]["1"]["rms"] / k["withheld"]["learned"]["1"]["rms"], "{:.1f}")
+    # are the quasars at rest?
+    q = load("decam/whole_quasars")
+    put("QsoRatio", q["ratio"], "{:.1f}")
+    for i, w in enumerate(("Ra", "Dec")):
+        put(f"QsoMean{w}", q["mean"][i], signed(1, plus=True)), put(f"QsoMean{w}Err", q["mean_err"][i], "{:.1f}"), put(f"QsoOff{w}", q["frame_off"][i], signed(1, plus=True))
+    r = [v["ratio"] for g in ("20-22", "22-23", "23-24") for v in m[g]["learned"].values()]
+    put("WsFaintRatioMin", min(r)), put("WsFaintRatioMax", max(r))
+
+
 def traditional():
     """The white dwarfs with an ordinary affine tie and one Gaussian error per image, against ours, with DR4 as the truth."""
     d, q = load("sdss/dwarfs_traditional"), load("sdss/dwarfs_posterior")
@@ -494,7 +566,7 @@ def published():
 
 
 def few_star_table(sdss, decam):
-    names = {MAIN: "Joint, plate prior", "joint": "Joint, no plate prior", "no distortion + plate prior": "Affine + scatter, plate prior", "no distortion": "Affine + scatter", "fit_then_gp": "Affine first, then GP", "fit_then_gp tuned": "Same, tuned at each $N$", "local_linear": "Locally weighted"}
+    names = {MAIN: "Our model", "joint": "Our model, no plate prior", "no distortion + plate prior": "Our model, no distortion", "no distortion": "Affine + scatter, no plate prior", "fit_then_gp": "Frozen recipe", "fit_then_gp tuned": "Same, tuned at each $N$", "local_linear": "Locally weighted"}
     out = []
     for title, t in (("SDSS Stripe 82", sdss), ("DECam", decam)):
         out.append(f"\\hline\n\\multicolumn{{{len(NS) + 1}}}{{c}}{{{title}}} \\\\\n\\hline" if out else f"\\multicolumn{{{len(NS) + 1}}}{{c}}{{{title}}} \\\\\n\\hline")
@@ -519,7 +591,7 @@ def everything():
     traditional(), blind()
     d = decam()
     object_rows = objects()
-    epochs()
+    epochs(), whole()
     put("FrozenManyExcess", max(v["ratio"] - q[MAIN][n]["ratio"] for q in [*T, s, d] for n, v in q["fit_then_gp"].items() if int(n) >= 20))
     return {"table_fewstar.tex": few_star_table(s, d), "table_dwarfs.tex": dwarf_rows, "table_objects.tex": object_rows, "table_supernovae.tex": published()}
 
@@ -577,7 +649,7 @@ ALLOWED = [
     r"Stripe~?82", r"DR\d", r"BP3M", r"\bE1\b", r"SHA-256", r"SN~?\d+\w*", r"J\d{4,6}[.\d]*(\$-\$|\$\+\$|\+)\d+[.\d]*", r"(20(12|14)|2005\.0)",
     r"\\citep?(\[[^\]]*\])*\{[^}]*\}", r"\\(ref|label|eqref)\{[^}]*\}", r"\\(texttt|url|includegraphics|plotone|input|tableinput)\{[^}]*\}", r"\d\\times\d",
     r"yr\$?\^\{-1\}", r"\$?1/e\$?", r"1\\sigma", r"\$?-?\$?3/2\$?", r"tan ?z ?= ?1", r"68\.3\\%", r"95\.4\\%", r"\$[15]'\$", r"which is 1 if",
-    r"(90|1)\\% of the (exposures|predictions)", r"95\\% ranges?", r"68\\% and 95\\% of the posterior", r"68\\% interval", r"below 10~mas", r"\$?(\d+<)?[Gr]\$? ?([<>]|between) ?\d+(\.\d)?( and \d+(\.\d)?)?", r"(\})?[<>]\d(\.\d)?\$",
+    r"(90|1)\\% of the (exposures|predictions|SDSS images)", r"\\chi\^2", r"\$-0\.2<g-i<1\.8\$", r"95\\% ranges?", r"68\\% and 95\\% of the posterior", r"68\\% interval", r"below 10~mas", r"\$?(\d+<)?[Gr]\$? ?([<>]|between) ?\d+(\.\d)?( and \d+(\.\d)?)?", r"(\})?[<>]\d(\.\d)?\$",
     rf"([Ff]rom |[Ww]ith |up to |with more than about |fewer than |[Bb]y |of |for )?\d+ (to \d+ )?(or more )?{STARS}", r"(from|with) \d+ to \d+", r"[Bb]y 20 it is", r"with 20[.,]", r"and 40 are better", r"up to 40", r"with 40 exposures", r"twenty",
     r"Rubin's visits are about 30~s long",
     # the tests with hidden motions: numbers of Gaia stars and of occasions, and the priors that define the treatments
@@ -588,9 +660,13 @@ ALLOWED = [
 
 def typed(name):
     """Sentences of the experimental sections with a digit in them that is neither a macro, nor allowed above, nor next to a citation."""
-    s = manuscript(name)
-    i, j = s.index(f"\\label{{{PAPERS[name][1]}}}"), s.index("\\begin{acknowledgments}")
-    body = re.sub(r"\\begin\{(equation|align|verbatim|deluxetable\*?)\}.*?\\end\{\1\}", " ", s[i:j], flags=re.S)
+    s, at = manuscript(name), lambda label: s.index(f"\\label{{{label}}}")
+    own = s[at(PAPERS[name][1]) : s.index("\\begin{acknowledgments}")]
+    if "\\appendix" in s:
+        end = s.index("\\bibliography{")
+        a, b = map(at, OTHERS[name]) if name in OTHERS else (s.index("\\appendix"),) * 2
+        own += s[s.index("\\appendix") : a] + s[b:end]
+    body = re.sub(r"\\begin\{(equation|align|verbatim|deluxetable\*?)\}.*?\\end\{\1\}", " ", own, flags=re.S)
     out = []
     for sentence in re.split(r"(?<=[.?!])\s+(?=[A-Z\\])", body):
         t = sentence

@@ -43,6 +43,14 @@ def test_a_typed_number_is_noticed(tmp_path, monkeypatch):
         assert len(paper.typed("ms.tex")) == seen, text
 
 
+def test_a_typed_number_is_noticed_in_an_appendix(tmp_path, monkeypatch):
+    monkeypatch.setattr(paper, "PAPER", tmp_path)
+    page = "\\label{sec:data} \\begin{acknowledgments} Grant 123. \\appendix \\label{sec:app_previous} %s \\label{sec:app_model} %s \\bibliography{refs}"
+    for others, own, seen in (("They found 7.3~mas.", "The error is \\SomeRms~mas.", 0), ("", "The error is 12.3~mas.", 1)):  # an appendix on previous work may quote
+        (tmp_path / "ms.tex").write_text(page % (others, own))
+        assert len(paper.typed("ms.tex")) == seen, own
+
+
 def test_a_number_without_a_source_is_refused():
     with pytest.raises(TypeError, match="cannot say which result"):
         paper.put("Invented", 1.23)

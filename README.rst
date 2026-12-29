@@ -69,8 +69,10 @@ DR4 as the reference, and compares them with other ways of making a tie.
 - Parallaxes of 24,923 stars from SDSS alone have a ratio of 1.01 against DR4. With color terms that do not follow the hour angle, those of red
   stars are wrong by +7.6 mas on average.
 - Reference stars without a Gaia motion are worth using if they are drawn from a population that is learned in the same fit
-  (``pybast.population``). Between two dates 4.3 years apart, DECam then measures the displacement of a star to 12 mas with five Gaia stars in
+  (``pybast.population``). Between two dates 4.3 years apart, DECam then measures the displacement of a star to 11 mas with five Gaia stars in
   the field, against 26 mas if the others are left out. If they are assumed to be at rest, the frame follows them by 8 mas/yr.
+- A stack of 1715 DECam images of one field, solved as one problem, gives the proper motions of bright stars to 0.4 mas/yr. With only five Gaia
+  stars it is 0.9 mas/yr if the others are drawn from the learned population, and 4.7 if they are left out.
 - The proper motions of ten fast white dwarfs agree with DR4 to 1.3 mas/yr, against 4.3 for the coordinates that SDSS gives. Their
   parallaxes, with errors of 3 to 15 mas from SDSS alone, agree as well.
 

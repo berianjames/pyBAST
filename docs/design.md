@@ -20,7 +20,7 @@ g_e ~ GP(0, k_θ)                      correlated distortion (turbulence, optics
 
 - `p` is the measured position pushed through an *approximate linear* map to the tangent plane (arcsec, ξ east, η north). It only has to be good to about 1 part in 10⁴; `J` is that map's 2×2 matrix.
 - `a(t)` is the reference position moved to the epoch of the exposure with proper motion and parallax, and its full covariance.
-- `ϑ` holds what every exposure of the instrument shares, and `D` is known for every star: the fixed distortion of the detector, the shift of stars by color that the optics cause, and refraction. See "What all exposures share" below.
+- `ϑ` holds what every exposure of the instrument shares, and `D` is known for every star: the fixed distortion of the detector, the shift of stars by color that the optics cause, refraction, and for DECam a shift with brightness. See "What all exposures share" below.
 - `β_e` holds the affine terms (6) or a higher-order polynomial. It is **always marginalised**, never frozen (universal kriging). Its prior is learned from other exposures: none for the shift, and a full 4×4 covariance for the linear terms (`Hyper.plate_cov`), because rotation, scale and shear rarely vary alike. In DECam one common width makes ties with three stars 25% worse (`experiments/decam/run.py width`). As a prior it is drawn a little toward equal terms; `plate_covariance` describes a set of exposures without that pull.
 - `k_θ` is a Matérn-3/2 kernel. The evidence does not favor an exponential one consistently, and the results are the same.
 - θ is the GP amplitude and length scales; `s` is the extra scatter. Both are learned from many exposures of the same kind when a single exposure has too few stars, and the exposure-to-exposure spread in amplitude is marginalised too.
@@ -39,6 +39,7 @@ Refraction (`pybast.refraction`) moves star *i* toward the zenith by `A (k_i −
 - The error of a star's `k` is the same at every epoch. Give it to `fit_motion` as `shared_cov`; as noise of single epochs it would average down.
 - Compare prediction and measurement through the same estimator: pass the predicted offsets through the fit, with the same weights.
 - Most of the red "white dwarfs" in a field are blends with a red star. Give white dwarfs the refraction of a blackbody of their color.
+- Look for shifts with brightness that follow the hour angle. Isophotal centroids of DECam move along the direction of the zenith by an amount that depends on the star's signal-to-noise, the same in all bands. Since the hour angle follows the season, a stack without this term gives faint stars false parallaxes of several mas, and every single exposure looks fine. The term is a function of the centroid error, not of magnitude, and most of it is learned from stars that are fainter than Gaia's (`experiments/decam/whole.py`).
 - Check the reference epoch. DR4 positions are at J2017.5 and DR3 at J2016.0; `at_epoch` reads `ref_epoch` from the catalogue. A wrong epoch looks like a color term, because red and blue stars have different mean motions.
 
 ### What is known of each object
@@ -57,9 +58,10 @@ The population is a Student t distribution of parallax and motion, with a mean a
 - Never assume that stars are at rest. The frame then follows them, by about 8 mas/yr in the DECam field, and no number of exposures repairs that.
 - An independent wide prior around zero for each star has the same fault in a weaker form: together, many such priors say that the mean motion of the field is zero. A wide prior around the mean of the stars, as in BP3M, is safe but gains little.
 - With the learned population, two occasions can be tied with no Gaia star at all, if a few quasars are in the field.
-- Of the hidden motions, 62% lie within the central 68% of the learned population and 38% within its central half. The shape is approximate.
+- Of the hidden motions, 64% lie within the central 68% of the population as learned from two dates and 44% within its central half: it is a little too narrow. As learned from the complete stack it is right (67% and 49% of the withheld motions).
+- When few objects hold the frame, its error is one draw that all stars share. The error ratio of a single stack then says little about the errors on average; simulate the stack to see how far it can be from 1.
 
-Joint solution: every star has five astrometric parameters with one of these priors, and every exposure has its own `β_e` and `g_e`. All of it is linear and Gaussian given θ, `s` and the population.
+Joint solution: every star has five astrometric parameters with one of these priors, and every exposure has its own `β_e` and `g_e`. All of it is linear and Gaussian given θ, `s` and the population. Terms of `ϑ` can be unknowns of the stack as well (`Exposure.common`): they are then learned from all stars, not only from those with a Gaia motion, and integrated out like the rest.
 
 ## Data format
 

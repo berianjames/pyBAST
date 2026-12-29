@@ -1,9 +1,9 @@
 """The paper's figures, from the result files in experiments/results and nothing else.
 
   python experiments/figures.py [name ...]     all of them by default
-    Paper I     sims five distortion refraction color fewstar objects dwarf tracks dwarfs posterior blind
-    Paper II    dense epochs
-    not in the papers, kept beside the results: corner corners
+    Paper I     distortion fewstar air objects dwarf posterior; in its appendices sims color tracks blind
+    Paper II    brightness dense epochs
+    not in the papers, kept beside the results: five dwarfs corner corners
 Writes PDFs to the manuscript's figures folder (PYBAST_FIGURES, default ~/MyPapers/astrometry-paper/figs).
 """
 
@@ -28,12 +28,12 @@ COL, FULL = 3.38, 7.1  # AASTeX column and page widths, inches
 
 # one colour and one marker per method, the same in every figure
 STYLE = {
-    "joint + plate prior": dict(color="#257de0", marker="o", ls="-", label="joint, learned plate prior"),
-    "joint": dict(color="#00b894", marker="s", ls="-", label="joint, no plate prior"),
-    "no distortion": dict(color="#6a4ce2", marker="^", ls="--", label="affine + scatter"),
-    "fit_then_gp": dict(color="#f47230", marker="D", ls="-.", label="affine fitted first, then GP"),
-    "fit_then_gp tuned": dict(color="#f47230", marker="D", ls=(0, (1, 1.2)), mfc="white", label="same, tuned at each $N$"),
-    "no distortion + plate prior": dict(color="#6a4ce2", marker="^", ls=(0, (1, 1.2)), mfc="white", label="affine + scatter, plate prior"),
+    "joint + plate prior": dict(color="#257de0", marker="o", ls="-", label="our model"),
+    "joint": dict(color="#00b894", marker="s", ls="-", label="our model, no plate prior"),
+    "no distortion": dict(color="#6a4ce2", marker="^", ls="--", label="affine + scatter, no plate prior"),
+    "fit_then_gp": dict(color="#f47230", marker="D", ls="-.", label="frozen recipe"),
+    "fit_then_gp tuned": dict(color="#f47230", marker="D", ls=(0, (1, 1.2)), mfc="white", label="frozen recipe, tuned at each $N$"),
+    "no distortion + plate prior": dict(color="#6a4ce2", marker="^", ls=(0, (1, 1.2)), mfc="white", label="our model, no distortion"),
     "local_linear": dict(color="#f2a600", marker="v", ls=":", label="locally weighted, rescaled"),
 }
 plt.rcParams.update({"font.family": "STIXGeneral", "mathtext.fontset": "stix", "font.size": 8.5, "axes.labelsize": 9, "axes.edgecolor": SOFT, "axes.linewidth": 0.6, "axes.labelcolor": INK, "text.color": INK,
@@ -132,31 +132,28 @@ def effective(table):
 
 
 def fewstar():
-    fig, ax = plt.subplots(3, 2, figsize=(FULL, 6.2), sharex=True, sharey="row")
-    M = ["local_linear", "fit_then_gp", "fit_then_gp tuned", "no distortion", "no distortion + plate prior", "joint", "joint + plate prior"]
+    """Four of the seven methods, by the two measures of the paper. The others are in the table."""
+    fig, ax = plt.subplots(2, 2, figsize=(FULL, 4.1), sharex=True, sharey="row")
+    M = ["fit_then_gp", "joint", "no distortion + plate prior", "joint + plate prior"]
     for j, (t, title) in enumerate(zip(few_star_tables(), ("SDSS Stripe 82 (drift scan, 54 s)", "DECam (60–300 s)"), strict=True)):
         lines(ax[0, j], t, M, "ratio", "ratio_se")
-        lines(ax[1, j], t, M, "rms", "rms_se")
-        lines(ax[2, j], effective(t), M, "effective")
+        lines(ax[1, j], effective(t), M, "effective")
         honest(ax[0, j], 4.5)
-        plain_log(ax[1, j], "y", [10, 15, 20, 30, 50, 80])
-        plain_log(ax[2, j], "y", [20, 30, 50, 100])
-        ax[2, j].set_ylim(16, 150)
+        plain_log(ax[1, j], "y", [20, 30, 50, 100])
+        ax[1, j].set_ylim(16, 150)
         ax[0, j].set_title(title, fontsize=9)
-        for i in (0, 1, 2):
+        for i in (0, 1):
             number_axis(ax[i, j], [3, 4, 5, 6, 8, 12, 20, 40])
-            if i < 2:
-                ax[i, j].set_xlabel("")
+        ax[0, j].set_xlabel("")
     ax[0, 0].set_ylabel("Error ratio (1 = honest)")
-    ax[1, 0].set_ylabel("rms error of bright stars (mas)")
-    ax[2, 0].set_ylabel("Effective error (mas)")
+    ax[1, 0].set_ylabel("Effective error (mas)")
     ax[0, 1].legend(loc="upper right")
     fig.tight_layout(h_pad=0.6, w_pad=0.8)
     save(fig, "fewstar")
 
 
 def five():
-    """What three recipes claim about one real image tied with five stars: the predicted error across it."""
+    """What three recipes claim about one real image tied with five stars: the predicted error across it. Not in the paper; kept beside the results."""
     d = result("sdss/example_five")
     a, b = np.array(d["ref"]), np.array(d["targets"])
     fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.75), sharex=True, sharey=True, layout="constrained")
@@ -174,7 +171,7 @@ def five():
     cb = fig.colorbar(im, ax=ax, pad=0.01, shrink=0.9, ticks=[10, 20, 50, 100, 200])
     cb.ax.set_yticklabels(["10", "20", "50", "100", "200"])
     cb.set_label("Predicted error per axis (mas)")
-    save(fig, "five")
+    keep(fig, "example_five")
 
 
 def _arrows(ax, p, v, scale, **kw):
@@ -236,76 +233,94 @@ def distortion():
     save(fig, "distortion")
 
 
-def refraction():
-    """Refraction measured from the images against the prediction from Gaia DR4 spectra, and the color term of the camera's optics."""
-    s, c, d = result("sdss/refraction"), result("sdss/refraction_color"), result("decam/refraction")
-    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.6), layout="constrained")
+TREAT = {"ignored": dict(color=VIOLET, marker="^", ls="--", label="color ignored"), "fixed": dict(color=YELLOW, marker="v", ls=":", label="fixed term per detector"), "free": dict(color=ORANGE, marker="D", ls="-.", label="free term per image"), "predicted": dict(color=BLUE, marker="o", ls="-", label="refraction predicted")}
+
+
+def _by_color(ax):
+    """Refraction of stars of each color, measured in SDSS images and predicted."""
+    c = result("sdss/refraction_color")
     b = {k: np.array([r[k] for r in c["bins"]], float) for k in c["bins"][0]}
-    o = np.argsort(b["color"])
-    col = np.r_[b["color"], c["zero"]]
-    pred = np.r_[b["predicted"], 0.0]
+    o, col, pred = np.argsort(b["color"]), np.r_[b["color"], c["zero"]], np.r_[b["predicted"], 0.0]
     q = np.argsort(col)
-    ax[0].plot(col[q], pred[q], color=ORANGE, lw=1.4, label="predicted from spectra", zorder=2)
-    ax[0].errorbar(b["color"][o], b["measured"][o], yerr=b["err"][o], color=BLUE, marker="o", ls="", ms=4.4, mec="white", mew=0.5, elinewidth=0.9, label="measured in images", zorder=3)
-    ax[0].set_xlabel("$G_{\\rm BP}-G_{\\rm RP}$ (mag)")
-    ax[0].set_ylabel("Refraction at $\\tan z=1$ (mas)")
-    ax[0].set_title("SDSS $r$, by color", fontsize=9)
-    ax[0].legend(loc="upper right")
+    ax.plot(col[q], pred[q], color=INK, lw=1.2, label="predicted from spectra", zorder=2)
+    ax.errorbar(b["color"][o], b["measured"][o], yerr=b["err"][o], color=BLUE, marker="o", ls="", ms=4.4, mec="white", mew=0.5, elinewidth=0.9, label="measured in images", zorder=3)
+    ax.set_xlabel("$G_{\\rm BP}-G_{\\rm RP}$ (mag)"), ax.set_ylabel("Refraction at $\\tan z=1$ (mas)")
+    ax.set_title("SDSS $r$, stars by color", fontsize=9)
+    ax.legend(loc="upper right")
+    ax.grid(color=GRID, lw=0.5), ax.set_axisbelow(True)
+
+
+def _by_star(ax):
+    """The same for single stars in three filters of DECam."""
+    d = result("decam/refraction")
     for band, color, mk in (("g", GREEN, "s"), ("r", ORANGE, "D"), ("i", VIOLET, "^")):
         p = {k: np.array(v, float) for k, v in d["bands"][band]["points"].items()}
         for k, strong in ((p["measured_err"] >= 4, False), (p["measured_err"] < 4, True)):  # the less certain ones in the background
-            ax[1].errorbar(p["predicted"][k], p["measured"][k], xerr=p["predicted_err"][k], yerr=p["measured_err"][k], color=color, marker=mk, ls="", ms=3.0 if strong else 1.8, mec="white", mew=0.3 if strong else 0, elinewidth=0.4, alpha=0.85 if strong else 0.3, label=f"${band}$" if strong else None, zorder=3 if strong else 2)
+            ax.errorbar(p["predicted"][k], p["measured"][k], xerr=p["predicted_err"][k], yerr=p["measured_err"][k], color=color, marker=mk, ls="", ms=3.0 if strong else 1.8, mec="white", mew=0.3 if strong else 0, elinewidth=0.4, alpha=0.85 if strong else 0.3, label=f"${band}$" if strong else None, zorder=3 if strong else 2)
     lim = np.array([-85, 75])
-    ax[1].plot(lim, lim, color=INK, lw=0.7, zorder=1)
-    ax[1].set_xlim(lim), ax[1].set_ylim(lim)
-    ax[1].set_xlabel("Predicted from spectrum (mas)")
-    ax[1].set_ylabel("Measured in images (mas)")
-    ax[1].set_title("DECam, star by star", fontsize=9)
-    ax[1].legend(loc="upper left", handletextpad=0.2)
+    ax.plot(lim, lim, color=INK, lw=0.7, zorder=1)
+    ax.set_xlim(lim), ax.set_ylim(lim)
+    ax.set_xlabel("Predicted from spectrum (mas)"), ax.set_ylabel("Measured in images (mas)")
+    ax.set_title("DECam, star by star", fontsize=9)
+    ax.legend(loc="upper left", handletextpad=0.2)
+    ax.grid(color=GRID, lw=0.5), ax.set_axisbelow(True)
+
+
+def _optics(ax):
+    """The color term of the optics of the SDSS camera."""
+    s = result("sdss/refraction")
     x, O, E = np.array(s["column_offset"]), np.array(s["optics"])[:, :, 0], np.array(s["optics_err"])[:, :, 0]
     for i, (lab, color, mk) in enumerate((("along the scan", SOFT, "s"), ("across the scan", BLUE, "o"))):
-        ax[2].errorbar(x, O[:, i], yerr=E[:, i], color=color, marker=mk, ls="", ms=4.4, mec="white", mew=0.5, elinewidth=0.9, label=lab, zorder=3)
+        ax.errorbar(x, O[:, i], yerr=E[:, i], color=color, marker=mk, ls="", ms=4.4, mec="white", mew=0.5, elinewidth=0.9, label=lab, zorder=3)
     line = np.array([-70, 70])
-    ax[2].plot(line, np.polyval(np.polyfit(x, O[:, 1], 1), line), color=BLUE, lw=0.9, zorder=2)
-    ax[2].axhline(36 * s["lateral_north"], color=SOFT, lw=0.9, ls="--", zorder=2)
-    ax[2].set_xlabel("Camera column, from the axis (arcmin)")
-    ax[2].set_ylabel("Displacement by the optics\n(refraction at $\\tan z=1$)")
-    ax[2].set_title("SDSS, color term of the optics", fontsize=9)
-    ax[2].legend(loc="upper right", handletextpad=0.2)
-    for a in ax:
-        a.grid(color=GRID, lw=0.5)
-        a.set_axisbelow(True)
-    save(fig, "refraction")
+    ax.plot(line, np.polyval(np.polyfit(x, O[:, 1], 1), line), color=BLUE, lw=0.9, zorder=2)
+    ax.axhline(36 * s["lateral_north"], color=SOFT, lw=0.9, ls="--", zorder=2)
+    ax.set_xlabel("Camera column, from the axis (arcmin)"), ax.set_ylabel("Displacement by the optics\n(refraction at $\\tan z=1$)")
+    ax.set_title("SDSS, color term of the optics", fontsize=9)
+    ax.legend(loc="upper right", handletextpad=0.2)
+    ax.grid(color=GRID, lw=0.5), ax.set_axisbelow(True)
 
 
-TREAT = {"ignored": dict(color=VIOLET, marker="^", ls="--", label="ignored"), "fixed": dict(color=YELLOW, marker="v", ls=":", label="fixed term per detector"), "free": dict(color=ORANGE, marker="D", ls="-.", label="free term per image"), "predicted": dict(color=BLUE, marker="o", ls="-", label="refraction predicted")}
+def _treatments(ax, t, title, n_max):
+    """The few-star test with four treatments of color."""
+    for i, (k, st) in enumerate(TREAT.items()):
+        n = np.array(sorted(int(v) for v in t[k]))
+        ax.errorbar(n * (1 + 0.02 * (i - 1.5)), [t[k][str(v)]["rms"] for v in n], yerr=[t[k][str(v)]["rms_se"] for v in n], lw=1.4, ms=4.2, mec="white", mew=0.5, elinewidth=0.8, **st)
+    plain_log(ax, "y", [10, 15, 20, 30, 40, 60])
+    number_axis(ax, [v for v in (3, 4, 5, 6, 8, 12, 20, 40) if v <= n_max])
+    ax.set_title(title, fontsize=9)
+    ax.set_ylabel("rms error of bright stars (mas)")
+
+
+def _parallax_error(ax):
+    """Mean error of parallaxes from SDSS alone, by color of the star."""
+    m, names = result("sdss/motions_pooled")["methods"], ("blue", "middle", "red")
+    for i, (k, st) in enumerate((("no color", "ignored"), ("fixed color", "fixed"), ("ours", "predicted"))):
+        v = [m[k][n]["parallax"] for n in names]
+        ax.errorbar(np.arange(3) + 0.12 * (i - 1), [q["mean"] for q in v], yerr=[q["mean_se"] for q in v], color=TREAT[st]["color"], marker=TREAT[st]["marker"], ls="", ms=5, mec="white", mew=0.5, elinewidth=1)
+    ax.axhline(0, color=INK, lw=0.7)
+    ax.set_xticks(range(3), ["blue\n$<0.7$", "middle\n$0.7$–$2$", "red\n$>2$"])
+    ax.set_xlabel("$G_{\\rm BP}-G_{\\rm RP}$ (mag)"), ax.set_ylabel("Mean parallax error (mas)")
+    ax.set_title("SDSS $r$, many epochs", fontsize=9)
+    ax.grid(axis="y", color=GRID, lw=0.5), ax.set_axisbelow(True)
+
+
+def air():
+    """Refraction from Gaia spectra: is the prediction right, and what is it worth for one tie and for many epochs?"""
+    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.75), layout="constrained")
+    _by_color(ax[0])
+    _treatments(ax[1], {k: v["all"] for k, v in result("decam/color")["bands"]["g"]["table"].items()}, "DECam $g$, a single tie", 20)
+    _parallax_error(ax[2])
+    fig.legend(*ax[1].get_legend_handles_labels(), loc="outside upper right", ncol=4, columnspacing=1.6, handlelength=2.4)
+    save(fig, "air")
 
 
 def color():
-    """What knowing the refraction is worth: few-star ties by treatment of color, and parallaxes from SDSS alone by color of the star."""
-    s, d, m = result("sdss/color_pooled")["table"], result("decam/color")["bands"], result("sdss/motions_pooled")["methods"]
-    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.75), layout="constrained")
-    for a, t, title, ticks in ((ax[0], {k: v["blue"] for k, v in s.items()}, "SDSS $r$, blue stars", [10, 15, 20, 30, 40, 60]), (ax[1], {k: v["all"] for k, v in d["g"]["table"].items()}, "DECam $g$, all stars", [10, 15, 20, 30, 40, 60])):
-        for i, (k, st) in enumerate(TREAT.items()):
-            n = np.array(sorted(int(v) for v in t[k]))
-            a.errorbar(n * (1 + 0.02 * (i - 1.5)), [t[k][str(v)]["rms"] for v in n], yerr=[t[k][str(v)]["rms_se"] for v in n], lw=1.4, ms=4.2, mec="white", mew=0.5, elinewidth=0.8, **st)
-        plain_log(a, "y", ticks)
-        number_axis(a, [3, 4, 5, 6, 8, 12, 20, 40][: 8 if "SDSS" in title else 7])
-        a.set_title(title, fontsize=9)
-        a.set_ylabel("rms error of bright stars (mas)")
-    fig.legend(*ax[0].get_legend_handles_labels(), loc="outside upper center", ncol=4, columnspacing=1.8, handlelength=2.4)
-    # mean parallax error by color
-    names = ("blue", "middle", "red")
-    for i, (k, color, mk) in enumerate((("no color", VIOLET, "^"), ("fixed color", YELLOW, "v"), ("ours", BLUE, "o"))):
-        v = [m[k][n]["parallax"] for n in names]
-        ax[2].errorbar(np.arange(3) + 0.12 * (i - 1), [q["mean"] for q in v], yerr=[q["mean_se"] for q in v], color=color, marker=mk, ls="", ms=5, mec="white", mew=0.5, elinewidth=1)
-    ax[2].axhline(0, color=INK, lw=0.7)
-    ax[2].set_xticks(range(3), ["blue\n$<0.7$", "middle\n$0.7$–$2$", "red\n$>2$"])
-    ax[2].set_xlabel("$G_{\\rm BP}-G_{\\rm RP}$ (mag)")
-    ax[2].set_ylabel("Mean parallax error (mas)")
-    ax[2].set_title("SDSS alone against DR4", fontsize=9)
-    ax[2].grid(axis="y", color=GRID, lw=0.5)
-    ax[2].set_axisbelow(True)
+    """More of the same: single stars, the optics of the SDSS camera, and the few-star test for blue stars in SDSS."""
+    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.6), layout="constrained")
+    _by_star(ax[0]), _optics(ax[1])
+    _treatments(ax[2], {k: v["blue"] for k, v in result("sdss/color_pooled")["table"].items()}, "SDSS $r$, blue stars", 40)
+    ax[2].legend(loc="upper right", fontsize=7, handlelength=2.2, borderaxespad=0.1)
     save(fig, "color")
 
 
@@ -601,7 +616,8 @@ def keep(fig, name, where="sdss"):
 
 
 def dwarfs():
-    """All ten white dwarfs: proper motions minus DR4's by method, and what five reference stars per image give."""
+    """All ten white dwarfs: proper motions minus DR4's by method, and what five reference stars per image give. Not in the paper, whose table has the
+    values; kept beside the results."""
     d, few = result("sdss/dwarfs"), result("sdss/dwarfs_few")["summary"]
     stars = list(d["stars"].values())
     fig, ax = plt.subplots(1, 4, figsize=(FULL, 3.0), gridspec_kw=dict(width_ratios=[1.35, 1.35, 1, 1]))
@@ -638,7 +654,7 @@ def dwarfs():
     ax[3].axvline(1, color=INK, lw=0.7, zorder=1)
     fig.text(0.79, 0.975, "Five reference stars per image", ha="center", va="top", fontsize=9)
     fig.tight_layout(w_pad=0.9, rect=(0, 0, 1, 0.94))
-    save(fig, "dwarfs")
+    keep(fig, "dwarfs_motions")
 
 
 def blind():
@@ -717,6 +733,7 @@ HIDDEN = {
     "at rest": dict(color=YELLOW, marker="v", ls=":", label="assumed to be at rest"),
     "left out": dict(color=CRIMSON, marker="^", ls="--", label="left out"),
     "wide": dict(color=GREEN, marker="s", ls="-.", label="given a wide prior around zero"),
+    "wide, centered": dict(color=CRIMSON, marker="^", ls=(0, (1, 1.2)), mfc="white", label="given a wide prior around their mean"),
     "learned": dict(color=BLUE, marker="o", ls="-", label="drawn from a learned population"),
     "learned, around": dict(color=BLUE, marker="o", ls=(0, (1, 1.2)), mfc="white", label="same, with DR4 stars around the images"),
 }
@@ -755,31 +772,64 @@ def objects(stars="0-19"):
     save(fig, "objects")
 
 
+def brightness():
+    """The shift of DECam centroids with brightness along the direction of the zenith, and the false parallaxes it makes in a stack."""
+    w = result("decam/whole")
+    t, px = w["tilt"], w["parallax"]
+    fig, ax = plt.subplots(1, 2, figsize=(FULL, 2.6), gridspec_kw=dict(left=0.075, right=0.995, top=0.93, bottom=0.17, wspace=0.2, width_ratios=[1, 1.25]))
+    x, at = np.array(t["error"], float), lambda v: np.insert(np.array(v, float), 1, 0.0)
+    x = np.insert(x, 1, float(t["zero"]))
+    for k, name, st in (("gaia", "known Gaia stars", dict(color=ORANGE, marker="D", ls="--", mfc="white", mec=ORANGE, mew=0.9)), ("all", "all stars", dict(color=BLUE, marker="o", ls="-", mec="white", mew=0.5))):
+        ax[0].errorbar(x, at(t[k]), yerr=at(t[f"{k}_se"]), lw=1.4, ms=4.4, elinewidth=0.8, label=f"learned from {name}", **st)
+    ax[0].axhline(0, color=INK, lw=0.7)
+    ax[0].set_xscale("log"), ax[0].set_xticks([1, 3, 10, 30, 100], ["1", "3", "10", "30", "100"]), ax[0].xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    ax[0].set_xlabel("Centroid error of the star in the exposure (mas)"), ax[0].set_ylabel("Shift toward the zenith (mas)")
+    ax[0].legend(loc="lower left")
+    for (k, name, st), dx in zip((("left out", "left out", dict(color=VIOLET, marker="^")), ("from Gaia stars", "from known Gaia stars", dict(color=ORANGE, marker="D", mfc="white", mec=ORANGE, mew=0.9)), ("from all stars", "from all stars", dict(color=BLUE, marker="o"))), (-0.09, 0, 0.09), strict=True):
+        v = list(px[k].values())
+        ax[1].errorbar([q["mag"] + dx for q in v], [q["mean"] for q in v], yerr=[q["mean_se"] for q in v], ls="", ms=5, elinewidth=0.9, label=name, **dict(dict(mec="white", mew=0.5), **st))
+    edge = (px["left out"]["G 20-21.5"]["mag"] + px["left out"]["r 21-22"]["mag"]) / 2
+    ax[1].axvline(edge, color=SOFT, lw=0.7, ls=":")
+    ax[1].axhline(0, color=INK, lw=0.7)
+    ax[1].set_xlabel("$r$ magnitude"), ax[1].set_ylabel("Mean parallax (mas)")
+    top = ax[1].get_ylim()[1]
+    ax[1].set_ylim(top=1.18 * top)
+    ax[1].text(edge - 0.08, 1.15 * top, "withheld stars, minus DR4", ha="right", va="top", fontsize=7.8), ax[1].text(edge + 0.08, 1.15 * top, "stars beyond Gaia", va="top", fontsize=7.8)
+    ax[1].legend(loc="center left", title="Shift with brightness", title_fontsize=8, alignment="left")
+    for a in ax:
+        a.grid(axis="y", color=GRID, lw=0.5), a.set_axisbelow(True)
+    save(fig, "brightness")
+
+
 def epochs():
-    """A stack of DECam occasions with DR4 hidden for most stars. Left and middle: proper motions of stars withheld from the solution, with five and with 40
-    Gaia stars. Right: of stars too faint for Gaia, against the whole stack."""
-    d = result("decam/hidden_epochs")
+    """A stack with DR4 hidden for most stars, for four treatments of these. Left: proper motions of withheld stars by the number of occasions, with five
+    Gaia stars; the last point is the complete stack. Middle: in the complete stack, by the number of Gaia stars. Right: of stars too faint for Gaia."""
+    d, w, o = result("decam/hidden_epochs"), result("decam/whole_known"), result("decam/whole")["occasions"]
     fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.95), gridspec_kw=dict(left=0.06, right=0.995, top=0.765, bottom=0.15, wspace=0.24))
     kw = lambda st: dict(ms=4.4, mec=st["color"] if "mfc" in st else "white", mew=0.8 if "mfc" in st else 0.5, lw=1.4, elinewidth=0.8, **st)
-    ns = (2, 3, 5, 9, 17)
-    for a, K, title in ((ax[0], "5", "Withheld stars, 5 Gaia stars"), (ax[1], "40", "Withheld stars, 40 Gaia stars")):
-        for m in ("at rest", "left out", "wide", "learned"):
-            t = d[K]["withheld"]["0-19"][m]
-            a.errorbar(ns, [t[str(n)]["rms"] for n in ns], yerr=[t[str(n)]["rms_se"] for n in ns], zorder=4 if m == "learned" else 3, **kw(HIDDEN[m]))
-        a.set_title(title, fontsize=9)
-        a.set_ylim(0, 9)
+    ns = [2, 3, 5, 9, 17, int(o)]
+    ks = [k for k in ("0", "1", "3", "5", "10", "20", "40", "all") if k in w["withheld"]["learned"]]
+    for m in ("at rest", "left out", "wide", "learned"):
+        z = 4 if m == "learned" else 3
+        t = [d["5"]["withheld"]["0-19"][m][str(n)] for n in ns[:-1]] + [w["withheld"][m]["5"]]
+        ax[0].errorbar(ns, [v["rms"] for v in t], yerr=[v["rms_se"] for v in t], zorder=z, **kw(HIDDEN[m]))
+        t = w["withheld"][m]
+        ax[1].errorbar([ks.index(k) for k in ks if k in t], [t[k]["rms"] for k in ks if k in t], yerr=[t[k]["rms_se"] for k in ks if k in t], zorder=z, **kw(HIDDEN[m]))
     for m in ("wide", "learned"):
         for K, hollow in (("5", True), ("40", False)):
             t, st = d[K]["faint"]["22-24"][m], dict(HIDDEN[m], label=None)
             if hollow:
                 st.update(mfc="white", ls=(0, (1, 1.2)))
-            ax[2].errorbar(ns, [t[str(n)]["rms"] for n in ns], yerr=[t[str(n)]["rms_se"] for n in ns], **kw(st))
-    ax[2].set_title("Stars beyond Gaia, $22<r<24$", fontsize=9)
+            ax[2].errorbar(ns[:-1], [t[str(n)]["rms"] for n in ns[:-1]], yerr=[t[str(n)]["rms_se"] for n in ns[:-1]], **kw(st))
+    ax[0].set_title("Withheld stars, five Gaia stars", fontsize=9), ax[1].set_title("Withheld stars, complete stack", fontsize=9), ax[2].set_title("Stars beyond Gaia, $22<r<24$", fontsize=9)
     ax[2].set_ylim(0, 12.6)
     ax[2].legend(handles=[plt.Line2D([], [], color=SOFT, marker="o", ls=(0, (1, 1.2)), mfc="white", ms=4, label="5 Gaia stars"), plt.Line2D([], [], color=SOFT, marker="o", mec="white", ms=4.4, label="40 Gaia stars")], loc="lower left", handlelength=2.2)
+    for a, n in ((ax[0], ns), (ax[2], ns[:-1])):
+        a.set_xscale("log"), a.set_xticks(n, [str(k) for k in n]), a.xaxis.set_minor_locator(matplotlib.ticker.NullLocator()), a.set_xlabel("Occasions in the stack")
+    ax[1].set_xticks(range(len(ks)), ks), ax[1].set_xlabel("Gaia stars used")
+    for a in ax[:2]:
+        a.set_yscale("log"), a.set_ylim(0.3, 12), a.set_yticks([0.3, 0.5, 1, 2, 5, 10], ["0.3", "0.5", "1", "2", "5", "10"]), a.yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
     for a in ax:
-        a.set_xscale("log"), a.set_xticks(ns, [str(n) for n in ns]), a.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
-        a.set_xlabel("Occasions in the stack")
         a.grid(axis="y", color=GRID, lw=0.5), a.set_axisbelow(True)
     ax[0].set_ylabel("rms proper-motion error (mas yr$^{-1}$)")
     h, lab = ax[0].get_legend_handles_labels()
@@ -787,7 +837,7 @@ def epochs():
     save(fig, "epochs")
 
 
-ALL = (sims, five, distortion, refraction, color, fewstar, objects, dwarf, tracks, dwarfs, posterior, blind, dense, epochs, corner, corners)
+ALL = (distortion, fewstar, air, objects, dwarf, posterior, sims, color, tracks, blind, brightness, dense, epochs, five, dwarfs, corner, corners)
 
 if __name__ == "__main__":
     for f in ALL:
