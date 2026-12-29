@@ -346,6 +346,9 @@ def decam():
     for k, v in d["table"]["info"].items():
         put("Decam" + k.title(), 100 * v if k == "blunders" else v, "{:.0f}" if k == "blunders" else count)
     put("DecamRefs", d["reference_stars"], "{:.0f}"), put("RedG", abs(d["learned"]["red"]), "{:.0f}"), put("RedLimit", d["learned"]["red_limit"], "{:.0f}")
+    x = load("decam/score_width")["table"]
+    for n, w in (("3", "Three"), ("4", "Four"), ("5", "Five")):
+        put(f"OneWidthRms{w}", x["one width"][n]["rms"], mas), put(f"OneWidthRatio{w}", x["one width"][n]["ratio"]), put(f"OneWidthWorse{w}", 100 * (x["one width"][n]["rms"] / x[MAIN][n]["rms"] - 1), "{:.0f}")
     x = load("decam/score_loose")
     put("DecamLooseLeft", x["left_out"], word)
     for n, v in x["table"][MAIN].items():

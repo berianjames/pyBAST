@@ -17,6 +17,7 @@ experiments/dense/stacks.py.
   python experiments/decam/run.py learn solve  the stack
   python experiments/decam/run.py single       withheld stars in one exposure at full density
   python experiments/decam/run.py few loose    the few-star test of experiments/fewstar.py, on this telescope
+  python experiments/decam/run.py width        the same with one common width for all linear plate terms
   python experiments/decam/run.py color        four ways to treat color, band by band
 """
 
@@ -479,6 +480,13 @@ def loose():
     record.save("decam/score_loose", dict(table=fewstar.score(X["test"], {m: X["hyper"][m]}, None, WORKERS, stars_too=True, limit=np.inf, skip=far), left_out=len(far)), [DATA / "stack.pkl"], SETTINGS)
 
 
+def width():
+    """What it is worth to know which of the linear terms vary: our tie with one common width for all four, against their learned covariance."""
+    X, m = pickle.load(open(DATA / "few.pkl", "rb")), "joint + plate prior"
+    h = X["hyper"][m]
+    record.save("decam/score_width", dict(table=fewstar.score(X["test"], {m: h, "one width": replace(h, plate_cov=None)}, None, WORKERS, stars_too=True), width=1e3 * h.plate_sd[1]), [DATA / "stack.pkl", DATA / "few.pkl"], SETTINGS)
+
+
 def color():
     """The few-star test with four treatments of color, for each band."""
     out = {}
@@ -558,6 +566,6 @@ def single():
 
 
 if __name__ == "__main__":
-    steps = dict(prepare=prepare, refraction=refraction_test, learn=learn_hyper, solve=solve, few=few, loose=loose, single=single, color=color, report=stored_report)
+    steps = dict(prepare=prepare, refraction=refraction_test, learn=learn_hyper, solve=solve, few=few, loose=loose, width=width, single=single, color=color, report=stored_report)
     for step in sys.argv[1:]:
         steps[step]()

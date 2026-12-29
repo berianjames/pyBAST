@@ -38,7 +38,7 @@ for part in "$@"; do
       WORKERS=$W $py experiments/sdss/sensitivity.py && $py experiments/sdss/sensitivity.py join ;;
     decam)
       $py experiments/decam/run.py prepare
-      WORKERS=$W $py experiments/decam/run.py refraction learn solve single few loose color ;;
+      WORKERS=$W $py experiments/decam/run.py refraction learn solve single few loose width color ;;
     simulations)
       $py experiments/simulations/run.py reach
       WORKERS=$W $py experiments/simulations/run.py

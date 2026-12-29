@@ -541,7 +541,7 @@ def dwarfs():
         a.set_axisbelow(True)
     ax[0].tick_params(axis="y", labelsize=7.6, length=0)
     h, lab = ax[0].get_legend_handles_labels()
-    fig.legend(h, lab, loc="upper left", bbox_to_anchor=(0.12, 1.0), ncol=3, handletextpad=0.1, columnspacing=1.0)
+    fig.legend(h, lab, loc="upper left", bbox_to_anchor=(0.1, 1.0), ncol=3, handlelength=1.6, handletextpad=0.5, columnspacing=1.4)
     order = ("shift", "local", "affine + GP", "affine", "ours")
     for a, key, lab in ((ax[2], "pm_rms", "rms difference\nfrom DR4 (mas yr$^{-1}$)"), (ax[3], "pm_ratio", "error ratio\n(1 = honest)")):
         for i, m in enumerate(order):
