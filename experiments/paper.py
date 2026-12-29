@@ -60,7 +60,8 @@ def mas(v):
 
 
 def count(v):
-    return f"{int(v):,d}"
+    """As the AAS Journals set it: four digits closed up, five or more with commas."""
+    return f"{int(v):,d}" if abs(v) >= 1e4 else f"{int(v)}"
 
 
 def word(v):
@@ -95,8 +96,8 @@ def arcsec(v):
 
 
 def month(v):
-    """Month and year of an ISO date."""
-    return f"{('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')[int(v[5:7]) - 1]} {v[:4]}"
+    """Year and month of an ISO date, in the order of the AAS Journals."""
+    return f"{v[:4]} {('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')[int(v[5:7]) - 1]}"
 
 
 # --- the parts of the paper ---------------------------------------------------------------------------------------------------
@@ -326,7 +327,7 @@ def white_dwarfs():
     c = M[q["shown"]]
     text("CornerName", short(c["name"]), c["G"]), put("CornerEpoch", c["epoch"], lambda v: f"{math.floor(v)}")
     put("CornerPx", c["median"][2], "{:.1f}"), put("CornerPxPlus", c["plus"][2], "{:.1f}"), put("CornerPxMinus", c["minus"][2], "{:.1f}"), put("CornerPxFour", c["dr4"][2]), put("CornerPxFourErr", c["dr4_err"][2])
-    put("McWalkers", s["walkers"], count), put("McSteps", s["steps"], count), put("McFewest", x["fewest_samples"], lambda v: f"{100 * math.floor(v / 100):,d}"), put("McRatio", x["ratio"]), put("McDetected", x["detected"], word)
+    put("McWalkers", s["walkers"], count), put("McSteps", s["steps"], count), put("McFewest", x["fewest_samples"], lambda v: count(100 * math.floor(v / 100))), put("McRatio", x["ratio"]), put("McDetected", x["detected"], word)
     put("McWider", 100 * (x["wider"] - 1), "{:.0f}"), put("McWiderMost", 100 * (x["wider_most"] - 1), "{:.0f}"), put("McErrLeast", min(v["sd"][2] for v in M.values()), "{:.0f}"), put("McErrMost", max(v["sd"][2] for v in M.values()), "{:.0f}")
     cell = lambda v, e, plus="+": f"${float(v):{plus}.1f}$ ({float(e):.1f})"
     rows = []
@@ -433,7 +434,7 @@ def objects():
     put("PopN", p["n"], count), put("PopHalf", 100 * p["half"], "{:.0f}"), put("PopInner", 100 * p["inner"], "{:.0f}"), put("PopYears", p["years"], "{:.1f}"), put("PopDof", q["dof"], "{:.1f}")
     put("PopFainter", 100 * (1 - math.e ** q["slope"][0]), "{:.0f}"), put("PopRedder", math.e ** q["slope"][1], "{:.1f}")
     rows = []
-    for how, name in (("at rest", "Assumed to be at rest"), ("left out", "Left out"), ("wide", "Wide prior around zero"), ("wide, centered", "Wide prior around their mean"), ("learned", "Learned population"), ("learned, around", "Same, with DR4 stars around the images")):
+    for how, name in (("at rest", "Assumed to be at rest"), ("left out", "Omitted"), ("wide", "Wide prior around zero"), ("wide, centered", "Wide prior around their mean"), ("learned", "Inferred population"), ("learned, around", "Same, with DR4 stars around the images")):
         rows.append(f"{name} & " + " & ".join(f"{t[how][k]['rms']:.1f} ({t[how][k]['ratio']:.2f})" if k in t[how] else r"\nodata" for k in KNOWN) + r" \\")
     return "\n".join(rows)
 
@@ -566,7 +567,7 @@ def published():
 
 
 def few_star_table(sdss, decam):
-    names = {MAIN: "Our model", "joint": "Our model, no plate prior", "no distortion + plate prior": "Our model, no distortion", "no distortion": "Affine + scatter, no plate prior", "fit_then_gp": "Frozen recipe", "fit_then_gp tuned": "Same, tuned at each $N$", "local_linear": "Locally weighted"}
+    names = {MAIN: "Our model", "joint": "Our model, no plate prior", "no distortion + plate prior": "Our model, no distortion", "no distortion": "Affine + scatter, no plate prior", "fit_then_gp": "Sequential method", "fit_then_gp tuned": "Same, tuned at each $N$", "local_linear": "Locally weighted"}
     out = []
     for title, t in (("SDSS Stripe 82", sdss), ("DECam", decam)):
         out.append(f"\\hline\n\\multicolumn{{{len(NS) + 1}}}{{c}}{{{title}}} \\\\\n\\hline" if out else f"\\multicolumn{{{len(NS) + 1}}}{{c}}{{{title}}} \\\\\n\\hline")
@@ -653,7 +654,7 @@ ALLOWED = [
     rf"([Ff]rom |[Ww]ith |up to |with more than about |fewer than |[Bb]y |of |for )?\d+ (to \d+ )?(or more )?{STARS}", r"(from|with) \d+ to \d+", r"[Bb]y 20 it is", r"with 20[.,]", r"and 40 are better", r"up to 40", r"with 40 exposures", r"twenty",
     r"Rubin's visits are about 30~s long",
     # the tests with hidden motions: numbers of Gaia stars and of occasions, and the priors that define the treatments
-    r"([Ff]rom|or|by|and|to|[Ww]ith|takes|but|about|of) (40|20|17|10)( Gaia stars| occasions| images| stars)?\b", r"\$0(\.5)?\\pm\d+\$", r"100 times the covariance", r"(90|1)\\% of the images", r"68\\% (bands|region)", r"the model at \d\.\d",
+    r"([Ff]rom|or|by|and|to|[Ww]ith|takes|but|about|of|are) (40|20|17|10)( Gaia stars| occasions| images| stars)?\b", r"\$0(\.5)?\\pm\d+\$", r"100 times the covariance", r"(90|1)\\% of the images", r"68\\% (bands|region)", r"the model at \d\.\d",
     r"\\sqrt\{[13]/N\}", r"It should be 1,", r"0\\farcs7",
 ]
 

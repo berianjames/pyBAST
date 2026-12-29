@@ -1,14 +1,16 @@
 """The shared terms of DECam: the shift with brightness, on its own and when it is known beforehand."""
 
-import sys
+import importlib.util
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "decam"))
-import run as decam
-
 from pybast import refraction
+
+# by its path, because the scripts for SDSS and DECam are both called run.py
+spec = importlib.util.spec_from_file_location("decam_run", Path(__file__).resolve().parent / "decam" / "run.py")
+decam = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(decam)
 
 
 def image(n=30, seed=0):

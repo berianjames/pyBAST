@@ -31,8 +31,8 @@ STYLE = {
     "joint + plate prior": dict(color="#257de0", marker="o", ls="-", label="our model"),
     "joint": dict(color="#00b894", marker="s", ls="-", label="our model, no plate prior"),
     "no distortion": dict(color="#6a4ce2", marker="^", ls="--", label="affine + scatter, no plate prior"),
-    "fit_then_gp": dict(color="#f47230", marker="D", ls="-.", label="frozen recipe"),
-    "fit_then_gp tuned": dict(color="#f47230", marker="D", ls=(0, (1, 1.2)), mfc="white", label="frozen recipe, tuned at each $N$"),
+    "fit_then_gp": dict(color="#f47230", marker="D", ls="-.", label="sequential method"),
+    "fit_then_gp tuned": dict(color="#f47230", marker="D", ls=(0, (1, 1.2)), mfc="white", label="sequential, tuned at each $N$"),
     "no distortion + plate prior": dict(color="#6a4ce2", marker="^", ls=(0, (1, 1.2)), mfc="white", label="our model, no distortion"),
     "local_linear": dict(color="#f2a600", marker="v", ls=":", label="locally weighted, rescaled"),
 }
@@ -114,7 +114,7 @@ def sims():
         for i in (0, 1):
             number_axis(ax[i, j], [3, 5, 10, 20, 50, 100, 300])
         ax[0, j].set_xlabel("")
-    ax[0, 0].set_ylabel("Error ratio\n(1 = honest)")
+    ax[0, 0].set_ylabel("Error ratio\n(1 = calibrated)")
     ax[1, 0].set_ylabel("rms error per axis (mas)")
     h, lab = ax[0, 0].get_legend_handles_labels()
     fig.legend(h, lab, loc="upper center", ncol=5, bbox_to_anchor=(0.5, 1.045), columnspacing=1.2, handlelength=2.4)
@@ -145,7 +145,7 @@ def fewstar():
         for i in (0, 1):
             number_axis(ax[i, j], [3, 4, 5, 6, 8, 12, 20, 40])
         ax[0, j].set_xlabel("")
-    ax[0, 0].set_ylabel("Error ratio (1 = honest)")
+    ax[0, 0].set_ylabel("Error ratio (1 = calibrated)")
     ax[1, 0].set_ylabel("Effective error (mas)")
     ax[0, 1].legend(loc="upper right")
     fig.tight_layout(h_pad=0.6, w_pad=0.8)
@@ -170,7 +170,7 @@ def five():
     ax[0].set_ylabel(r"$\eta$ (arcsec)")
     cb = fig.colorbar(im, ax=ax, pad=0.01, shrink=0.9, ticks=[10, 20, 50, 100, 200])
     cb.ax.set_yticklabels(["10", "20", "50", "100", "200"])
-    cb.set_label("Predicted error per axis (mas)")
+    cb.set_label("Predicted uncertainty per axis (mas)")
     keep(fig, "example_five")
 
 
@@ -210,7 +210,7 @@ def distortion():
     _arrows(ax[2], out["p"], out["affine"], scale, color=ORANGE, width=0.011, headwidth=2.4, headlength=2.8, zorder=3)
     _arrows(ax[2], out["p"], out["tie"], scale, color=INK, zorder=4, **ink)
     ax[2].plot(*out["p"].T, ls="", marker="o", ms=2.8, color=INK, mec="white", mew=0.4, zorder=5)
-    ax[2].set_title(f"Held-out stars: rms {d['rms_affine']:.0f} $\\to$ {d['rms_tie']:.0f} mas", fontsize=9)
+    ax[2].set_title(f"Withheld stars: rms {d['rms_affine']:.0f} $\\to$ {d['rms_tie']:.0f} mas", fontsize=9)
     for a in ax:
         a.set_aspect("equal")
         a.set_xlabel(r"$\xi$ (arcsec)")
@@ -227,7 +227,7 @@ def distortion():
     for y0, c, lw, lab in ((0.85, INK, 1.2, "star, 100 mas"), (0.0, BLUE, 3.0, "affine part, 100 mas")):
         k.annotate("", (100 * scale * per, y0), (0, y0), arrowprops=dict(arrowstyle="-|>", color=c, lw=lw, alpha=0.45 if c == BLUE else 1, shrinkA=0, shrinkB=0, mutation_scale=8), annotation_clip=False)
         k.text(100 * scale * per + 0.012, y0, lab, va="center", fontsize=8)
-    for b, m, lab in zip(boxes[1:], im[1:], ("Size of the distortion (mas)", "Predicted error of the tie (mas)"), strict=True):
+    for b, m, lab in zip(boxes[1:], im[1:], ("Size of the distortion (mas)", "Predicted uncertainty of the tie (mas)"), strict=True):
         cb = fig.colorbar(m, cax=fig.add_axes([b.x0, 0.075, b.width, 0.018]), orientation="horizontal", label=lab)
         cb.outline.set_linewidth(0.4)
     save(fig, "distortion")
@@ -325,7 +325,7 @@ def color():
 
 
 YEAR = lambda mjd: 2000 + (np.asarray(mjd) - 51544.5) / 365.25
-WD = {"survey": ("#8a8a8a", "s", "SDSS coordinates"), "shift": (YELLOW, "v", "shift of nearest stars"), "affine": (VIOLET, "^", "affine"), "affine + GP": (ORANGE, "D", "affine first, then GP"), "local": ("#c23b6b", "P", "locally weighted"), "no color": (GREEN, "s", "our tie, color ignored"), "ours": (BLUE, "o", "our tie")}
+WD = {"survey": ("#8a8a8a", "s", "SDSS coordinates"), "shift": (YELLOW, "v", "shift of nearest stars"), "affine": (VIOLET, "^", "affine tie"), "affine + GP": (ORANGE, "D", "sequential method"), "local": ("#c23b6b", "P", "locally weighted"), "no color": (GREEN, "s", "our tie, color ignored"), "ours": (BLUE, "o", "our tie")}
 
 
 def _track(r, mjd):
@@ -587,7 +587,7 @@ def posterior():
         for a, row in enumerate(rows):
             for b, (cell, x) in enumerate(zip(row, (1.12, 2.02, 2.62, 3.2), strict=True)):
                 top.text(x, 0.93 - 0.17 * a, cell.replace("-", "$-$"), transform=top.transAxes, fontsize=7.4, ha="left" if b == 0 else "center", va="baseline")
-    key = [matplotlib.patches.Patch(fc="#9cc4f4", ec=BLUE, lw=0.9, label="our tie"), plt.Line2D([], [], color=CRIMSON, lw=1.3, label="affine fit, one Gaussian error per image"), plt.Line2D([], [], color=CRIMSON, lw=0.8, ls=(0, (3, 2)), label="same, error as quoted"), plt.Line2D([], [], color=ORANGE, lw=1.2, marker="s", ms=4, mec="white", mew=0.5, label="Gaia DR4")]
+    key = [matplotlib.patches.Patch(fc="#9cc4f4", ec=BLUE, lw=0.9, label="our tie"), plt.Line2D([], [], color=CRIMSON, lw=1.3, label="affine fit, one Gaussian uncertainty per image"), plt.Line2D([], [], color=CRIMSON, lw=0.8, ls=(0, (3, 2)), label="same, uncertainty as quoted"), plt.Line2D([], [], color=ORANGE, lw=1.2, marker="s", ms=4, mec="white", mew=0.5, label="Gaia DR4")]
     fig.legend(handles=key, loc="upper left", bbox_to_anchor=(0.065, 1.0), ncol=4, fontsize=8.2, handlelength=1.8, columnspacing=1.6)
     save(fig, "posterior")
     # all ten
@@ -638,7 +638,7 @@ def dwarfs():
     h, lab = ax[0].get_legend_handles_labels()
     fig.legend(h, lab, loc="upper left", bbox_to_anchor=(0.1, 1.0), ncol=3, handlelength=1.6, handletextpad=0.5, columnspacing=1.4)
     order = ("shift", "local", "affine + GP", "affine", "ours")
-    for a, key, lab in ((ax[2], "pm_rms", "rms difference\nfrom DR4 (mas yr$^{-1}$)"), (ax[3], "pm_ratio", "error ratio\n(1 = honest)")):
+    for a, key, lab in ((ax[2], "pm_rms", "rms difference\nfrom DR4 (mas yr$^{-1}$)"), (ax[3], "pm_ratio", "error ratio\n(1 = calibrated)")):
         for i, m in enumerate(order):
             c, mk, name = WD[m]
             v = few[m][key]
@@ -667,11 +667,11 @@ def blind():
     for src, c, ls, lab in (("naive", VIOLET, (0, (2, 1)), "SDSS + DR3, offset ignored"), ("sdss", ORANGE, "-", "SDSS alone"), ("both", BLUE, "-", "SDSS + DR3")):
         ax[0].stairs(d["histogram"]["density"][src], e, color=c, lw=1.4, ls=ls, label=lab)
     x = np.linspace(-5, 5, 300)
-    ax[0].plot(x, norm.pdf(x), color=INK, lw=0.9, label="honest errors")
+    ax[0].plot(x, norm.pdf(x), color=INK, lw=0.9, label="calibrated")
     ax[0].set_yscale("log")
     ax[0].set_ylim(1e-4, 2.5)
     ax[0].set_xlim(-5, 5)
-    ax[0].set_xlabel("(predicted motion $-$ DR4) / predicted error")
+    ax[0].set_xlabel("(predicted motion $-$ DR4) / predicted uncertainty")
     ax[0].set_ylabel("Density")
     ax[0].legend(loc="upper center", ncol=2, columnspacing=1.0, handlelength=1.8)
     G = [r["G"] for r in d["errors"]]
@@ -679,7 +679,7 @@ def blind():
         ax[1].plot(G, [r[k] for r in d["errors"]], color=c, marker=mk, ls=ls, lw=1.4, ms=4.2, mec="white", mew=0.5, label=lab)
     plain_log(ax[1], "y", [0.02, 0.05, 0.1, 0.2, 0.5, 1, 2])
     ax[1].set_xlabel("$G$ (mag)")
-    ax[1].set_ylabel("Proper-motion error (mas yr$^{-1}$)")
+    ax[1].set_ylabel("Proper-motion uncertainty (mas yr$^{-1}$)")
     ax[1].grid(axis="y", color=GRID, lw=0.5)
     ax[1].legend(loc="lower right")
     fig.tight_layout(w_pad=1.5)
@@ -688,7 +688,7 @@ def blind():
 
 def dense():
     """Left: DECam, one exposure at full density. Middle and right: motions of faint stars in a simulated Rubin-like stack."""
-    S = {"plain": ("#6a4ce2", "^", "--", "affine + scatter"), "tied": ("#00b894", "s", "-", "distortion from Gaia stars only"), "sequential": ("#f47230", "D", "-.", "polynomials first, then GP"), "repeated": ("#f47230", "D", (0, (1, 1.2)), "same, repeated five times"),
+    S = {"plain": ("#6a4ce2", "^", "--", "affine + scatter"), "tied": ("#00b894", "s", "-", "distortion from Gaia stars only"), "sequential": ("#f47230", "D", "-.", "sequential solution"), "repeated": ("#f47230", "D", (0, (1, 1.2)), "same, repeated five times"),
          "joint": ("#257de0", "o", "-", "joint solution")}
     kw = lambda m: dict(color=S[m][0], marker=S[m][1], ls=S[m][2], lw=1.1 if m == "repeated" else 1.4, ms=3.6 if m == "repeated" else 4.4, mfc="white" if m == "repeated" else S[m][0], mec=S[m][0] if m == "repeated" else "white", mew=0.8 if m == "repeated" else 0.5)
     fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.45))
@@ -715,7 +715,7 @@ def dense():
     ax[1].set_ylabel("rms proper-motion error (mas yr$^{-1}$)")
     ax[2].axhline(1, color=INK, lw=0.7)
     ax[2].set_ylim(0.8, 3)
-    ax[2].set_ylabel("Error ratio (1 = honest)")
+    ax[2].set_ylabel("Error ratio (1 = calibrated)")
     for a in ax[1:]:
         a.set_xticks(x, [k.replace("-", "–") for k in t])
         a.set_xlabel("$r$ (mag)")
@@ -731,10 +731,10 @@ def dense():
 
 HIDDEN = {
     "at rest": dict(color=YELLOW, marker="v", ls=":", label="assumed to be at rest"),
-    "left out": dict(color=CRIMSON, marker="^", ls="--", label="left out"),
+    "left out": dict(color=CRIMSON, marker="^", ls="--", label="omitted"),
     "wide": dict(color=GREEN, marker="s", ls="-.", label="given a wide prior around zero"),
     "wide, centered": dict(color=CRIMSON, marker="^", ls=(0, (1, 1.2)), mfc="white", label="given a wide prior around their mean"),
-    "learned": dict(color=BLUE, marker="o", ls="-", label="drawn from a learned population"),
+    "learned": dict(color=BLUE, marker="o", ls="-", label="drawn from an inferred population"),
     "learned, around": dict(color=BLUE, marker="o", ls=(0, (1, 1.2)), mfc="white", label="same, with DR4 stars around the images"),
 }
 
@@ -764,10 +764,10 @@ def objects(stars="0-19"):
     ax[1].set_ylim(0, 42), ax[1].set_ylabel("rms error (mas)")
     ax[2].axhline(1, color=INK, lw=0.7, zorder=2), ax[2].set_yscale("log"), ax[2].set_ylim(0.8, 5.6)
     ax[2].set_yticks([1, 1.5, 2, 3, 5], ["1", "1.5", "2", "3", "5"]), ax[2].yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
-    ax[2].set_ylabel("Error ratio (1 = honest)")
+    ax[2].set_ylabel("Error ratio (1 = calibrated)")
     h, lab = ax[1].get_legend_handles_labels()
     fig.text(0.355, 0.975, f"The other stars, about {round(d['others'], -1):.0f}, are", fontsize=8.4, va="top")
-    fig.text(0.02, 0.975, "Points: motions that were hidden.\nBands: the population as learned from\ntwo dates and five Gaia stars.", fontsize=7.6, va="top", linespacing=1.25)
+    fig.text(0.02, 0.975, "Points: motions that were hidden.\nBands: the population inferred from\ntwo epochs and five Gaia stars.", fontsize=7.6, va="top", linespacing=1.25)
     fig.legend(h, lab, loc="upper left", bbox_to_anchor=(0.345, 0.945), ncol=3, fontsize=7.6, handlelength=2.2, columnspacing=1.2, handletextpad=0.5)
     save(fig, "objects")
 
@@ -783,9 +783,9 @@ def brightness():
         ax[0].errorbar(x, at(t[k]), yerr=at(t[f"{k}_se"]), lw=1.4, ms=4.4, elinewidth=0.8, label=f"learned from {name}", **st)
     ax[0].axhline(0, color=INK, lw=0.7)
     ax[0].set_xscale("log"), ax[0].set_xticks([1, 3, 10, 30, 100], ["1", "3", "10", "30", "100"]), ax[0].xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
-    ax[0].set_xlabel("Centroid error of the star in the exposure (mas)"), ax[0].set_ylabel("Shift toward the zenith (mas)")
+    ax[0].set_xlabel("Centroid uncertainty in the exposure (mas)"), ax[0].set_ylabel("Shift toward the zenith (mas)")
     ax[0].legend(loc="lower left")
-    for (k, name, st), dx in zip((("left out", "left out", dict(color=VIOLET, marker="^")), ("from Gaia stars", "from known Gaia stars", dict(color=ORANGE, marker="D", mfc="white", mec=ORANGE, mew=0.9)), ("from all stars", "from all stars", dict(color=BLUE, marker="o"))), (-0.09, 0, 0.09), strict=True):
+    for (k, name, st), dx in zip((("left out", "ignored", dict(color=VIOLET, marker="^")), ("from Gaia stars", "from known Gaia stars", dict(color=ORANGE, marker="D", mfc="white", mec=ORANGE, mew=0.9)), ("from all stars", "from all stars", dict(color=BLUE, marker="o"))), (-0.09, 0, 0.09), strict=True):
         v = list(px[k].values())
         ax[1].errorbar([q["mag"] + dx for q in v], [q["mean"] for q in v], yerr=[q["mean_se"] for q in v], ls="", ms=5, elinewidth=0.9, label=name, **dict(dict(mec="white", mew=0.5), **st))
     edge = (px["left out"]["G 20-21.5"]["mag"] + px["left out"]["r 21-22"]["mag"]) / 2
@@ -825,7 +825,7 @@ def epochs():
     ax[2].set_ylim(0, 12.6)
     ax[2].legend(handles=[plt.Line2D([], [], color=SOFT, marker="o", ls=(0, (1, 1.2)), mfc="white", ms=4, label="5 Gaia stars"), plt.Line2D([], [], color=SOFT, marker="o", mec="white", ms=4.4, label="40 Gaia stars")], loc="lower left", handlelength=2.2)
     for a, n in ((ax[0], ns), (ax[2], ns[:-1])):
-        a.set_xscale("log"), a.set_xticks(n, [str(k) for k in n]), a.xaxis.set_minor_locator(matplotlib.ticker.NullLocator()), a.set_xlabel("Occasions in the stack")
+        a.set_xscale("log"), a.set_xticks(n, [str(k) for k in n]), a.xaxis.set_minor_locator(matplotlib.ticker.NullLocator()), a.set_xlabel("Epochs in the stack")
     ax[1].set_xticks(range(len(ks)), ks), ax[1].set_xlabel("Gaia stars used")
     for a in ax[:2]:
         a.set_yscale("log"), a.set_ylim(0.3, 12), a.set_yticks([0.3, 0.5, 1, 2, 5, 10], ["0.3", "0.5", "1", "2", "5", "10"]), a.yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
