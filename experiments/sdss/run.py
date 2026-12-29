@@ -11,6 +11,7 @@ image to image (pybast.instrument). All scores come from the other half, which h
   python experiments/sdss/run.py rivals       settings of the other methods, from the same training images
   python experiments/sdss/run.py score        every method against the number of reference stars
   python experiments/sdss/run.py conventional everything learned once more for ties that know nothing about color
+  python experiments/sdss/run.py fixed        the same with a color term for each camera column that never changes, the usual practice
   python experiments/sdss/run.py color        four ways to treat color, by the color of the star that is predicted
   python experiments/sdss/run.py motions      parallaxes and proper motions of the test stars from SDSS alone, against DR4
   python experiments/sdss/run.py pool         one table from the two halves, and a description of what was learned
@@ -320,7 +321,8 @@ def refraction_test():
     two = Shared("two")
     inst = learn_instrument(F, two)
     err = np.sqrt(np.diag(inst.cov))
-    optics, optics_err = two.optics_terms(inst.theta), two.optics_terms(err)
+    # as a displacement of blue stars relative to red ones, in the same sense as the refraction; the terms themselves are reference minus measured
+    optics, optics_err = -two.optics_terms(inst.theta), two.optics_terms(err)
     print(f"[{time.time() - t0:.0f} s] east {inst.theta[0]:.3f} +- {err[0]:.3f}, north {inst.theta[1]:.3f} +- {err[1]:.3f}")
     one = Shared("one")
     with Pool(WORKERS) as p:
@@ -434,6 +436,11 @@ def conventional():
     pickle.dump(fewstar.learn_rivals(fewstar.subset(F, N_TRAIN, 1), WORKERS, tuned=False), open(path("conventional_rivals.pkl"), "wb"))
 
 
+def fixed():
+    """The instrument with color terms that do not change with hour angle, as a survey might have them."""
+    learn("fixed", "fixed.pkl")
+
+
 def score():
     F, H = ready(load("test"))
     R = pickle.load(open(path("rivals.pkl"), "rb"))
@@ -489,7 +496,12 @@ def motions():
     ref = pd.read_parquet(DATA / "reference.parquet").set_index("source_id")
     G = dict(zip(ref.index, geometry.gaia_covariance({c: v.to_numpy() for c, v in ref.items()}), strict=True))
     rows = []
-    for method, file, model in (("ours", "instrument.pkl", "joint + plate prior"), ("no color", "conventional.pkl", "joint + plate prior"), ("affine", "conventional.pkl", "no distortion")):
+    for method, file, model in (
+        ("ours", "instrument.pkl", "joint + plate prior"),
+        ("fixed color", "fixed.pkl", "joint + plate prior"),
+        ("no color", "conventional.pkl", "joint + plate prior"),
+        ("affine", "conventional.pkl", "no distortion"),
+    ):
         F, H = ready(load("test"), file)
         for s, d, C, t in epochs(F, H[model]):
             m = fit_motion(d, C, t, ref.ra[s], ref.dec[s], prior=(np.zeros(5), WIDE), mjd0=geometry.MJD_J2017_5)
@@ -497,7 +509,7 @@ def motions():
     five = ("east", "north", "parallax", "pmra", "pmdec")
     T = pd.DataFrame(rows, columns=["method", "source_id", "epochs", "G", "bp_rp", "chi2", *five, *(f"{c}_err" for c in five), *(f"{c}_tot" for c in five), *(f"{c}_vs" for c in five[2:])])
     T.to_parquet(path("motions.parquet"))
-    record.save(name("motions"), summarise_motions(T), [DATA / "frames.pkl", path("instrument.pkl"), path("conventional.pkl")], SETTINGS)
+    record.save(name("motions"), summarise_motions(T), [DATA / "frames.pkl", path("instrument.pkl"), path("fixed.pkl"), path("conventional.pkl")], SETTINGS)
 
 
 MOTION_GROUPS = {"all": lambda g: g.G > 0, "G<18": lambda g: g.G < 18, "18-19": lambda g: (g.G >= 18) & (g.G < 19), "19-20": lambda g: (g.G >= 19) & (g.G < 20), "G>20": lambda g: g.G >= 20, "blue": lambda g: g.bp_rp < 0.7, "middle": lambda g: (g.bp_rp >= 0.7) & (g.bp_rp < 2.0), "red": lambda g: g.bp_rp >= 2.0}
@@ -573,6 +585,6 @@ def pool():
 
 
 if __name__ == "__main__":
-    steps = dict(prepare=prepare, refraction=refraction_test, by_color=refraction_by_color, learn=learn, rivals=rivals, conventional=conventional, score=score, color=color, motions=motions, pool=pool)
+    steps = dict(prepare=prepare, refraction=refraction_test, by_color=refraction_by_color, learn=learn, rivals=rivals, conventional=conventional, fixed=fixed, score=score, color=color, motions=motions, pool=pool)
     for step in sys.argv[1:]:
         steps[step]()

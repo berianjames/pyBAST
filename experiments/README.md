@@ -1,0 +1,48 @@
+# Experiments
+
+Everything the paper reports is made here, from public data. The chain is
+
+```
+public archives → */fetch.py → data/ (not in git) → */run.py → results/*.json → paper.py → macros in the manuscript
+                                                                              → figures.py → figures
+```
+
+Run all of it, or one part, with `experiments/reproduce.sh data sdss decam simulations paper`.
+
+## Tracing a number
+
+Each file in `results/` starts with a block `made`: the command, the commit, whether the code was exactly that commit (`clean`), the versions of
+Python, NumPy and SciPy, the settings, and the SHA-256 of every file that was read. `results/index.tsv` lists every number in the paper: the
+macro, what is printed, the full value, the result file with the place in it, and the command that made that file. In the manuscript, each line
+of `results.tex` ends with the same source. To follow one number:
+
+```bash
+rg AirOne experiments/results/index.tsv
+```
+
+`python experiments/paper.py check` fails if the manuscript and the results disagree, if a macro is not defined, or if a number of our own is typed
+into the text. `paper.py` refuses a value that does not come from a result file.
+
+## Scripts
+
+| script | what it does | results |
+|---|---|---|
+| `gaia/dr4.py` | Gaia DR4 sources and BP/RP spectra of the two fields, from ESA's public bulk files | |
+| `gaia/chromatic.py` | how strongly the air refracts each star in each filter, from its spectrum and colors; `published`: against Bernstein et al. 2017 | `gaia/` |
+| `sdss/fetch.py`, `check.py` | single-epoch pixel positions in Stripe 82, matched to DR4; every frame of the fast white dwarfs | `sdss/facts` |
+| `sdss/run.py` | images; the shared terms (distortion, optics, air) and hyperparameters; the few-star test; four treatments of color; parallaxes and motions against DR4 | `sdss/images`, `refraction`, `refraction_color`, `score*`, `pooled`, `color*`, `motions*` |
+| `sdss/sensitivity.py` | the few-star test with less training, other kernels, outside the reference stars, and with no other images | `sdss/sensitivity*` |
+| `sdss/dwarfs.py` | the ten fast white dwarfs, with seven kinds of tie, and with five reference stars per image | `sdss/dwarfs*` |
+| `sdss/example.py` | two single images in detail, for figures | `sdss/example_*` |
+| `decam/fetch.py`, `isolate.py`, `check.py` | the DECam stack: pixel positions, clean stars | `decam/facts` |
+| `decam/run.py` | refraction star by star in four bands; the stack solution; single exposures; the few-star and color tests | `decam/` |
+| `dense/` | solutions of a stack (`stacks.py`), noise that epochs share (`noise.py`), simulated Rubin stacks (`simulate_rubin.py`) | `simulations/rubin*` |
+| `simulations/run.py` | few-star ties in three simulated worlds | `simulations/` |
+| `stripe82/` | **the blind test from DR3 to DR4. Frozen: do not edit.** Its README says how to verify it at commit `1b74732` | `stripe82/` |
+| `blind.py` | summarizes the blind test for the paper | `stripe82/summary` |
+| `baselines/` | the rival methods, with tests and the choices made where a paper is ambiguous | |
+| `timing.py` | how long a tie takes | `timing` |
+| `fewstar.py`, `colors.py`, `record.py` | shared: the few-star test, its version by color of the target, and tracing | |
+| `figures.py`, `paper.py` | figures and macros, from `results/` only | `index.tsv` |
+
+Tests: `pytest experiments`. Rules for the experiments are in `docs/design.md`.

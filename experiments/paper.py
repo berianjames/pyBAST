@@ -68,8 +68,22 @@ def root(v):
     return v**0.5
 
 
-def least(values):
-    return min(values)
+def minutes(v):
+    """An angle in arcminutes as AASTeX sets it."""
+    return f"{int(v)}\\farcm{round(10 * (float(v) % 1))}"
+
+
+def degrees(v):
+    return f"{int(v)}\\fdg{100 * (float(v) % 1):02.0f}"
+
+
+def arcsec(v):
+    return f"{int(v)}\\farcs{round(10 * (float(v) % 1))}"
+
+
+def month(v):
+    """Month and year of an ISO date."""
+    return f"{('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')[int(v[5:7]) - 1]} {v[:4]}"
 
 
 # --- the parts of the paper ---------------------------------------------------------------------------------------------------
@@ -112,10 +126,14 @@ def simulations():
         table(p, d["table"])
         T.append(d["table"])
     s = d["made"]["settings"]
-    for k, n, f in (("query", "Query", word), ("exposures", "Exposures", count), ("exposures_beyond_40", "ExposuresBeyond", count), ("training", "Training", count), ("fewest", "Fewest", count), ("most", "Most", count), ("shift_mas", "Shift", "{:.0f}"), ("linear_mas", "Linear", "{:.0f}"), ("amplitude_mas", "Amp", "{:.0f}"), ("amplitude_factor", "AmpFactor", "{:.1f}"), ("jitter_mas", "Jitter", "{:.0f}"), ("bad_percent", "Bad", "{:.0f}"), ("bad_arcsec", "BadSize", lambda v: f"0\\farcs{10 * float(v):.0f}")):
+    for k, n, f in (("query", "Query", word), ("exposures", "Exposures", count), ("exposures_beyond_40", "ExposuresBeyond", count), ("training", "Training", count), ("fewest", "Fewest", count), ("most", "Most", count), ("shift_mas", "Shift", "{:.0f}"), ("linear_mas", "Linear", "{:.0f}"), ("amplitude_mas", "Amp", "{:.0f}"), ("amplitude_factor", "AmpFactor", "{:.1f}"), ("jitter_mas", "Jitter", "{:.0f}"), ("bad_percent", "Bad", "{:.0f}"), ("bad_arcsec", "BadSize", arcsec), ("width", "Width", "{:.0f}"), ("height", "Height", "{:.0f}"), ("centroid_lo", "CentroidLo", "{:.0f}"), ("centroid_hi", "CentroidHi", "{:.0f}")):
         put(f"SimSet{n}", s[k], f)
+    x = load("simulations/reach")
+    put("SimSetReachLo", min(x["screen"], x["kernel"]), "{:.0f}"), put("SimSetReachHi", max(x["screen"], x["kernel"]), "{:.0f}"), put("RubinReach", x["rubin"], "{:.0f}")
     put("SimBadTunedPercent", up(100 * max(abs(v["ratio"] - 1) for n, v in T[2]["fit_then_gp tuned"].items() if int(n) >= 4)), "{:.0f}")
     r = load("simulations/rubin")
+    q = r["made"]["settings"]
+    put("RubinYears", q["years"], word), put("RubinSize", q["size_arcmin"], "{:.0f}"), put("RubinAmp", q["amplitude_mas"], "{:.0f}")
     put("RubinVisits", r["visits"], count), put("RubinStacks", r["stacks"], word), put("RubinGaia", r["n_gaia"], "{:.0f}"), put("RubinFaint", r["n_faint"], "{:.0f}")
     for row, w in zip(r["table"].values(), ("Bright", "Mid", "Faint"), strict=True):
         for m, v in row.items():
@@ -132,7 +150,10 @@ def learned(prefix, d):
     text(f"{prefix}Kernel", KERNEL[d["kernel"]], d["plate_sd"])
     put(f"{prefix}PlateSd", d["plate_sd"], "{:.0f}"), put(f"{prefix}PlateParts", d["plate_parts"], "{:.1f}"), put(f"{prefix}ErrScale", d["err_scale"])
     put(f"{prefix}DistortOne", d["distortion_1arcmin"], "{:.0f}"), put(f"{prefix}DistortFive", d["distortion_5arcmin"], "{:.0f}")
-    put(f"{prefix}SigOut", d["sig_out"], lambda v: f"0\\farcs{10 * float(v):.0f}"), put(f"{prefix}Pout", 100 * d["p_out"], "{:.1f}")
+    put(f"{prefix}SigOut", d["sig_out"], arcsec), put(f"{prefix}Pout", 100 * d["p_out"], "{:.1f}")
+    x = d["linear"]
+    put(f"{prefix}LinearLeast", x["least"], "{:.0f}"), put(f"{prefix}LinearMost", x["most"], "{:.0f}"), put(f"{prefix}Rotation", x["rotation"], "{:.0f}"), put(f"{prefix}Scale", x["scale"], "{:.0f}")
+    put(f"{prefix}ShearLo", min(x["shear_plus"], x["shear_cross"]), "{:.0f}"), put(f"{prefix}ShearHi", max(x["shear_plus"], x["shear_cross"]), "{:.0f}")
 
 
 def sdss():
@@ -140,13 +161,16 @@ def sdss():
     for k, n, fmt in (("frames", "Images", count), ("scans", "Scans", count), ("patches", "Patches", count), ("stars", "AllStars", count), ("detections", "AllDetections", count), ("median_stars", "MedianStars", "{:.0f}")):
         put(f"Sdss{n}", i[k], fmt)
     put("SdssFirstYear", i["first_year"], lambda v: f"{int(v)}"), put("SdssLastYear", i["last_year"], lambda v: f"{int(v)}")
-    for k, n, fmt in f["for_the_paper"]:
-        put(n, f["facts"][k], fmt)
+    x, y = f["facts"], f["limits"]
+    put("SdssExposure", x["exposure_time_s"], "{:.0f}"), put("SdssAcross", x["frame_across_scan_arcmin"], minutes), put("SdssAlong", x["frame_along_scan_arcmin"], minutes)
+    put("SdssRaLo", y["ra_min"], "{:.0f}"), put("SdssRaHi", y["ra_max"], "{:.0f}"), put("SdssGLimit", y["g_limit"], "{:.0f}"), put("SetRuwe", y["ruwe_limit"], "{:.1f}")
+    lost = next(w for w in x["white_dwarf_table"] if w["epochs"] == 0)
+    put("WdSelected", x["white_dwarfs"], word), put("WdLostDistance", lost["nearest_source_arcsec"], arcsec), put("WdLostNeighbor", lost["nearest_source_g_mag"], "{:.0f}")
     s = i["made"]["settings"]
     put("SetTrain", s["n_train"], count), put("SetTest", s["n_test"], count), put("SetReps", s["reps"], word), put("SetClip", s["limit"], "{:.0f}"), put("SetGp", s["n_gp"], count)
     p = load("sdss/pooled")
     t = p["table"]
-    table("Sdss", t), learned("Sdss", p["learned"])
+    table("Sdss", t), learned("Sdss", p["learned"]), put("SetPlateScale", p["learned"]["plate_scale"], "{:.0f}")
     for k, v in t["info"].items():
         put("Sdss" + k.title(), 100 * v if k == "blunders" else v, "{:.1f}" if k == "blunders" else count)
     put("SdssHalfMin", p["halves"][0]), put("SdssHalfMax", p["halves"][1])
@@ -160,10 +184,11 @@ def refraction():
         put(n, r[k], "{:.3f}"), put(n + "Err", r[k + "_err"], "{:.3f}")
     put("AirEastLo", r["zenith_east"][0], signed(2)), put("AirEastHi", r["zenith_east"][1], signed(2)), put("AirNorthLo", r["zenith_north"][0]), put("AirNorthHi", r["zenith_north"][1])
     put("HourLo", r["hour_angle"][0], signed(0)), put("HourHi", r["hour_angle"][1], signed(0))
-    put("LateralNorth", r["lateral_north"], "{:.4f}"), put("LateralEast", r["lateral_east"], "{:.4f}"), put("ScanScatter", r["scan_scatter"][0]), put("AirAloneBias", 100 * (r["one"] - r["without_optics"]) / r["one"], "{:.0f}")
-    put("OpticsLo", min(o[1][0] for o in r["optics"]), signed(2)), put("OpticsHi", max(o[1][0] for o in r["optics"]), signed(2))
+    put("LateralNorth", abs(r["lateral_north"]), "{:.4f}"), put("LateralEast", abs(r["lateral_east"]), "{:.4f}"), put("ScanScatter", r["scan_scatter"][0]), put("AirAloneBias", 100 * (r["one"] - r["without_optics"]) / r["one"], "{:.0f}")
+    put("OpticsFirst", r["optics"][0][1][0], lambda v: f"{float(v):+.2f}"), put("OpticsLast", r["optics"][-1][1][0], lambda v: f"{float(v):+.2f}")
     # what the departure of the north component from the common strength means for a star: over the range of tan z cos q, for the 5-95% range of colors
     put("AirNorthEffect", (r["north"] - r["one"]) * (r["zenith_north"][1] - r["zenith_north"][0]) * c["span"] / 2, "{:.1f}")
+    put("AirTemperature", b["air"]["sdss"]["temperature"], "{:.0f}"), put("ColorZero", c["zero"], "{:.1f}")
     put("ColorBins", Value(len(c["bins"]), c["span"].src), word), put("ColorRms", c["rms_difference"], "{:.1f}"), put("ColorLargest", c["largest_difference"], "{:.1f}"), put("ColorSpan", c["span"], "{:.0f}")
     for v in b["bands"].values():
         assert v["measured"].src
@@ -188,7 +213,7 @@ def color():
         put(f"MotionStars{w}", m["stars"], count)
     p = load("sdss/motions_pooled")
     put("MotionStars", p["stars"], count), put("MotionFar", p["far"], count), put("SetEpochs", p["min_epochs"], count)
-    for m, k in (("ours", "Ours"), ("no color", "NoColor"), ("affine", "Affine")):
+    for m, k in (("ours", "Ours"), ("fixed color", "Fixed"), ("no color", "NoColor"), ("affine", "Affine")):
         for g, v in p["methods"][m].items():
             w = {"all": "", "G<18": "Bright", "18-19": "Mid", "19-20": "Faint", "G>20": "Faintest"}.get(g, g.title())
             put(f"Px{k}{w}", v["parallax"]["mean"], lambda x: f"{float(x):+.1f}"), put(f"Px{k}{w}Err", v["parallax"]["mean_se"], "{:.1f}"), put(f"Px{k}{w}Ratio", v["parallax"]["ratio"])
@@ -238,7 +263,7 @@ def white_dwarfs():
     for pre, summary in (("Wd", d["summary"]), ("WdFew", f["summary"])):
         for m, v in summary.items():
             put(f"{pre}{name[m]}Rms", v["pm_rms"], "{:.1f}"), put(f"{pre}{name[m]}Ratio", v["pm_ratio"]), put(f"{pre}{name[m]}Quoted", v["pm_median_err"], "{:.1f}"), put(f"{pre}{name[m]}Px", v["parallax_rms"], "{:.1f}"), put(f"{pre}{name[m]}PxRatio", v["parallax_ratio"])
-    put("WdFewStars", f["made"]["settings"]["few"], word), put("WdFewDraws", f["made"]["settings"]["draws"], count), put("SurveyScatterLo", min(v for h in d["survey_scatter"] for v in h), "{:.0f}"), put("SurveyScatterHi", max(v for h in d["survey_scatter"] for v in h), "{:.0f}")
+    put("WdFewStars", f["made"]["settings"]["few"], word), put("WdFewDraws", f["made"]["settings"]["draws"], count), put("WdFewBright", f["made"]["settings"]["bright"], "{:.0f}"), put("SurveyScatterLo", min(v for h in d["survey_scatter"] for v in h), "{:.0f}"), put("SurveyScatterHi", max(v for h in d["survey_scatter"] for v in h), "{:.0f}")
     put("WdSurveyWorse", d["summary"]["survey"]["pm_rms"] / d["summary"]["ours"]["pm_rms"], "{:.0f}")
     total = lambda v, e: (root(v[0] ** 2 + v[1] ** 2), root((v[0] * e[0]) ** 2 + (v[1] * e[1]) ** 2) / root(v[0] ** 2 + v[1] ** 2))
     for star, w in (("2650215312368206976", "Talk"), ("2654423998066862464", "Second")):
@@ -252,10 +277,10 @@ def white_dwarfs():
     text("BluestName", r["name"].replace("-", "$-$"), r["G"])
     for key, k in (("no color", "NoColor"), ("ours", "Ours")):
         put(f"Bluest{k}", r[key]["delta"][2], lambda v: f"{float(v):+.1f}"), put(f"Bluest{k}Err", r[key]["err"][2], "{:.1f}")
-    cell = lambda v, e, d=1: f"${float(v):+.{d}f}\\pm{float(e):.{d}f}$"
+    cell = lambda v, e: f"${float(v):+.1f}$ ({float(e):.1f})"
     rows = []
     for r in S.values():
-        c = [r["name"].replace("-", "$-$"), f"{float(r['G']):.1f}", f"{float(r['bp_rp']):.2f}", f"{int(r['epochs'])}", cell(r["dr4"][3], r["dr4_err"][3], 2).replace("+", ""), cell(r["dr4"][4], r["dr4_err"][4], 2).replace("+", "")]
+        c = [r["name"].replace("-", "$-$"), f"{float(r['G']):.1f}", f"{float(r['bp_rp']):.2f}", f"{int(r['epochs'])}", f"${float(r['dr4'][3]):.1f}$", f"${float(r['dr4'][4]):.1f}$"]
         c += [cell(r[m]["delta"][j], r[m]["err"][j]) for m in ("survey", "affine", "ours") for j in (3, 4)]
         rows.append(" & ".join(c) + r" \\")
     return "\n".join(rows)
@@ -289,13 +314,14 @@ def blind():
 
 def decam():
     f = load("decam/facts")
-    for k, n, fmt in f["for_the_paper"]:
-        put(n, f["facts"][k], fmt)
+    x = f["facts"]
+    text("DecamFirst", month(x["first_date_utc"]), x["exposures"]), text("DecamLast", month(x["last_date_utc"]), x["exposures"])
+    put("DecamWidth", x["field_width_deg"], degrees), put("DecamHeight", x["field_height_deg"], degrees), put("DecamExpMin", x["exposure_time_s"]["min"], "{:.0f}"), put("DecamExpMax", x["exposure_time_s"]["max"], "{:.0f}")
     d = load("decam/score")
     table("Decam", d["table"]), learned("Decam", d["learned"])
     for k, v in d["table"]["info"].items():
         put("Decam" + k.title(), 100 * v if k == "blunders" else v, "{:.0f}" if k == "blunders" else count)
-    put("DecamRefs", d["reference_stars"], "{:.0f}"), put("RedG", abs(d["learned"]["red"]), "{:.0f}")
+    put("DecamRefs", d["reference_stars"], "{:.0f}"), put("RedG", abs(d["learned"]["red"]), "{:.0f}"), put("RedLimit", d["learned"]["red_limit"], "{:.0f}")
     x = load("decam/score_loose")
     put("DecamLooseLeft", x["left_out"], word)
     for n, v in x["table"][MAIN].items():
@@ -335,8 +361,15 @@ def few_star_table(sdss, decam):
     return "\n".join(out)
 
 
+def timing():
+    t = load("timing")["seconds"]
+    for n, w in (("5", "Five"), ("100", "Hundred"), ("1000", "Thousand")):
+        put(f"Time{w}", t[n], lambda v: f"about {1e3 * float(v):.0f}~ms" if v < 0.0995 else f"about {float(v):.1f}~s" if v < 0.995 else f"about {float(v):.0f}~s")
+
+
 def everything():
     T = simulations()
+    timing()
     s = sdss()
     refraction(), color(), sensitivity(s)
     dwarf_rows = white_dwarfs()
@@ -362,8 +395,10 @@ def used():
 def files():
     """The contents of every file this script writes, by path."""
     tables = everything()
+    n = len([k for k in macros if k in used()]) + 1
+    text("MacroCount", f"{n:,d}".replace(",", "{,}"), next(iter(macros.values()))[1])
     keep = {k: v for k, v in sorted(macros.items()) if k in used()}
-    out = {PAPER / "results.tex": HEADER + "% Each line ends with the result file in experiments/results/ and the place in it that the number comes from.\n" + "".join(f"\\newcommand{{\\{k}}}{{{t}}} % {'; '.join(v.src[:4])}{' ...' if len(v.src) > 4 else ''}\n" for k, (t, v) in keep.items())}
+    out = {PAPER / "results.tex": HEADER + "% Each line ends with the result file in experiments/results/ and the place in it that the number comes from.\n" + "".join(f"\\newcommand{{\\{k}}}{{{t}}} % {'the number of macros in this file' if k == 'MacroCount' else '; '.join(v.src[:4]) + (' ...' if len(v.src) > 4 else '')}\n" for k, (t, v) in keep.items())}
     for name, body in tables.items():
         out[PAPER / name] = HEADER + body + "\n"
     made = {}
@@ -405,7 +440,7 @@ def typed():
 
 def check():
     bad = [str(p) for p, body in files().items() if not p.exists() or p.read_text() != body]
-    known = set(re.findall(r"\\(?:new|provide)command\{\\([A-Za-z]+)\}", (PAPER / "ms.tex").read_text() + (PAPER / "numbers.tex").read_text()))
+    known = set(re.findall(r"\\(?:new|provide)command\{\\([A-Za-z]+)\}", (PAPER / "ms.tex").read_text()))
     missing = sorted(m for m in used() if m[0].isupper() and m not in macros and m not in known and m not in LATEX)
     for b in bad:
         print("differs from the results:", b)

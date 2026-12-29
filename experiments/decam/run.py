@@ -450,7 +450,7 @@ def few():
     h = H["joint + plate prior"]
     kernel = {"exp": lambda x: np.exp(-x), "matern32": lambda x: (1 + np.sqrt(3) * x) * np.exp(-np.sqrt(3) * x)}[h.family]
     diff = lambda r: 1e3 * np.sqrt(np.mean(2 * np.square(h.amp) * np.exp(2 * h.amp_spread**2) * (1 - kernel(r / np.array(h.scale)))))
-    learned = dict(kernel=h.family, plate_sd=1e3 * h.plate_sd[1], plate_scale=h.plate_scale, linear=fewstar.linear_terms(h), plate_parts=1e4 * h.plate_sd[1] / h.plate_scale, err_scale=h.err_scale, amp_spread=h.amp_spread, extra_sd=h.extra_sd, p_out=h.p_out, sig_out=h.sig_out, distortion_1arcmin=diff(60), distortion_5arcmin=diff(300), refraction=inst.theta[:4], red=10 * inst.theta[4])
+    learned = dict(kernel=h.family, plate_sd=1e3 * h.plate_sd[1], plate_scale=h.plate_scale, linear=fewstar.linear_terms(h), plate_parts=1e4 * h.plate_sd[1] / h.plate_scale, err_scale=h.err_scale, amp_spread=h.amp_spread, extra_sd=h.extra_sd, p_out=h.p_out, sig_out=h.sig_out, distortion_1arcmin=diff(60), distortion_5arcmin=diff(300), refraction=inst.theta[:4], red=10 * inst.theta[4], red_limit=RED)
     pickle.dump(dict(hyper=H, rivals=R, test=test), open(DATA / "few.pkl", "wb"))
     refs = [int(f["ref"].sum()) for f in test]
     record.save("decam/score", dict(table=fewstar.score(test, H, R, WORKERS, stars_too=True), learned=learned, reference_stars=np.median(refs)), [DATA / "stack.pkl"], SETTINGS)

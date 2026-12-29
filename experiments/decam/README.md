@@ -35,7 +35,7 @@ The stars are then cut to those that catalogue flags call clean (`isolate.py`): 
 .venv/bin/python experiments/decam/fetch.py all          # 2 to 15 min, depending on how busy the service is; safe to re-run
 .venv/bin/python experiments/decam/isolate.py            # which stars are clean, from DES and Gaia flags, never from residuals
 .venv/bin/python experiments/decam/check.py              # 30 s; facts.json, check.json and the numbers below
-.venv/bin/python experiments/decam/run.py                # the stack itself; its docstring lists the steps
+.venv/bin/python experiments/decam/run.py prepare refraction learn solve single few loose color   # see its docstring
 .venv/bin/python experiments/decam/fetch.py clean        # verify, then delete data/decam4/raw/
 ```
 

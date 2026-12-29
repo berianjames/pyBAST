@@ -30,7 +30,7 @@ for part in "$@"; do
     sdss)
       $py experiments/gaia/chromatic.py && $py experiments/gaia/chromatic.py published && $py experiments/facts.py
       $py experiments/sdss/run.py prepare
-      both learn conventional rivals
+      both learn conventional fixed rivals
       both score color motions
       WORKERS=$W $py experiments/sdss/run.py pool refraction by_color
       WORKERS=$W $py experiments/sdss/dwarfs.py fit few
@@ -46,6 +46,7 @@ for part in "$@"; do
       $py experiments/dense/simulate_rubin.py pool 150 ;;
     paper)
       $py experiments/blind.py
+      $py experiments/timing.py && $py experiments/manifest.py write
       $py experiments/figures.py && $py experiments/paper.py write && $py experiments/paper.py check ;;
     *) echo "unknown part: $part"; exit 1 ;;
   esac

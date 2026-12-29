@@ -255,9 +255,9 @@ def refraction():
     ax[2].plot(line, np.polyval(np.polyfit(x, O[:, 1], 1), line), color=BLUE, lw=0.9, zorder=2)
     ax[2].axhline(36 * s["lateral_north"], color=SOFT, lw=0.9, ls="--", zorder=2)
     ax[2].set_xlabel("Camera column, from the axis (arcmin)")
-    ax[2].set_ylabel("Shift by the optics\n(refraction at $\\tan z=1$)")
+    ax[2].set_ylabel("Displacement by the optics\n(refraction at $\\tan z=1$)")
     ax[2].set_title("SDSS, color term of the optics", fontsize=9)
-    ax[2].legend(loc="upper left", handletextpad=0.2)
+    ax[2].legend(loc="upper right", handletextpad=0.2)
     for a in ax:
         a.grid(color=GRID, lw=0.5)
         a.set_axisbelow(True)
@@ -269,7 +269,7 @@ TREAT = {"ignored": dict(color=VIOLET, marker="^", ls="--", label="ignored"), "f
 
 def color():
     """What knowing the refraction is worth: few-star ties by treatment of color, and parallaxes from SDSS alone by color of the star."""
-    s, d, m = result("sdss/color_pooled")["table"], result("decam/color")["bands"], [result(f"sdss/motions{f}") for f in ("", "_b")]
+    s, d, m = result("sdss/color_pooled")["table"], result("decam/color")["bands"], result("sdss/motions_pooled")["methods"]
     fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.6), layout="constrained")
     for a, t, title, ticks in ((ax[0], {k: v["blue"] for k, v in s.items()}, "SDSS $r$, blue stars", [10, 15, 20, 30, 40, 60]), (ax[1], {k: v["all"] for k, v in d["g"]["table"].items()}, "DECam $g$, all stars", [10, 15, 20, 30, 40, 60])):
         for i, (k, st) in enumerate(TREAT.items()):
@@ -280,12 +280,11 @@ def color():
         a.set_title(title, fontsize=9)
         a.set_ylabel("rms error of bright stars (mas)")
     ax[0].legend(loc="upper right", title="Color of the stars", title_fontsize=7.8)
-    # mean parallax error by color, the two halves of the sky pooled
+    # mean parallax error by color
     names = ("blue", "middle", "red")
-    for i, (k, lab, color, mk) in enumerate((("affine", "affine, color ignored", VIOLET, "^"), ("no color", "our tie, color ignored", GREEN, "s"), ("ours", "our tie", BLUE, "o"))):
-        v = np.array([[h["methods"][k][n]["parallax"]["mean"] for n in names] for h in m])
-        w = 1 / np.array([[h["methods"][k][n]["parallax"]["mean_se"] for n in names] for h in m]) ** 2
-        ax[2].errorbar(np.arange(3) + 0.12 * (i - 1), (w * v).sum(0) / w.sum(0), yerr=w.sum(0) ** -0.5, color=color, marker=mk, ls="", ms=5, mec="white", mew=0.5, elinewidth=1, label=lab)
+    for i, (k, lab, color, mk) in enumerate((("no color", "ignored", VIOLET, "^"), ("fixed color", "fixed term per detector", YELLOW, "v"), ("ours", "refraction predicted", BLUE, "o"))):
+        v = [m[k][n]["parallax"] for n in names]
+        ax[2].errorbar(np.arange(3) + 0.12 * (i - 1), [q["mean"] for q in v], yerr=[q["mean_se"] for q in v], color=color, marker=mk, ls="", ms=5, mec="white", mew=0.5, elinewidth=1, label=lab)
     ax[2].axhline(0, color=INK, lw=0.7)
     ax[2].set_xticks(range(3), ["blue\n$<0.7$", "middle\n$0.7$–$2$", "red\n$>2$"])
     ax[2].set_xlabel("$G_{\\rm BP}-G_{\\rm RP}$ (mag)")

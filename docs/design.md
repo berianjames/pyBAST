@@ -13,16 +13,29 @@ Scope: few-star ties, an open-source package, and a joint solution for dense sta
 For star *i* in exposure *e*:
 
 ```
-u_i = a_i(t_e) − p_i = H(p_i) β_e + g_e(p_i) + ε_i
+u_i = a_i(t_e) − p_i = D_e,i ϑ + H(p_i) β_e + g_e(p_i) + ε_i
 g_e ~ GP(0, k_θ)                      correlated distortion (turbulence, optics, detector)
 ε_i ~ N(0, Σ_A,i + J Σ_B,i Jᵀ + s² I)  reference error + centroid error + extra scatter
 ```
 
 - `p` is the measured position pushed through an *approximate linear* map to the tangent plane (arcsec, ξ east, η north). It only has to be good to about 1 part in 10⁴; `J` is that map's 2×2 matrix.
 - `a(t)` is the reference position moved to the epoch of the exposure with proper motion and parallax, and its full covariance.
-- `β_e` holds the affine terms (6) or a higher-order polynomial. It is **always marginalised**, never frozen (universal kriging).
+- `ϑ` holds what every exposure of the instrument shares, and `D` is known for every star: the fixed distortion of the detector, the shift of stars by color that the optics cause, and refraction. See "What all exposures share" below.
+- `β_e` holds the affine terms (6) or a higher-order polynomial. It is **always marginalised**, never frozen (universal kriging). Its prior is learned from other exposures: none for the shift, and a full 4×4 covariance for the linear terms (`Hyper.plate_cov`), because rotation, scale and shear rarely vary alike. In DECam that made ties with three stars 22% better than one common width did.
 - θ is the GP amplitude and length scales; `s` is the extra scatter. Both are learned from many exposures of the same kind when a single exposure has too few stars, and the exposure-to-exposure spread in amplitude is marginalised too.
 - Reference stars may be outliers (wrong match, blend, bad motion): a two-component mixture with a wide second component.
+
+### What all exposures share
+
+`pybast.instrument` learns `ϑ` from many exposures by generalised least squares, with each exposure's `β` and `g` integrated out, and alternates that with the hyperparameters. For a new image, `D ϑ` is then the mean of a prior, and `β`, `g` and the noise are its covariance.
+
+Refraction (`pybast.refraction`) moves star *i* toward the zenith by `A (k_i − k_0) tan z`. `k_i` is the mean of (n − 1) over the photons detected, in mas at tan z = 1, and comes from the star's Gaia DR4 spectrum and the passband (`experiments/gaia/chromatic.py`). `A` is 1 if the prediction is right. Lessons:
+
+- Learn the color terms of the optics at the same time. Without them `A` comes out 20% too small in SDSS. They are fixed on the detector; refraction turns with the hour angle, which is what tells them apart.
+- Judge the strength from the change with hour angle only. Give each color a fixed shift of its own first.
+- Use G−RP as well as BP−RP. Faint red stars have almost no BP flux, and BP−RP then scatters ordinary stars into the reddest bins.
+- When the same few stars are in every exposure, resample stars, not nights: errors of their spectra do not average out.
+- Check the reference epoch. DR4 positions are at J2017.5 and DR3 at J2016.0; `at_epoch` reads `ref_epoch` from the catalogue. A wrong epoch looks like a color term, because red and blue stars have different mean motions.
 
 Joint solution: every star has five astrometric parameters with a Gaia prior or a diffuse one, and every exposure has its own `β_e` and `g_e`. All of it is linear and Gaussian given θ and `s`.
 
@@ -35,7 +48,7 @@ Parquet files, one set per data set, under `data/<name>/` (never committed).
 | column | meaning |
 |---|---|
 | `exposure` (str) | exposure id, unique in the data set |
-| `star` (int64) | Gaia DR3 `source_id`; negative local id for stars not in Gaia |
+| `star` (int64) | Gaia DR4 `source_id` (DR3 in `data/stripe82` and `data/decam`); negative local id for stars not in Gaia |
 | `x`, `y` | measured pixel position (SDSS: x = colc, y = rowc) |
 | `sx`, `sy`, `rho` | 1σ centroid errors in pixels and their correlation (0 if unknown) |
 | `ra`, `dec` | the survey's own calibrated position, deg; for comparison only |
@@ -43,7 +56,7 @@ Parquet files, one set per data set, under `data/<name>/` (never committed).
 
 `exposures.parquet`: `exposure`, `field`, `mjd` (mid-exposure, UTC), `band`, `exptime` (s), `ra0`, `dec0` (deg, rough centre), plus anything else useful (`airmass`, `ccd`, `seeing`).
 
-`reference.parquet`: Gaia **DR3** rows: `source_id, ra, dec, ref_epoch, parallax, pmra, pmdec`, their five `_error` columns, the ten correlation columns, `phot_g_mean_mag, bp_rp, ruwe, astrometric_params_solved`.
+`reference.parquet`: Gaia rows: `source_id, ra, dec, ref_epoch, parallax, pmra, pmdec`, their five `_error` columns, the ten correlation columns, `phot_g_mean_mag, bp_rp, ruwe`.
 
 A `README.md` beside the fetch script records the exact queries, the date, the row counts and any cuts.
 
@@ -60,22 +73,28 @@ Report each against the number of reference stars N. Give uncertainties from a b
 
 ## Rules for the experiments
 
-1. **Gaia DR4 is sealed.** No script reads any DR4 table until the method is frozen in a commit. DR3 only.
-2. Fit hyperparameters on training fields, report on test fields.
+1. **Gaia DR4 is the reference everywhere.** DR3 appears only in the blind test of `experiments/stripe82/`, which predicted DR4 before it was read. That folder and its results are frozen; they can be verified at commit `1b74732`.
+2. Fit hyperparameters and shared terms on training fields, report on test fields.
 3. Disk is short: at most 2 GB per data set. Keep only the columns above.
 4. Be polite to archives: at most 4 requests at a time, back off on errors, cache what you fetch, and use a generic User-Agent.
 5. A script should finish in about a minute on 16 cores; longer jobs are split into parallel or resumable pieces.
 6. No personal details, credentials or tokens in code, queries, headers or data files.
+7. **Every number in the paper is traced.** Results are written with `experiments/record.py`, which adds the command, commit, settings and checksums. `experiments/paper.py` turns them into macros, and refuses a value that cannot say where it came from. Commit the code before a final run, so that the result files say `"clean": true`.
 
 ## Layout
 
 ```
 src/pybast/            the package
 tests/                 unit and calibration tests
-experiments/stripe82/  SDSS Stripe 82 at scale
-experiments/decam/     dense DECam stack
-experiments/demo/      the moving radio-tied object
+experiments/gaia/      Gaia DR4 sources and spectra, refraction of each star
+experiments/sdss/      SDSS Stripe 82 against DR4
+experiments/decam/     dense DECam stack against DR4
+experiments/dense/     stack solutions, simulated Rubin stacks
+experiments/simulations/  few-star simulations
+experiments/stripe82/  the blind test from DR3 to DR4 (frozen)
 experiments/baselines/ rival methods on the same data
+experiments/results/   every result the paper uses, with where it came from
+experiments/reproduce.sh  all of it, in order
 ```
 
 The manuscript lives in the separate `astrometry-paper` repository.
