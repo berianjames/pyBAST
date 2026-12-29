@@ -270,7 +270,7 @@ TREAT = {"ignored": dict(color=VIOLET, marker="^", ls="--", label="ignored"), "f
 def color():
     """What knowing the refraction is worth: few-star ties by treatment of color, and parallaxes from SDSS alone by color of the star."""
     s, d, m = result("sdss/color_pooled")["table"], result("decam/color")["bands"], result("sdss/motions_pooled")["methods"]
-    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.6), layout="constrained")
+    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.75), layout="constrained")
     for a, t, title, ticks in ((ax[0], {k: v["blue"] for k, v in s.items()}, "SDSS $r$, blue stars", [10, 15, 20, 30, 40, 60]), (ax[1], {k: v["all"] for k, v in d["g"]["table"].items()}, "DECam $g$, all stars", [10, 15, 20, 30, 40, 60])):
         for i, (k, st) in enumerate(TREAT.items()):
             n = np.array(sorted(int(v) for v in t[k]))
@@ -279,18 +279,17 @@ def color():
         number_axis(a, [3, 4, 5, 6, 8, 12, 20, 40][: 8 if "SDSS" in title else 7])
         a.set_title(title, fontsize=9)
         a.set_ylabel("rms error of bright stars (mas)")
-    ax[0].legend(loc="upper right", title="Color of the stars", title_fontsize=7.8)
+    fig.legend(*ax[0].get_legend_handles_labels(), loc="outside upper center", ncol=4, columnspacing=1.8, handlelength=2.4)
     # mean parallax error by color
     names = ("blue", "middle", "red")
-    for i, (k, lab, color, mk) in enumerate((("no color", "ignored", VIOLET, "^"), ("fixed color", "fixed term per detector", YELLOW, "v"), ("ours", "refraction predicted", BLUE, "o"))):
+    for i, (k, color, mk) in enumerate((("no color", VIOLET, "^"), ("fixed color", YELLOW, "v"), ("ours", BLUE, "o"))):
         v = [m[k][n]["parallax"] for n in names]
-        ax[2].errorbar(np.arange(3) + 0.12 * (i - 1), [q["mean"] for q in v], yerr=[q["mean_se"] for q in v], color=color, marker=mk, ls="", ms=5, mec="white", mew=0.5, elinewidth=1, label=lab)
+        ax[2].errorbar(np.arange(3) + 0.12 * (i - 1), [q["mean"] for q in v], yerr=[q["mean_se"] for q in v], color=color, marker=mk, ls="", ms=5, mec="white", mew=0.5, elinewidth=1)
     ax[2].axhline(0, color=INK, lw=0.7)
     ax[2].set_xticks(range(3), ["blue\n$<0.7$", "middle\n$0.7$–$2$", "red\n$>2$"])
     ax[2].set_xlabel("$G_{\\rm BP}-G_{\\rm RP}$ (mag)")
     ax[2].set_ylabel("Mean parallax error (mas)")
     ax[2].set_title("SDSS alone against DR4", fontsize=9)
-    ax[2].legend(loc="upper left", handletextpad=0.2)
     ax[2].grid(axis="y", color=GRID, lw=0.5)
     ax[2].set_axisbelow(True)
     save(fig, "color")

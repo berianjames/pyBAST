@@ -58,7 +58,8 @@ def count(v):
 
 
 def word(v):
-    return SMALL[int(v)]
+    """A small number as a word, a larger one in digits."""
+    return SMALL[int(v)] if v < len(SMALL) else count(v)
 
 
 def up(v):
@@ -222,7 +223,7 @@ def color():
         m = load(f"sdss/motions{h}")
         put(f"MotionStars{w}", m["stars"], count)
     p = load("sdss/motions_pooled")
-    put("MotionStars", p["stars"], count), put("MotionFar", p["far"], count), put("SetEpochs", p["min_epochs"], count)
+    put("MotionStars", p["stars"], count), put("MotionFar", p["far"], word), put("SetEpochs", p["min_epochs"], count)
     for m, k in (("ours", "Ours"), ("fixed color", "Fixed"), ("no color", "NoColor"), ("affine", "Affine")):
         for g, v in p["methods"][m].items():
             w = {"all": "", "G<18": "Bright", "18-19": "Mid", "19-20": "Faint", "G>20": "Faintest"}.get(g, g.title())
@@ -235,7 +236,7 @@ def sensitivity(ours):
     d = load("sdss/sensitivity")
     for n, v in d["training"].items():
         w = {"10": "Ten", "40": "Forty"}[n]
-        put(f"Train{w}Draws", v["draws"], word if v["draws"] <= 12 else count), put(f"Train{w}Mean", v["mean"]), put(f"Train{w}Sd", v["sd"]), put(f"Train{w}Lo", v["lo"]), put(f"Train{w}Hi", v["hi"]), put(f"Train{w}Worse", 100 * v["worse"], "{:.0f}"), put(f"Train{w}Percent", 100 * v["sd"], "{:.0f}")
+        put(f"Train{w}Draws", v["draws"], word), put(f"Train{w}Mean", v["mean"]), put(f"Train{w}Sd", v["sd"]), put(f"Train{w}Lo", v["lo"]), put(f"Train{w}Hi", v["hi"]), put(f"Train{w}Worse", 100 * v["worse"], "{:.0f}"), put(f"Train{w}Percent", 100 * v["sd"], "{:.0f}")
     q = d["kernel"]
     base = q["ours"][MAIN]
     for k, w in (("exp", "Exp"), ("matern32", "Matern"), ("curlfree", "CurlFree")):
