@@ -21,7 +21,8 @@ g_e ~ GP(0, k_θ)                      correlated distortion (turbulence, optics
 - `p` is the measured position pushed through an *approximate linear* map to the tangent plane (arcsec, ξ east, η north). It only has to be good to about 1 part in 10⁴; `J` is that map's 2×2 matrix.
 - `a(t)` is the reference position moved to the epoch of the exposure with proper motion and parallax, and its full covariance.
 - `ϑ` holds what every exposure of the instrument shares, and `D` is known for every star: the fixed distortion of the detector, the shift of stars by color that the optics cause, and refraction. See "What all exposures share" below.
-- `β_e` holds the affine terms (6) or a higher-order polynomial. It is **always marginalised**, never frozen (universal kriging). Its prior is learned from other exposures: none for the shift, and a full 4×4 covariance for the linear terms (`Hyper.plate_cov`), because rotation, scale and shear rarely vary alike. In DECam that made ties with three stars 22% better than one common width did.
+- `β_e` holds the affine terms (6) or a higher-order polynomial. It is **always marginalised**, never frozen (universal kriging). Its prior is learned from other exposures: none for the shift, and a full 4×4 covariance for the linear terms (`Hyper.plate_cov`), because rotation, scale and shear rarely vary alike. In DECam that made ties with three stars 22% better than one common width did. As a prior it is drawn a little toward equal terms; `plate_covariance` describes a set of exposures without that pull.
+- `k_θ` is a Matérn-3/2 kernel. The evidence does not favor an exponential one consistently, and the results are the same.
 - θ is the GP amplitude and length scales; `s` is the extra scatter. Both are learned from many exposures of the same kind when a single exposure has too few stars, and the exposure-to-exposure spread in amplitude is marginalised too.
 - Reference stars may be outliers (wrong match, blend, bad motion): a two-component mixture with a wide second component.
 
@@ -35,6 +36,9 @@ Refraction (`pybast.refraction`) moves star *i* toward the zenith by `A (k_i −
 - Judge the strength from the change with hour angle only. Give each color a fixed shift of its own first.
 - Use G−RP as well as BP−RP. Faint red stars have almost no BP flux, and BP−RP then scatters ordinary stars into the reddest bins.
 - When the same few stars are in every exposure, resample stars, not nights: errors of their spectra do not average out.
+- The error of a star's `k` is the same at every epoch. Give it to `fit_motion` as `shared_cov`; as noise of single epochs it would average down.
+- Compare prediction and measurement through the same estimator: pass the predicted offsets through the fit, with the same weights.
+- Most of the red "white dwarfs" in a field are blends with a red star. Give white dwarfs the refraction of a blackbody of their color.
 - Check the reference epoch. DR4 positions are at J2017.5 and DR3 at J2016.0; `at_epoch` reads `ref_epoch` from the catalogue. A wrong epoch looks like a color term, because red and blue stars have different mean motions.
 
 Joint solution: every star has five astrometric parameters with a Gaia prior or a diffuse one, and every exposure has its own `β_e` and `g_e`. All of it is linear and Gaussian given θ and `s`.

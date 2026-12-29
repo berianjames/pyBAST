@@ -26,7 +26,7 @@ WORD = {3: "Three", 4: "Four", 5: "Five", 6: "Six", 8: "Eight", 12: "Twelve", 20
 SMALL = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
 METHOD = {"joint + plate prior": "Plate", "joint": "Joint", "no distortion": "Affine", "no distortion + plate prior": "AffinePlate", "fit_then_gp": "Frozen", "fit_then_gp tuned": "Tuned", "fit_then_gp chosen": "Chosen", "local_linear": "Local"}
 MAIN = "joint + plate prior"
-macros = {}
+macros, unclean = {}, set()
 
 
 def put(name, value, fmt="{:.2f}"):
@@ -36,7 +36,7 @@ def put(name, value, fmt="{:.2f}"):
     if name in macros:
         raise KeyError(f"{name} is defined twice")
     text = fmt(value) if callable(fmt) else fmt.format(float(value))
-    macros[name] = re.sub(r"(?<=\d),(?=\d)", "{,}", text).replace("-", "$-$" if fmt != "{:+.1f}" and not callable(fmt) else "-"), value
+    macros[name] = re.sub(r"(?<=\d),(?=\d)", "{,}", text).replace("-", "-" if callable(fmt) else "$-$"), value
 
 
 def text(name, words, source):
@@ -44,8 +44,9 @@ def text(name, words, source):
     macros[name] = words, source
 
 
-def signed(d):
-    return lambda v: f"{float(v):.{d}f}"  # for use inside math
+def signed(d, plus=False):
+    """For use inside math: the sign as it is, or always one, but never a minus zero."""
+    return lambda v: f"{round(float(v), d) + 0.0:{'+' if plus and round(float(v), d) else ''}.{d}f}"
 
 
 def mas(v):
@@ -174,6 +175,7 @@ def sdss():
     for k, v in t["info"].items():
         put("Sdss" + k.title(), 100 * v if k == "blunders" else v, "{:.1f}" if k == "blunders" else count)
     put("SdssHalfMin", p["halves"][0]), put("SdssHalfMax", p["halves"][1])
+    put("SdssOff", up(100 * max(abs(v["ratio"] - 1) for v in t[MAIN].values()) - 0.5), "{:.0f}")
     put("SharedError", up(10 * p["learned"]["shared_error"]) / 10, "{:.1f}"), put("OwnColor", 100 * p["learned"]["extra_sd"], "{:.0f}")
     return t
 
@@ -185,17 +187,22 @@ def refraction():
     put("AirEastLo", r["zenith_east"][0], signed(2)), put("AirEastHi", r["zenith_east"][1], signed(2)), put("AirNorthLo", r["zenith_north"][0]), put("AirNorthHi", r["zenith_north"][1])
     put("HourLo", r["hour_angle"][0], signed(0)), put("HourHi", r["hour_angle"][1], signed(0))
     put("LateralNorth", abs(r["lateral_north"]), "{:.4f}"), put("LateralEast", abs(r["lateral_east"]), "{:.4f}"), put("ScanScatter", r["scan_scatter"][0]), put("AirAloneBias", 100 * (r["one"] - r["without_optics"]) / r["one"], "{:.0f}")
-    put("OpticsFirst", r["optics"][0][1][0], lambda v: f"{float(v):+.2f}"), put("OpticsLast", r["optics"][-1][1][0], lambda v: f"{float(v):+.2f}")
+    put("OpticsFirst", r["optics"][0][1][0], signed(2, plus=True)), put("OpticsLast", r["optics"][-1][1][0], signed(2, plus=True))
     # what the departure of the north component from the common strength means for a star: over the range of tan z cos q, for the 5-95% range of colors
     put("AirNorthEffect", (r["north"] - r["one"]) * (r["zenith_north"][1] - r["zenith_north"][0]) * c["span"] / 2, "{:.1f}")
     put("AirTemperature", b["air"]["sdss"]["temperature"], "{:.0f}"), put("ColorZero", c["zero"], "{:.1f}")
-    put("ColorBins", Value(len(c["bins"]), c["span"].src), word), put("ColorRms", c["rms_difference"], "{:.1f}"), put("ColorLargest", c["largest_difference"], "{:.1f}"), put("ColorSpan", c["span"], "{:.0f}")
+    put("ColorBins", Value(len(c["bins"]), c["span"].src), word), put("ColorSpan", c["span"], "{:.0f}")
+    put("ColorStrength", c["strength_without_reddest"], "{:.3f}"), put("ColorStrengthErr", c["strength_without_reddest_se"], "{:.3f}"), put("ColorStrengthAll", c["strength"], "{:.3f}"), put("ColorStrengthAllErr", c["strength_se"], "{:.3f}")
+    *most, red = c["bins"]
+    d_ = [x["measured"] - x["predicted"] for x in most]
+    put("ColorRms", (sum(x**2 for x in d_) / len(d_)) ** 0.5, "{:.1f}"), put("ColorLargest", max(abs(x) for x in d_), "{:.1f}"), put("ColorReddest", red["low"], "{:.1f}")
+    put("ColorRedMeasured", red["measured"], signed(1)), put("ColorRedMeasuredErr", red["err"], "{:.1f}"), put("ColorRedPredicted", red["predicted"], signed(1))
     for v in b["bands"].values():
         assert v["measured"].src
     for band, w in (("g", "G"), ("r", "R"), ("i", "I"), ("z", "Z")):
         v, q = d["bands"][band], b["bands"][band]
-        put(f"Air{w}Mag", v["per_mag"], "{:.1f}"), put(f"Air{w}MagErr", v["per_mag_se"], "{:.1f}"), put(f"Air{w}Predicted", q["predicted"], "{:.1f}"), put(f"Air{w}Published", q["measured"], "{:.1f}")
-        put(f"Air{w}Slope", v["slope"]), put(f"Air{w}SlopeErr", v["slope_se"]), put(f"Air{w}Stars", v["stars"], count)
+        put(f"Air{w}Mag", v["per_mag"], "{:.1f}"), put(f"Air{w}MagErr", v["per_mag_se"], "{:.1f}"), put(f"Air{w}Predicted", v["per_mag_predicted"], "{:.1f}"), put(f"Air{w}Published", q["measured"], "{:.1f}")
+        put(f"Air{w}Slope", v["slope"]), put(f"Air{w}SlopeErr", v["slope_se"], "{:.3f}"), put(f"Air{w}Stars", v["stars"], count)
     put("AirGNaiveErr", d["bands"]["g"]["naive_se"], "{:.3f}")
     ratio = b["bands"]["g"]["predicted"] / b["bands"]["r"]["predicted"]
     put("AirGOverR", Value(round(ratio), ratio.src), word)
@@ -210,6 +217,7 @@ def color():
                     k = f"{pre}{m.title()}{g.title()}"
                     w = WORD[int(n)]
                     put(f"{k}Rms{w}", v["rms"], mas), put(f"{k}Ratio{w}", v["ratio"]), put(f"{k}Toward{w}", -v["up"], signed(1)), put(f"{k}TowardErr{w}", v["up_se"], "{:.1f}")  # how far measured positions are displaced toward the zenith
+    put("ColGBlueStars", d["bands"]["g"]["table"]["predicted"]["blue"]["20"]["stars"], word)
     for h, w in (("", "A"), ("_b", "B")):
         m = load(f"sdss/motions{h}")
         put(f"MotionStars{w}", m["stars"], count)
@@ -218,8 +226,8 @@ def color():
     for m, k in (("ours", "Ours"), ("fixed color", "Fixed"), ("no color", "NoColor"), ("affine", "Affine")):
         for g, v in p["methods"][m].items():
             w = {"all": "", "G<18": "Bright", "18-19": "Mid", "19-20": "Faint", "G>20": "Faintest"}.get(g, g.title())
-            put(f"Px{k}{w}", v["parallax"]["mean"], lambda x: f"{float(x):+.1f}"), put(f"Px{k}{w}Err", v["parallax"]["mean_se"], "{:.1f}"), put(f"Px{k}{w}Ratio", v["parallax"]["ratio"])
-            put(f"Pm{k}{w}Ratio", root((v["pmra"]["ratio"] ** 2 + v["pmdec"]["ratio"] ** 2) / 2)), put(f"PmRa{k}{w}", v["pmra"]["mean"], lambda x: f"{float(x):+.2f}"), put(f"PmRa{k}{w}Err", v["pmra"]["mean_se"])
+            put(f"Px{k}{w}", v["parallax"]["mean"], signed(1, plus=True)), put(f"Px{k}{w}Err", v["parallax"]["mean_se"], "{:.1f}"), put(f"Px{k}{w}Ratio", v["parallax"]["ratio"])
+            put(f"Pm{k}{w}Ratio", root((v["pmra"]["ratio"] ** 2 + v["pmdec"]["ratio"] ** 2) / 2)), put(f"PmRa{k}{w}", v["pmra"]["mean"], signed(2, plus=True)), put(f"PmRa{k}{w}Err", v["pmra"]["mean_se"])
             put(f"PxErr{k}{w}", v["parallax"]["quoted"], "{:.1f}"), put(f"PmErr{k}{w}", v["pmra"]["quoted"])
 
 
@@ -233,7 +241,8 @@ def sensitivity(ours):
     for k, w in (("exp", "Exp"), ("matern32", "Matern"), ("curlfree", "CurlFree")):
         if k in q["ours"]:
             r = [v["ratio"] for v in q["ours"][k].values()]
-            put(f"Kernel{w}Min", min(r)), put(f"Kernel{w}Max", max(r)), put(f"Kernel{w}Worse", 100 * max(q["ours"][k][n]["rms"] / base[n]["rms"] - 1 for n in base), "{:.0f}")
+            worse = [100 * (q["ours"][k][n]["rms"] / base[n]["rms"] - 1) for n in base]
+            put(f"Kernel{w}Min", min(r)), put(f"Kernel{w}Max", max(r)), put(f"Kernel{w}Worse", max(worse), "{:.0f}"), put(f"Kernel{w}Agree", up(max(abs(v) for v in worse)), "{:.0f}")
     for shape, w in (("M32", "Smooth"), ("exp", "Rough")):
         for m, k in (("fit_then_gp chosen", "Chosen"), ("fit_then_gp tuned", "Tuned")):
             r = q[f"rival {shape}"].get(m)
@@ -266,12 +275,16 @@ def white_dwarfs():
     d, f = load("sdss/dwarfs"), load("sdss/dwarfs_few")
     S = d["stars"]
     put("WdStars", d["n"], word), put("WdEpochsMin", min(r["epochs"] for r in S.values()), count), put("WdEpochsMax", max(r["epochs"] for r in S.values()), count), put("WdFast", d["made"]["settings"]["fast"], count), put("WdNearest", d["made"]["settings"]["nearest"], count)
-    name = {"survey": "Survey", "shift": "Shift", "affine": "Affine", "affine + GP": "Frozen", "local": "Local", "no color": "NoColor", "ours": "Ours"}
+    name = {"survey": "Survey", "shift": "Shift", "affine, shift": "AffineShift", "affine": "Affine", "affine + GP": "Frozen", "local": "Local", "no color": "NoColor", "ours": "Ours"}
     for pre, summary in (("Wd", d["summary"]), ("WdFew", f["summary"])):
         for m, v in summary.items():
+            put(f"{pre}{name[m]}Over", v["pm_over_ours"]), put(f"{pre}{name[m]}OverLo", v["pm_over_ours_lo"], "{:.1f}"), put(f"{pre}{name[m]}OverHi", v["pm_over_ours_hi"], "{:.1f}")
+            put(f"{pre}{name[m]}PxMean", v["parallax_mean"], signed(1, plus=True)), put(f"{pre}{name[m]}PxMeanErr", v["parallax_mean_err"], "{:.1f}")
             put(f"{pre}{name[m]}Rms", v["pm_rms"], "{:.1f}"), put(f"{pre}{name[m]}Ratio", v["pm_ratio"]), put(f"{pre}{name[m]}Quoted", v["pm_median_err"], "{:.1f}"), put(f"{pre}{name[m]}Px", v["parallax_rms"], "{:.1f}"), put(f"{pre}{name[m]}PxRatio", v["parallax_ratio"])
+    for pre, summary in (("Wd", d["summary"]), ("WdFew", f["summary"])):
+        others = [summary[m] for m in ("shift", "affine", "affine + GP", "local")]
+        put(f"{pre}OverLo", min(v["pm_over_ours_lo"] for v in others), "{:.1f}"), put(f"{pre}OverHi", max(v["pm_over_ours_hi"] for v in others), "{:.1f}"), put(f"{pre}OverLeast", min(v["pm_over_ours"] for v in others)), put(f"{pre}OverMost", max(v["pm_over_ours"] for v in others))
     put("WdFewStars", f["made"]["settings"]["few"], word), put("WdFewDraws", f["made"]["settings"]["draws"], count), put("WdFewBright", f["made"]["settings"]["bright"], "{:.0f}"), put("SurveyScatterLo", min(v for h in d["survey_scatter"] for v in h), "{:.0f}"), put("SurveyScatterHi", max(v for h in d["survey_scatter"] for v in h), "{:.0f}")
-    put("WdSurveyWorse", d["summary"]["survey"]["pm_rms"] / d["summary"]["ours"]["pm_rms"], "{:.0f}")
     total = lambda v, e: (root(v[0] ** 2 + v[1] ** 2), root((v[0] * e[0]) ** 2 + (v[1] * e[1]) ** 2) / root(v[0] ** 2 + v[1] ** 2))
     for star, w in (("2650215312368206976", "Talk"), ("2654423998066862464", "Second")):
         r = S[star]
@@ -280,10 +293,6 @@ def white_dwarfs():
             put(f"{w}{k}", v, "{:.1f}"), put(f"{w}{k}Err", e, "{:.1f}")
         v, e = total(r["dr4"][3:], r["dr4_err"][3:])
         put(f"{w}DrFour", v, "{:.1f}"), put(f"{w}DrFourErr", e, "{:.1f}"), put(f"{w}Published", r["published"][0], "{:.0f}"), put(f"{w}PublishedErr", r["published"][1], "{:.0f}"), put(f"{w}Epochs", r["epochs"], count), put(f"{w}G", r["G"], "{:.1f}")
-    r = min(S.values(), key=lambda r: r["bp_rp"])  # the bluest
-    text("BluestName", short(r["name"]), r["G"])
-    for key, k in (("no color", "NoColor"), ("ours", "Ours")):
-        put(f"Bluest{k}", r[key]["delta"][2], lambda v: f"{float(v):+.1f}"), put(f"Bluest{k}Err", r[key]["err"][2], "{:.1f}")
     cell = lambda v, e: f"${float(v):+.1f}$ ({float(e):.1f})"
     rows = []
     for r in S.values():
@@ -412,8 +421,9 @@ def files():
     for _, v in keep.values():
         for s in v.src:
             f = s.split(":/")[0]
-            made.setdefault(f, json.loads((record.RESULTS / f).read_text()).get("made", {}).get("command", "see experiments/stripe82/README.md"))
-    out[record.RESULTS / "index.tsv"] = "macro\tprinted\tvalue\tsource\tcommand\n" + "".join(f"{k}\t{t}\t{float(v)!r}\t{'; '.join(v.src)}\t{'; '.join(dict.fromkeys(made[s.split(':/')[0]] for s in v.src))}\n" for k, (t, v) in keep.items())
+            made.setdefault(f, json.loads((record.RESULTS / f).read_text()).get("made", {"command": "see experiments/stripe82/README.md", "clean": True}))
+    unclean.update(f for f, m in made.items() if not m["clean"])
+    out[record.RESULTS / "index.tsv"] = "macro\tprinted\tvalue\tsource\tcommand\n" + "".join(f"{k}\t{t}\t{float(v)!r}\t{'; '.join(v.src)}\t{'; '.join(dict.fromkeys(made[s.split(':/')[0]]['command'] for s in v.src))}\n" for k, (t, v) in keep.items())
     return out
 
 
@@ -432,7 +442,7 @@ ALLOWED = [
     r"Stripe~?82", r"DR\d", r"BP3M", r"\bE1\b", r"SHA-256", r"SN~?\d+\w*", r"J\d{4,6}[.\d]*(\$-\$|\$\+\$|\+)\d+[.\d]*", r"(20(12|14)|2005\.0)",
     r"\\citep?(\[[^\]]*\])*\{[^}]*\}", r"\\(ref|label|eqref)\{[^}]*\}", r"\\(texttt|url|includegraphics|plotone|input|tableinput)\{[^}]*\}", r"\d\\times\d",
     r"yr\$?\^\{-1\}", r"\$?1/e\$?", r"1\\sigma", r"\$?-?\$?3/2\$?", r"tan ?z ?= ?1", r"68\.3\\%", r"95\.4\\%", r"\$[15]'\$", r"which is 1 if",
-    r"(90|1)\\% of the (exposures|predictions)", r"below 10~mas", r"\$?(\d+<)?[Gr]\$? ?([<>]|between) ?\d+(\.\d)?( and \d+(\.\d)?)?", r"(\})?[<>]\d(\.\d)?\$",
+    r"(90|1)\\% of the (exposures|predictions)", r"95\\% ranges?", r"below 10~mas", r"\$?(\d+<)?[Gr]\$? ?([<>]|between) ?\d+(\.\d)?( and \d+(\.\d)?)?", r"(\})?[<>]\d(\.\d)?\$",
     rf"([Ff]rom |[Ww]ith |up to |with more than about |fewer than |[Bb]y |of |for )?\d+ (to \d+ )?(or more )?{STARS}", r"(from|with) \d+ to \d+", r"[Bb]y 20 it is", r"with 20[.,]", r"and 40 are better", r"up to 40", r"with 40 exposures", r"twenty",
     r"Rubin's visits are about 30~s long",
 ]
@@ -456,6 +466,8 @@ def typed():
 
 def check():
     bad = [str(p) for p, body in files().items() if not p.exists() or p.read_text() != body]
+    for f in sorted(unclean):
+        print("made with code that was not committed:", f)
     known = set(re.findall(r"\\(?:new|provide)command\{\\([A-Za-z]+)\}", (PAPER / "ms.tex").read_text()))
     missing = sorted(m for m in used() if m[0].isupper() and m not in macros and m not in known and m not in LATEX)
     for b in bad:
@@ -464,10 +476,10 @@ def check():
         print("used but not defined:", m)
     for t in typed():
         print("typed number:", t[:220])
-    return not (bad or missing or typed())
+    return not (bad or missing or unclean or typed())
 
 
-LATEX = {"Delta", "Gamma", "Lambda", "Omega", "Phi", "Pi", "Psi", "Sigma", "Theta", "Upsilon", "Xi", "TODO", "Big", "Bigg", "AA", "LaTeX"}
+LATEX = {"NAT", "Delta", "Gamma", "Lambda", "Omega", "Phi", "Pi", "Psi", "Sigma", "Theta", "Upsilon", "Xi", "TODO", "Big", "Bigg", "AA", "LaTeX"}
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["check"]:

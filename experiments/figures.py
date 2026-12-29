@@ -1,6 +1,6 @@
 """The paper's figures, from the result files in experiments/results and nothing else.
 
-  python experiments/figures.py [name ...]     sims five distortion refraction color fewstar dwarf dwarfs blind dense; all of them by default
+  python experiments/figures.py [name ...]     sims five distortion refraction color fewstar dwarf tracks dwarfs blind dense; all of them by default
 Writes PDFs to the manuscript's figures folder (PYBAST_FIGURES, default ~/MyPapers/astrometry-paper/figs).
 """
 
@@ -239,8 +239,8 @@ def refraction():
     ax[0].legend(loc="upper right")
     for band, color, mk in (("g", GREEN, "s"), ("r", ORANGE, "D"), ("i", VIOLET, "^")):
         p = {k: np.array(v, float) for k, v in d["bands"][band]["points"].items()}
-        k = p["measured_err"] < 4
-        ax[1].errorbar(p["predicted"][k], p["measured"][k], xerr=p["predicted_err"][k], yerr=p["measured_err"][k], color=color, marker=mk, ls="", ms=3.0, mec="white", mew=0.3, elinewidth=0.4, alpha=0.85, label=f"${band}$", zorder=3)
+        for k, strong in ((p["measured_err"] >= 4, False), (p["measured_err"] < 4, True)):  # the less certain ones in the background
+            ax[1].errorbar(p["predicted"][k], p["measured"][k], xerr=p["predicted_err"][k], yerr=p["measured_err"][k], color=color, marker=mk, ls="", ms=3.0 if strong else 1.8, mec="white", mew=0.3 if strong else 0, elinewidth=0.4, alpha=0.85 if strong else 0.3, label=f"${band}$" if strong else None, zorder=3 if strong else 2)
     lim = np.array([-85, 75])
     ax[1].plot(lim, lim, color=INK, lw=0.7, zorder=1)
     ax[1].set_xlim(lim), ax[1].set_ylim(lim)
@@ -376,6 +376,48 @@ def dwarf(star="2650215312368206976"):
     save(fig, "dwarf")
 
 
+def tracks(stars=("2651505207011569152", "2654423998066862464", "2653414337154467200", "2650889617938853504")):
+    """Four more white dwarfs at all epochs: place minus the DR4 track, averaged by season, for three ties, and the motion that ours gives."""
+    D = result("sdss/dwarfs")["stars"]
+    fig, ax = plt.subplots(2, 4, figsize=(FULL, 3.5), sharex=True, sharey=True)
+    for j, s in enumerate(stars):
+        r = D[s]
+        year = YEAR(r["mjd"])
+        season = np.floor(year - 0.45).astype(int)  # the field is observed from August to January
+        for i in (0, 1):
+            a = ax[i, j]
+            for k, m in enumerate(("survey", "affine", "ours")):
+                e, (c, mk, lab) = r[m]["epochs"], WD[m]
+                use = np.array(e["used"])
+                d, v = np.array(e["offset"])[:, i], np.array(e["cov"])[:, 2 * i]
+                mean = np.average(d[use], weights=1 / v[use])
+                x, y, q = [], [], []
+                for g in np.unique(season[use]):
+                    n = use & (season == g)
+                    w = 1 / v[n]
+                    x.append(np.average(year[n], weights=w)), y.append(np.average(d[n], weights=w) - mean), q.append(w.sum() ** -0.5)
+                a.errorbar(np.array(x) + 0.14 * (k - 1), y, yerr=q, ls="", marker=mk, color=c, ms=3.4, mec="white", mew=0.4, elinewidth=0.8, label=lab, zorder=2 + k)
+            # our fitted motion minus DR4's, with its error, through the mean of the epochs
+            v = np.array(r["ours"]["epochs"]["cov"])[:, 2 * i]
+            t0, t = np.average(year, weights=1 / v), np.linspace(1998.4, 2008.2, 50)
+            slope, err = r["ours"]["delta"][3 + i], r["ours"]["err"][3 + i]
+            a.fill_between(t, (slope - err) * (t - t0), (slope + err) * (t - t0), color=BLUE, alpha=0.18, lw=0, zorder=1)
+            a.axhline(0, color=INK, lw=0.7, zorder=1)
+            a.set_ylim(-75, 75)
+            a.set_xlim(1998.1, 2008.5)
+            a.set_xticks([2000, 2004, 2008])
+            a.grid(axis="y", color=GRID, lw=0.5)
+            a.set_axisbelow(True)
+        ax[0, j].set_title(f"{r['name'][:5]}{r['name'][10:15]}, $G={r['G']:.1f}$\n" + rf"$\mu={np.hypot(*r['dr4'][3:]):.0f}$ mas yr$^{{-1}}$", fontsize=8.5)
+        ax[1, j].set_xlabel("Year")
+    ax[0, 0].set_ylabel("East $-$ DR4 (mas)")
+    ax[1, 0].set_ylabel("North $-$ DR4 (mas)")
+    h, lab = ax[0, 0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.03), handletextpad=0.1, columnspacing=1.6)
+    fig.tight_layout(w_pad=0.4, h_pad=0.5, rect=(0, 0, 1, 0.98))
+    save(fig, "tracks")
+
+
 def dwarfs():
     """All ten white dwarfs: proper motions minus DR4's by method, and what five reference stars per image give."""
     d, few = result("sdss/dwarfs"), result("sdss/dwarfs_few")["summary"]
@@ -489,7 +531,7 @@ def dense():
     save(fig, "dense")
 
 
-ALL = (sims, five, distortion, refraction, color, fewstar, dwarf, dwarfs, blind, dense)
+ALL = (sims, five, distortion, refraction, color, fewstar, dwarf, tracks, dwarfs, blind, dense)
 
 if __name__ == "__main__":
     for f in ALL:
