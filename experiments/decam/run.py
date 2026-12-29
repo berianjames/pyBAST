@@ -245,12 +245,13 @@ class Shared:
 
     The shift with brightness is no matter of the air: it is the same in all bands. An isophotal centroid moves with the height of the star above the
     isophote if the image is lopsided, and how lopsided it is changes with the hour angle. It depends on the star's signal in the exposure, for which its
-    centroid error stands. Since the hour angle follows the season, a stack without this term gives faint stars false parallaxes; see whole.py."""
+    centroid error stands. Since the hour angle follows the season, a stack without this term gives faint stars false parallaxes; see whole.py. Within one
+    band it can stand in for color, since red stars are faint in g. When color is ignored on purpose, take the shift out first (``tilt=False``)."""
 
-    def __init__(self, air="bands", optics=True, red=True):
-        self.air, self.optics, self.red = {"none": 0, "one": 1, "bands": 4}[air], optics, red and air != "none"
+    def __init__(self, air="bands", optics=True, red=True, tilt=True):
+        self.air, self.optics, self.red, self.n_tilt = {"none": 0, "one": 1, "bands": 4}[air], optics, red and air != "none", (len(TILT) - 1) * tilt
         self.tilt = self.air * (1 + self.red)  # where the terms of the shift with brightness begin
-        self.first = self.tilt + len(TILT) - 1
+        self.first = self.tilt + self.n_tilt
         self.m = 2 + 3 * optics
         self.n = self.first + 16 * self.m
 
@@ -258,18 +259,19 @@ class Shared:
         n, a, m, b = len(im["k"]), (1 + self.red) * (self.air > 0), self.m, BANDS.index(im["band"])
         k, det = 1e-3 * im["k"], (im["pix"] - [1024, 2048]) / 2048
         B = np.c_[im["bright"], k, k[:, None] * det][:, :m]
-        t = len(TILT) - 1
+        t = self.n_tilt
         D = np.zeros((n, 2, a + t + 2 * m))
         for i, x in enumerate((im["k"], 10 * im["red"] * (b == 0))[:a]):  # the second in units of 10 mas per magnitude
             D[:, :, i] = refraction.shift(x, im["tanz"], im["q"])
-        D[:, :, a : a + t] = np.stack([refraction.shift(x, im["tanz"], im["q"]) for x in brightness(im["own"]).T], -1)
+        if t:
+            D[:, :, a : a + t] = np.stack([refraction.shift(x, im["tanz"], im["q"]) for x in brightness(im["own"]).T], -1)
         D[:, 0, a + t : a + t + m] = D[:, 1, a + t + m :] = B
         mine = np.arange(a) * self.air + (b if self.air == 4 else 0)
         return np.r_[mine, self.tilt + np.arange(t), self.first + 2 * m * (2 * b + (im["ccd"] == 35)) + np.arange(2 * m)], D
 
     def prior(self):
         """Wide but proper: some CCDs and bands have few bright stars. In arcsec for the magnitude terms; the color terms are in units of tan z."""
-        return np.zeros(self.n), np.r_[np.full(self.air, INF), np.full(self.air * self.red, 3.0), np.full(len(TILT) - 1, 20.0), np.tile(np.r_[0.02, 0.02, np.full(3 * self.optics, 0.5)], 16)]
+        return np.zeros(self.n), np.r_[np.full(self.air, INF), np.full(self.air * self.red, 3.0), np.full(self.n_tilt, 20.0), np.tile(np.r_[0.02, 0.02, np.full(3 * self.optics, 0.5)], 16)]
 
 
 FREE = ("amp", "scale", "jitter", "amp_spread", "err_scale", "extra_sd")  # the affine is free in every exposure
@@ -465,12 +467,12 @@ def _gaia_error(e, d):
     return np.where(d["gaia"][s][:, None, None], track_cov(e, d["ra"], d["dec"], d["cov"], s), 0.0)
 
 
-def few_frames(treatment=None, band=None):
+def few_frames(treatment=None, band=None, tilt=None):
     """Training and test exposures for the few-star test, corrected, as experiments/fewstar.py wants them, and the instrument they were corrected with.
 
     Positions come from each CCD's typical linear map, so nothing in them was fitted to the exposure itself. Known stars in every other night
     teach the shared terms and the hyperparameters; withheld stars in the remaining nights are predicted from known ones. ``treatment`` of color
-    as in experiments/sdss/run.py."""
+    as in experiments/sdss/run.py; ``tilt``: the shift with brightness as it is known, to be the same for all of them."""
     how = dict(ignored=("none", False, None), fixed=("none", True, None), free=("none", True, 10.0), predicted=("one" if band else "bands", True, "learned"))[treatment or "predicted"]
     d = load(corrected=False)
     J = {c: np.median([e["jac"] for e in d["exposures"] if e["ccd"] == c and e["night"] % 2 == 0], axis=0) for c in {e["ccd"] for e in d["exposures"]}}
@@ -484,7 +486,9 @@ def few_frames(treatment=None, band=None):
         u = e["p"] - e["y"] - p
         F.append(dict(xy=p[g], u=u[g] - np.median(u[g], 0), S=(e["S"] + _gaia_error(e, d))[g], extra=e["extra"][g], bright=e["extra"][g][:, 1:], own=own_error(e)[g], k=e["k"][g], red=e["red"][g], pix=e["pix"][g], tanz=e["tanz"], q=e["q"], band=e["band"], ccd=e["ccd"], group=e["night"], G=d["G"][s][g], color=d["color"][s][g], star=d["ids"][s][g],
                       ref=d["known"][s][g], target=d["withheld"][s][g], field=e["night"], center=np.zeros(2), mjd=e["mjd"]))
-    train, design = [f for f in F if f["field"] % 2 == 0], Shared(how[0], how[1])
+        if tilt is not None:
+            F[-1]["u"] = F[-1]["u"] - refraction.shift(brightness(F[-1]["own"]) @ tilt, e["tanz"], e["q"])
+    train, design = [f for f in F if f["field"] % 2 == 0], Shared(how[0], how[1], tilt=tilt is None)
     covariates = slice(None) if how[2] else slice(1, None)
     pick = lambda f: {**f, **{k: f[k][f["ref"]] for k in ("xy", "u", "S", "bright", "own", "k", "red", "pix")}, "extra": f["extra"][f["ref"]][:, covariates]}
     # as in the stack, but a few stars also need the prior on the linear plate terms
@@ -529,16 +533,17 @@ def width():
 
 
 def color():
-    """The few-star test with four treatments of color, for each band."""
-    out = {}
+    """The few-star test with four treatments of color, for each band. The shift with brightness comes from the training exposures of all bands."""
+    out, (_, _, every) = {}, few_frames()
+    tilt = every.theta[every.design.tilt + np.arange(every.design.n_tilt)]
     for b in BANDS:
         versions, hyper = {}, {}
         for t in ("ignored", "fixed", "free", "predicted"):
-            _, versions[t], inst = few_frames(t, b)
+            _, versions[t], inst = few_frames(t, b, tilt)
             hyper[t] = inst.hyper
         print(f"=== {b}", flush=True)
         out[b] = colors.score(versions, hyper, WORKERS, ns=(3, 4, 5, 6, 8, 12, 20), stars_too=True)
-    record.save("decam/color", dict(bands=out), [DATA / "stack.pkl"], SETTINGS)
+    record.save("decam/color", dict(bands=out, tilt=tilt), [DATA / "stack.pkl"], SETTINGS)
 
 
 SINGLE = ("plain", "tied", "plain all", "joint")
