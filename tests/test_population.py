@@ -1,0 +1,88 @@
+import numpy as np
+import pytest
+
+from pybast import Hyper, geometry, kernels, metrics
+from pybast.joint import DIFFUSE, Exposure, Joint, normal_equations
+from pybast.population import Population, fit_population, object_priors
+
+T0 = geometry.MJD_J2017_5
+TRUE = Population(np.array([[0.6, 6.0, -5.0], [0.0, 0.5, 0.0], [0.0, 0.0, 0.5]]), np.diag([0.4, 7.0, 6.0]) ** 2, np.array([-0.12, 0.45]), 5.0)
+
+
+def _field(seed, n=70, known=4, dates=(56400.0, 58200.0)):
+    """Two images of a small field, five years apart. The first ``known`` stars have a catalog motion."""
+    rng = np.random.default_rng(seed)
+    mag, color, pos = np.r_[rng.uniform(17, 20, known), rng.uniform(19, 23.5, n - known)], rng.uniform(0.3, 3.0, n), rng.uniform(-300, 300, (n, 2))
+    ra, dec = geometry.deproject(pos, 8.0, -43.0)
+    h = Hyper(amp=(0.006, 0.006), scale=(300.0, 300.0), jitter=(0.003, 0.003))
+    phi, ex = np.c_[np.zeros((n, 2)), TRUE.draw(mag, color, rng)], []
+    sd = 0.004 * np.hypot(1, 10 ** (0.4 * (mag - 21.5)))
+    root = np.linalg.cholesky(kernels.cov(pos, pos, h) + 1e-14 * np.eye(2 * n))
+    for t in dates:
+        A = geometry.motion_design(ra, dec, np.full(n, t), T0)
+        y = np.einsum("nij,nj->ni", A, phi) / 1e3 - (root @ rng.normal(size=2 * n)).reshape(n, 2) - np.c_[np.ones(n), pos / 300] @ rng.normal(0, 0.03, (3, 2))
+        ex.append(Exposure(np.arange(n), pos, y + rng.normal(size=(n, 2)) * np.hypot(sd, 0.003)[:, None], sd**2, t, h))
+    drawn = np.arange(n) >= known
+    mean, cov = np.where(drawn[:, None], 0.0, phi), np.where(drawn[:, None, None], np.diag(np.square([300.0, 300.0, 5.0, 30.0, 30.0])), 0.05**2 * np.eye(5))
+    measured = phi[:known, 2:], cov[:known, 2:, 2:], mag[:known], color[:known]
+    return normal_equations(ra, dec, ex, T0), mean, cov, drawn, mag, color, measured, phi
+
+
+def test_the_population_is_learned_and_all_errors_are_honest():
+    z, zp, better = [], [], []
+    for seed in range(16):
+        eq, mean, cov, drawn, mag, color, measured, phi = _field(seed)
+        f = fit_population(eq, mean, cov, drawn, mag, color, measured, steps=300, burn=200, seed=seed)
+        z.append(metrics.whiten((f.par - phi)[drawn][:, 2:], f.cov[drawn][:, 2:, 2:]))
+        sd = np.sqrt(f.samples["cov"][:, [1, 2], [1, 2]])
+        zp.append(np.r_[(f.samples["mean"][:, 0, 1:].mean(0) - TRUE.mean[0, 1:]) / f.samples["mean"][:, 0, 1:].std(0), (sd.mean(0) - [7, 6]) / sd.std(0), (f.samples["slope"].mean(0) - TRUE.slope) / f.samples["slope"].std(0)])
+        wide = Joint.from_equations(eq, mean, cov)
+        better.append([np.square((p - phi)[drawn][:, 3:]).mean() for p in (f.par, wide.par)])
+    assert 0.9 < metrics.error_ratio(np.concatenate(z)) < 1.12
+    assert 0.7 < np.sqrt(np.mean(np.square(zp))) < 1.35
+    a, b = np.sqrt(np.mean(better, 0))
+    assert a < 0.8 * b
+
+
+def test_a_wide_prior_drags_the_frame_and_the_population_does_not():
+    """Stars that all drift alike, with one Gaia star to tell. Where does a target at rest seem to go?"""
+    eq, mean, cov, drawn, mag, color, measured, phi = _field(3, known=1)
+    f, wide = fit_population(eq, mean, cov, drawn, mag, color, measured, steps=300, burn=200), Joint.from_equations(eq, mean, cov)
+    drift = lambda par, C: ((par - phi)[drawn][:, 3:].mean(0), np.sqrt(C[drawn][:, [3, 4], [3, 4]].mean(0)))
+    (a, _), (b, _) = drift(f.par, f.cov), drift(wide.par, wide.covariance())
+    assert np.hypot(*a) < 2.5 and np.hypot(*b) > 1.5 * np.hypot(*a)
+
+
+def test_moments_and_draws_agree():
+    rng = np.random.default_rng(0)
+    m, C = TRUE.moments(22.0, 1.0)
+    x = TRUE.draw(np.full(200000, 22.0), 1.0, rng)
+    assert np.allclose(x.mean(0), m[0], atol=0.05) and np.allclose(np.cov(x.T), C[0] * 5 / 3, rtol=0.1, atol=0.3)
+    assert np.isclose(TRUE.scale(22.0, 1.0)[0], np.exp(-0.24 - 0.45))
+
+
+def test_the_same_equations_with_another_prior():
+    rng = np.random.default_rng(1)
+    n, h = 12, Hyper(amp=(0.01, 0.01), scale=(200.0, 200.0), jitter=(0.003, 0.003))
+    pos = rng.uniform(-200, 200, (n, 2))
+    ra, dec = geometry.deproject(pos, 8.0, -43.0)
+    ex = [Exposure(np.arange(n), pos, rng.normal(0, 0.02, (n, 2)), 0.005**2, t, h, group=i) for i, t in enumerate((56000.0, 57000.0, 58000.0))]
+    cov = np.tile(np.diag(np.square(DIFFUSE)), (n, 1, 1))
+    eq = normal_equations(ra, dec, ex, T0, group_sd=2.0)
+    before = eq.info.copy()
+    for c in (cov, 0.01 * cov):
+        a, b = Joint(ra, dec, ex, np.ones((n, 5)), c, T0, group_sd=2.0), Joint.from_equations(eq, np.ones((n, 5)), c)
+        assert np.allclose(a.par, b.par) and np.allclose(a.covariance(), b.covariance())
+    assert (eq.info == before).all()
+
+
+def test_every_object_gets_its_prior_or_a_reason_not_to_be_used():
+    nan = np.nan
+    ref = {c: np.array(v, float) for c, v in dict(
+        ra=[8] * 6, dec=[-43] * 6, ra_error=[0.1, 0.1, 0.2, 0.1, 0.3, nan], dec_error=[0.1, 0.1, 0.2, 0.1, 0.3, nan], parallax=[2, 2, 0.1, 1, nan, nan], parallax_error=[0.1, 0.1, 0.2, 0.1, nan, nan],
+        pmra=[10, 10, 0.1, 5, nan, nan], pmra_error=[0.1, 0.1, 0.2, 0.1, nan, nan], pmdec=[-5, -5, 0.1, 5, nan, nan], pmdec_error=[0.1, 0.1, 0.2, 0.1, nan, nan], ruwe=[1.0, 2.0, 1.0, 1.0, nan, nan],
+        classprob_dsc_combmod_quasar=[0, 0, 1, 0, 0, nan], classprob_dsc_combmod_galaxy=[0, 0, 0, 1, 0, nan]).items()}
+    used, drawn, mean, cov = object_priors(ref)  # a star, a binary, a quasar, a galaxy, a star without a motion, an object unknown to Gaia
+    assert used.tolist() == [True, False, True, False, True, True] and drawn.tolist() == [False, False, False, False, True, True]
+    assert mean[0].tolist() == [0, 0, 2, 10, -5] and (mean[2] == 0).all()
+    assert np.sqrt(cov[2, 3, 3]) == pytest.approx(0.05) and np.sqrt(cov[4, 0, 0]) == pytest.approx(0.3) and np.sqrt(cov[5, 0, 0]) == pytest.approx(300)

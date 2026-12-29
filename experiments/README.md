@@ -38,6 +38,7 @@ into the text. `paper.py` refuses a value that does not come from a result file.
 | `sdss/example.py` | two single images in detail, for figures | `sdss/example_*` |
 | `decam/fetch.py`, `isolate.py`, `check.py` | the DECam stack: pixel positions, clean stars | `decam/facts` |
 | `decam/run.py` | refraction star by star in four bands; the stack solution; single exposures; the few-star and color tests | `decam/` |
+| `decam/hidden.py` | a field with few Gaia stars, or none: the other stars left out, at rest, with a wide prior, or drawn from a population learned in the same fit | `decam/hidden*` |
 | `dense/` | solutions of a stack (`stacks.py`), noise that epochs share (`noise.py`), simulated Rubin stacks (`simulate_rubin.py`) | `simulations/rubin*` |
 | `simulations/run.py` | few-star ties in three simulated worlds | `simulations/` |
 | `stripe82/` | **the blind test from DR3 to DR4. Frozen: do not edit.** Its README says how to verify it at commit `1b74732` | `stripe82/` |

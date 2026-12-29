@@ -9,7 +9,7 @@ their own motion. Exact for a patch of a few thousand stars; tile larger fields.
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy.linalg import cho_solve, solve_triangular
@@ -63,6 +63,49 @@ def _reduce(e, A):
     return M, np.einsum("nai,na->ni", A, Qy.reshape(n, 2))
 
 
+@dataclass
+class Equations:
+    """What a set of exposures says about its stars, before any prior on them: information matrix and vector in mas and mas/yr.
+
+    Each star has q unknowns: its five parameters, then its offset in each group of exposures, whose prior is already in. ``A`` and ``cols`` are, for each
+    exposure, the derivatives of its positions and the unknowns they belong to."""
+
+    info: np.ndarray
+    rhs: np.ndarray
+    n: int
+    q: int
+    A: list
+    cols: list
+
+
+def normal_equations(ra, dec, exposures, mjd0=MJD_J2016, threads=8, group_sd=0.0):
+    """Plate terms and distortion of every exposure integrated out. Arguments as for :class:`Joint`."""
+    ra, dec = np.asarray(ra, float), np.asarray(dec, float)
+    s = len(ra)
+    group_sd = np.broadcast_to(np.asarray(group_sd, float), (s,))
+    g = (1 + max((e.group for e in exposures if e.group is not None), default=-1)) if (group_sd > 0).any() else 0
+    q = 5 + 2 * g
+    for i, e in enumerate(exposures):
+        if len(np.unique(e.star)) != len(e.star):
+            raise ValueError(f"exposure {i} lists a star more than once; keep one detection per star")
+    info, rhs, cols = np.zeros((q * s, q * s)), np.zeros(q * s), []
+    if g:
+        i = (np.arange(s)[:, None] * q + np.arange(5, q)).ravel()
+        info[i, i] = np.repeat(np.maximum(group_sd, 1e-4) ** -2.0, q - 5)
+    A = [motion_design(ra[e.star], dec[e.star], np.full(len(e.star), e.mjd), mjd0) for e in exposures]
+    for i, e in enumerate(exposures):  # columns of each exposure's unknowns: the five parameters, and the star's offset in its group
+        c = np.arange(5)
+        if g and e.group is not None:
+            A[i] = np.concatenate([A[i], np.tile(_I2, (len(e.star), 1, 1))], -1)
+            c = np.r_[c, 5 + 2 * e.group, 6 + 2 * e.group]
+        cols.append((e.star[:, None] * q + c).ravel())
+    with ThreadPoolExecutor(threads) as ex:
+        for c, (M, v) in zip(cols, ex.map(_reduce, exposures, A), strict=True):
+            info[np.ix_(c, c)] += M.reshape(len(c), len(c))
+            rhs[c] += v.ravel()
+    return Equations(info, rhs, s, q, A, cols)
+
+
 class Joint:
     """Joint solution of a patch.
 
@@ -74,36 +117,24 @@ class Joint:
     """
 
     def __init__(self, ra, dec, exposures, prior_mean, prior_cov, mjd0=MJD_J2016, threads=8, group_sd=0.0):
-        self.ra, self.dec, self.mjd0 = np.asarray(ra, float), np.asarray(dec, float), mjd0
-        self.exposures = exposures
-        s = len(self.ra)
-        self.n = s
-        group_sd = np.broadcast_to(np.asarray(group_sd, float), (s,))
-        g = (1 + max((e.group for e in exposures if e.group is not None), default=-1)) if (group_sd > 0).any() else 0
-        q = self.q = 5 + 2 * g
-        P = np.zeros((s, q, q))
-        P[:, :5, :5] = np.linalg.inv(np.asarray(prior_cov, float))
-        P[:, range(5, q), range(5, q)] = np.maximum(group_sd, 1e-4)[:, None] ** -2.0
-        big = np.zeros((s, q, s, q))
-        big[np.arange(s), :, np.arange(s), :] = P
-        rhs = np.einsum("sij,sj->si", P[:, :5, :5], np.asarray(prior_mean, float))
-        rhs = np.concatenate([rhs, np.zeros((s, q - 5))], 1)
-        for i, e in enumerate(exposures):
-            if len(np.unique(e.star)) != len(e.star):
-                raise ValueError(f"exposure {i} lists a star more than once; keep one detection per star")
-        self.A = [motion_design(self.ra[e.star], self.dec[e.star], np.full(len(e.star), e.mjd), mjd0) for e in exposures]
-        big, rhs = big.reshape(q * s, q * s), rhs.ravel()
-        self._cols = []
-        for i, e in enumerate(exposures):  # columns of each exposure's unknowns: the five parameters, and the star's offset in its group
-            c = np.arange(5)
-            if g and e.group is not None:
-                self.A[i] = np.concatenate([self.A[i], np.tile(_I2, (len(e.star), 1, 1))], -1)
-                c = np.r_[c, 5 + 2 * e.group, 6 + 2 * e.group]
-            self._cols.append((e.star[:, None] * q + c).ravel())
-        with ThreadPoolExecutor(threads) as ex:
-            for c, (M, v) in zip(self._cols, ex.map(_reduce, exposures, self.A), strict=True):
-                big[np.ix_(c, c)] += M.reshape(len(c), len(c))
-                rhs[c] += v.ravel()
+        self.ra, self.dec, self.mjd0, self.exposures = np.asarray(ra, float), np.asarray(dec, float), mjd0, exposures
+        self._solve(normal_equations(ra, dec, exposures, mjd0, threads, group_sd), prior_mean, prior_cov)
+
+    @classmethod
+    def from_equations(cls, equations, prior_mean, prior_cov):
+        """Another prior for the same exposures, at the cost of one more factorisation. ``equations`` is left as it was."""
+        self = cls.__new__(cls)
+        self.exposures = None
+        self._solve(replace(equations, info=equations.info.copy(), rhs=equations.rhs.copy()), prior_mean, prior_cov)
+        return self
+
+    def _solve(self, eq, prior_mean, prior_cov):
+        s, q = self.n, self.q = eq.n, eq.q
+        self.A, self._cols = eq.A, eq.cols
+        P, i = np.linalg.inv(np.asarray(prior_cov, float)), np.arange(s)[:, None] * q + np.arange(5)
+        big, rhs = eq.info, eq.rhs
+        big[i[:, :, None], i[:, None, :]] += P
+        rhs[i] += np.einsum("sij,sj->si", P, np.asarray(prior_mean, float))
         # numpy's Cholesky, not scipy's cho_factor: with Accelerate on macOS 27, scipy 1.18 rejects valid matrices of 2050 to 3750 rows
         self._c = np.linalg.cholesky(big), True
         par = cho_solve(self._c, rhs, check_finite=False)
