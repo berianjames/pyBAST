@@ -319,12 +319,12 @@ def refraction_test(min_exposures=60, clip=4.0):
     d = load(corrected=False)
     d["known"], d["prior"], (K, Kerr) = d["gaia"], np.where(d["gaia"][:, None, None], d["cov"], WIDE), d["own"]  # nothing is withheld here
     d["exposures"] = [refracted(e, K, Kerr) for e in d["exposures"]]
-    X, bands, one = known_images(d), Shared("bands", red=False), Shared("one", optics=False, red=False)
+    X, bands, one, single = known_images(d), Shared("bands", red=False), Shared("one", optics=False, red=False), Shared("one", red=False)
     for x, e in zip(X, d["exposures"], strict=True):
         x["id"] = e["star"][d["gaia"][e["star"]]]
     inst = learn_instrument(X, bands)
     gi = pd.read_parquet(DATA / "stars.parquet").set_index("star").color.reindex(d["ids"]).to_numpy()
-    out, rng = {}, np.random.default_rng(0)
+    out, tilts, rng = {}, [], np.random.default_rng(0)
     with Pool(WORKERS) as p:
         pool = lambda f, x: p.map(f, x, chunksize=16)
         alone = instrument.shared_terms(X, one, inst.hyper, one.n, prior=one.prior(), pool=pool, resample=0)[0][0]
@@ -355,14 +355,27 @@ def refraction_test(min_exposures=60, clip=4.0):
             every, mild = np.arange(len(v)), np.flatnonzero((color > -0.2) & (color < 1.8))
             boot = [slope(rng.choice(every, len(every)), pred) for _ in range(500)]
             per = [-slope(rng.choice(mild, len(mild)), color) for _ in range(500)]
+            t, T = instrument.shared_terms([x for x in X if x["band"] == band], single, inst.hyper, single.n, prior=single.prior(), pool=pool)  # this band alone
+            i = single.tilt + np.arange(len(TILT) - 1)
+            tilts.append((t[i], T[np.ix_(i, i)]))
             out[band] = dict(slope=slope(every, pred), slope_se=np.std(boot), per_mag=-slope(mild, color), per_mag_se=np.std(per), per_mag_predicted=-slope(mild, color, pred), naive=inst.theta[b], naive_se=inst.cov[b, b] ** 0.5, stars=len(v), mild=len(mild), exposures=sum(x["band"] == band for x in X), nights=len({x["group"] for x in X if x["band"] == band}),
                              points=dict(predicted=pred, predicted_err=perr, measured=meas - np.average(meas - pred, weights=1 / (merr**2 + 1)), measured_err=merr, g_i=color, G=G))
             print(f"{band}: measured against predicted, slope {out[band]['slope']:.3f} ± {out[band]['slope_se']:.3f} over {len(v)} stars; {out[band]['per_mag']:.1f} ± {out[band]['per_mag_se']:.1f} mas per mag of g-i, predicted {out[band]['per_mag_predicted']:.1f}; one fit to all exposures {inst.theta[b]:.3f} ± {inst.cov[b, b] ** 0.5:.3f}", flush=True)
     z = np.array([[x["tanz"] * np.sin(x["q"]), x["tanz"] * np.cos(x["q"])] for x in X])
     at = bands.tilt + np.arange(len(TILT) - 1)
     tilt = inst.theta[at]  # how far the measured position lies toward the zenith from that of a star with TILT_ZERO
-    print("shift with brightness toward the zenith, mas at tan z = 1, by centroid error: " + "  ".join(f"{a:.0f} mas: {v:+.1f}±{e:.1f}" for a, v, e in zip(np.delete(TILT, TILT_ZERO), tilt, np.sqrt(np.diag(inst.cov)[at]), strict=True)))
-    record.save("decam/refraction", dict(bands=out, without_optics=alone, zenith_east=[z[:, 0].min(), z[:, 0].max()], zenith_north=[z[:, 1].min(), z[:, 1].max()], extra_sd=inst.hyper.extra_sd[0], exposures=len(X), tilt=dict(error=np.delete(TILT, TILT_ZERO), zero=TILT[TILT_ZERO], shift=tilt, se=np.sqrt(np.diag(inst.cov)[at]))), [DATA / "stack.pkl"], dict(SETTINGS, min_exposures=min_exposures, clip=clip))
+    nodes = np.delete(TILT, TILT_ZERO)
+    show = lambda v, C: "  ".join(f"{a:.0f} mas: {x:+.1f}±{e:.1f}" for a, x, e in zip(nodes, v, np.sqrt(np.diag(C)), strict=True))
+    print("shift with brightness toward the zenith, mas at tan z = 1, by centroid error: " + show(tilt, inst.cov[np.ix_(at, at)]))
+    for band, (t, T) in zip(BANDS, tilts, strict=True):
+        out[band]["tilt"], out[band]["tilt_se"] = t, np.sqrt(np.diag(T))
+        print(f"  {band} alone: " + show(t, T))
+    # is it the same in all bands?
+    W = [np.linalg.inv(T) for _, T in tilts]
+    mean = np.linalg.solve(sum(W), sum(w @ t for w, (t, _) in zip(W, tilts, strict=True)))
+    same = sum((t - mean) @ w @ (t - mean) for w, (t, _) in zip(W, tilts, strict=True))
+    print(f"  the four against their mean: chi2 = {same:.1f} for {3 * len(nodes)} degrees of freedom; against no shift: {sum(t @ w @ t for w, (t, _) in zip(W, tilts, strict=True)):.0f} for {4 * len(nodes)}")
+    record.save("decam/refraction", dict(bands=out, without_optics=alone, zenith_east=[z[:, 0].min(), z[:, 0].max()], zenith_north=[z[:, 1].min(), z[:, 1].max()], extra_sd=inst.hyper.extra_sd[0], exposures=len(X), tilt=dict(error=nodes, zero=TILT[TILT_ZERO], shift=tilt, se=np.sqrt(np.diag(inst.cov)[at]), same_chi2=same, same_dof=3 * len(nodes))), [DATA / "stack.pkl"], dict(SETTINGS, min_exposures=min_exposures, clip=clip))
 
 
 def learn_hyper():
