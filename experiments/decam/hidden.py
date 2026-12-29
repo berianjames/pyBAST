@@ -8,6 +8,8 @@ the frame of Gaia. The other stars without a Gaia motion are
   left out         only the K Gaia stars make the tie
   at rest          references that do not move
   wide             given a wide prior on parallax and motion, centered on zero and independent from star to star
+  wide, centered   the same around the mean motion of the stars, as BP3M has it (McKinnon et al. 2024): 100 times the covariance of the stars' motions, and
+                   parallaxes of 0.5 +- 10 mas. The frame first comes from the Gaia stars alone; mean and covariance then from what it says of all, twice
   learned          drawn from the population of the field, which is learned in the same fit (pybast.population); quasars are at rest
   learned, around  the same, and the population also has to agree with the DR4 stars around the images
 
@@ -37,13 +39,14 @@ from pybast.joint import Exposure, Joint, normal_equations
 from pybast.population import AT_REST, fit_population, object_priors
 from pybast.tie import _basis
 
-HOW = ("left out", "at rest", "wide", "learned", "learned, around")
+HOW = ("left out", "at rest", "wide", "wide, centered", "learned", "learned, around")
 KS, NS, FEW_MANY = (0, 1, 3, 5, 10, 20, 40), (2, 3, 5, 9, 17), (5, 40)
 YEARS, PAIRS, SETS, LEAST = (4.0, 7.0), 36, 10, 8  # gap between two occasions; how many pairs, and sets of many occasions; images in an occasion
 SIMULATED = (0, 1, 5, 20)  # of KS
 STEPS, BURN, LIMIT = 320, 200, 5.0
 SETTINGS = dict(years=YEARS, pairs=PAIRS, sets=SETS, least_images=LEAST, steps=STEPS, burn=BURN, limit=LIMIT)
 FIXED = np.diag(np.square([300.0, 300.0, *AT_REST]))
+LOOSE = np.diag(np.square([300.0, 300.0, 10.0, 1e3, 1e3]))  # stars that say nothing about the frame
 LOW, HIGH = -0.5, 3.6  # range of g-i in which the population may depend on it
 
 
@@ -113,6 +116,17 @@ def solve(d, ex, eq, known, how, seed=0):
             star = tuple(np.concatenate(v) for v in zip(star, d["around"], strict=True))
         f = fit_population(eq, mean, cov, other & ~quasar, d["r"], d["gi"], star, steps=STEPS, burn=BURN, seed=seed)
         return f.par, f.cov, f
+    if how == "wide, centered":
+        first, last = np.full(len(other), np.inf), np.full(len(other), -np.inf)
+        for e in ex:
+            first[e.star], last[e.star] = np.minimum(first[e.star], e.mjd), np.maximum(last[e.star], e.mjd)
+        moving = (known | other) & (last - first > 365)
+        J = Joint.from_equations(eq, mean, np.where(other[:, None, None], LOOSE, cov))
+        for _ in range(2):
+            x, C = J.par[moving, 3:], LOOSE.copy()
+            C[3:, 3:] = 100 * np.cov(x.T)
+            J = Joint.from_equations(eq, np.where(other[:, None], np.r_[0, 0, 0.5, x.mean(0)], mean), np.where(other[:, None, None], C, cov))
+        return J.par, J.covariance(), None
     J = Joint.from_equations(eq, mean, np.where(other[:, None, None], FIXED, cov) if how == "at rest" else cov)
     return J.par, J.covariance(), None
 
@@ -201,7 +215,7 @@ def _set(a):
     ex = images(d, pick)
     eq, there, out = normal_equations(d["ra"], d["dec"], ex, EPOCH, threads=1), seen(d, pick) >= max(2, 0.6 * len(pick)), []
     known, test = few_known(d, there, K, seed), np.flatnonzero(there & (d["target"] | (d["used"] & ~d["gaia"])))
-    for how in HOW[:4]:
+    for how in HOW[:-1]:
         par, cov, _ = solve(d, ex, eq, known, how, seed)
         e, C = (par - d["motion"])[test][:, 3:], (cov + d["motion_cov"])[test][:, 3:, 3:]
         out += [(seed, n, K, how, s, *x, *c.ravel()[[0, 1, 3]]) for s, x, c in zip(test, e, C, strict=True)]
