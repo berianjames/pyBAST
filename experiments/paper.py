@@ -408,8 +408,9 @@ def objects():
     t = d["real"]["0-19"]
     for k, n, f in (("pairs", "Pairs", count), ("gap", "Gap", "{:.1f}"), ("others", "Others", "{:.0f}"), ("without_gaia", "NoGaia", "{:.0f}"), ("targets", "Targets", "{:.0f}"), ("quasars", "Quasars", word), ("around", "AroundStars", count), ("images", "Images", "{:.0f}")):
         put(f"Obj{n}", d[k], f)
-    drift = root(t["at rest"]["1"]["rms"] ** 2 - t["learned"]["40"]["rms"] ** 2) / d["gap"]  # of the frame, per axis: what a good tie would leave is taken off
+    drift = root(t["at rest"]["1"]["rms"] ** 2 - t["learned"]["40"]["rms"] ** 2) / d["gap_rms"]  # of the frame, per axis: what a good tie would leave is taken off
     put("ObjDrift", drift, "{:.0f}"), put("ObjDriftDecade", 10 * drift, "{:.0f}"), put("ObjDriftPixels", 10 * drift / PIXEL, "{:.1f}")
+    put("ObjOwnNoise", t["at rest"]["1"]["size"], "{:.0f}"), put("ObjLearnedRatioSe", max(v["ratio_se"] for how in ("learned", "learned, around") for v in t[how].values()))
     p = load("decam/hidden_population")
     q = p["population"]
     put("PopN", p["n"], count), put("PopHalf", 100 * p["half"], "{:.0f}"), put("PopInner", 100 * p["inner"], "{:.0f}"), put("PopYears", p["years"], "{:.1f}"), put("PopDof", q["dof"], "{:.1f}")
@@ -476,7 +477,7 @@ def traditional():
 def published():
     """Published ties of supernovae to images from before the explosion, and what quoting the scatter does to their errors."""
     d = load("published/supernovae")
-    for k, n, f in (("ties", "Ties", count), ("supernovae", "Supernovae", count), ("stars_median", "StarsMedian", "{:.0f}"), ("stars_least", "StarsLeast", "{:.0f}"), ("stars_most", "StarsMost", "{:.0f}"), ("too_large", "TooLarge", "{:.1f}"), ("too_large_least", "TooLargeLeast", "{:.1f}"), ("too_large_most", "TooLargeMost", "{:.1f}"), ("area", "Area", word),
+    for k, n, f in (("listed", "Listed", count), ("supernovae", "Supernovae", count), ("ties", "Ties", count), ("stars_median", "StarsMedian", "{:.0f}"), ("stars_least", "StarsLeast", "{:.0f}"), ("stars_most", "StarsMost", "{:.0f}"), ("too_large", "TooLarge", "{:.1f}"), ("too_large_least", "TooLargeLeast", "{:.1f}"), ("too_large_most", "TooLargeMost", "{:.1f}"), ("area", "Area", word),
                     ("years_most", "YearsMost", "{:.0f}"), ("accepted", "Accepted", word), ("accepted_ratio", "AcceptedRatio", "{:.2f}"), ("accepted_ratio_se", "AcceptedRatioSe", "{:.2f}"), ("honest_within_two_sigma", "AcceptedHonest", "{:.2f}")):
         put(f"Sn{n}", d[k], f)
     rows = []

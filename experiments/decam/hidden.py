@@ -203,7 +203,7 @@ def pairs():
         out[name] = table(T, "K")
         show(out[name], f"{name} images, displacement in mas against the number of Gaia stars")
     n = lambda k: np.median([int(((seen(d, q) == 2) & k).sum()) for q in pick])
-    record.save("decam/hidden", dict(out, pairs=len(pick), gap=np.median([gap[q] for q in pick]), others=n(d["used"] & ~d["target"] & ~d["quasar"]), without_gaia=n(d["used"] & ~d["gaia"]), targets=n(d["target"]), quasars=n(d["quasar"]), around=len(d["around"][0]), images=np.median([len(d["occasions"][k][1]) for q in pick for k in q])), INPUTS, SETTINGS)
+    record.save("decam/hidden", dict(out, pairs=len(pick), gap=np.median([gap[q] for q in pick]), gap_rms=np.sqrt(np.mean([gap[q] ** 2 for q in pick])), others=n(d["used"] & ~d["target"] & ~d["quasar"]), without_gaia=n(d["used"] & ~d["gaia"]), targets=n(d["target"]), quasars=n(d["quasar"]), around=len(d["around"][0]), images=np.median([len(d["occasions"][k][1]) for q in pick for k in q])), INPUTS, SETTINGS)
 
 
 def _set(a):

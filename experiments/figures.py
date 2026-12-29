@@ -1,6 +1,9 @@
 """The paper's figures, from the result files in experiments/results and nothing else.
 
-  python experiments/figures.py [name ...]     sims five distortion refraction color fewstar dwarf tracks corner corners traditional dwarfs blind dense hidden; all of them by default
+  python experiments/figures.py [name ...]     all of them by default
+    Paper I     sims five distortion refraction color fewstar objects dwarf tracks dwarfs posterior blind
+    Paper II    dense epochs
+    not in the papers, kept beside the results: corner corners
 Writes PDFs to the manuscript's figures folder (PYBAST_FIGURES, default ~/MyPapers/astrometry-paper/figs).
 """
 
@@ -123,20 +126,30 @@ def few_star_tables():
     return result("sdss/pooled")["table"], result("decam/score")["table"]
 
 
+def effective(table):
+    """A few-star table with the effective error (mas) of every method at every number of stars; see pybast.metrics.effective_error."""
+    return {m: {n: dict(r, effective=np.exp(-0.5 * r["logp"] - 0.5 * np.log(2 * np.pi) - 0.5)) for n, r in rows.items()} for m, rows in table.items() if m != "info"}
+
+
 def fewstar():
-    fig, ax = plt.subplots(2, 2, figsize=(FULL, 4.6), sharex=True, sharey="row")
+    fig, ax = plt.subplots(3, 2, figsize=(FULL, 6.2), sharex=True, sharey="row")
     M = ["local_linear", "fit_then_gp", "fit_then_gp tuned", "no distortion", "no distortion + plate prior", "joint", "joint + plate prior"]
     for j, (t, title) in enumerate(zip(few_star_tables(), ("SDSS Stripe 82 (drift scan, 54 s)", "DECam (60–300 s)"), strict=True)):
         lines(ax[0, j], t, M, "ratio", "ratio_se")
         lines(ax[1, j], t, M, "rms", "rms_se")
+        lines(ax[2, j], effective(t), M, "effective")
         honest(ax[0, j], 4.5)
         plain_log(ax[1, j], "y", [10, 15, 20, 30, 50, 80])
+        plain_log(ax[2, j], "y", [20, 30, 50, 100])
+        ax[2, j].set_ylim(16, 150)
         ax[0, j].set_title(title, fontsize=9)
-        for i in (0, 1):
+        for i in (0, 1, 2):
             number_axis(ax[i, j], [3, 4, 5, 6, 8, 12, 20, 40])
-        ax[0, j].set_xlabel("")
+            if i < 2:
+                ax[i, j].set_xlabel("")
     ax[0, 0].set_ylabel("Error ratio (1 = honest)")
     ax[1, 0].set_ylabel("rms error of bright stars (mas)")
+    ax[2, 0].set_ylabel("Effective error (mas)")
     ax[0, 1].legend(loc="upper right")
     fig.tight_layout(h_pad=0.6, w_pad=0.8)
     save(fig, "fewstar")
@@ -487,7 +500,8 @@ CORNER = {"east": "$\\Delta{\\alpha*}$ (mas)", "north": "$\\Delta\\delta$ (mas)"
 
 
 def corner():
-    """What the SDSS epochs of one white dwarf say about its position, parallax and motion, and the parallaxes of all ten against DR4."""
+    """What the SDSS epochs of one white dwarf say about its position, parallax and motion, and the parallaxes of all ten against DR4. Not in the paper; kept
+    beside the results."""
     d = result("sdss/dwarfs_posterior")
     star, d = d["shown"], d["stars"]
     r, names = d[star], list(CORNER)
@@ -512,7 +526,7 @@ def corner():
     a.grid(color=GRID, lw=0.5), a.set_axisbelow(True)
     key = [matplotlib.patches.Patch(fc="#9cc4f4", ec=BLUE, lw=0.9, label="SDSS epochs, MCMC: 68% and 95%"), plt.Line2D([], [], color=INK, lw=0.8, ls=(0, (3, 2)), label="same, least squares"), plt.Line2D([], [], color=ORANGE, lw=1.2, marker="s", ms=4, mec="white", mew=0.5, label="Gaia DR4")]
     fig.legend(handles=key, loc="upper left", bbox_to_anchor=(0.285, 0.975), fontsize=7.8, handlelength=1.8)
-    save(fig, "corner")
+    keep(fig, "dwarf_corner")
 
 
 def corners():
@@ -531,15 +545,12 @@ def corners():
             for j in range(3):
                 ax[i, j].tick_params(labelsize=6)
         ax[0, 0].text(1.15, 0.98, f"{r['name'][:5]}{r['name'][10:15]}, $G={r['G']:.1f}$".replace("-", "$-$") + f"\n$\\varpi={r['median'][2]:.1f}^{{+{r['plus'][2]:.1f}}}_{{-{r['minus'][2]:.1f}}}$ mas\nDR4: ${r['dr4'][2]:.2f}\\pm{r['dr4_err'][2]:.2f}$", transform=ax[0, 0].transAxes, va="top", fontsize=8)
-    fig.savefig(RESULTS / "sdss" / "dwarfs_corners.pdf")
-    fig.savefig(OUT / "corners.png", dpi=150)
-    plt.close(fig)
-    print(RESULTS / "sdss" / "dwarfs_corners.pdf")
+    keep(fig, "dwarfs_corners")
 
 
-def traditional():
+def posterior():
     """The posterior of one white dwarf with our tie and with an ordinary one that has a single Gaussian error per image: from all reference stars, and
-    from five. And parallax and proper motion of all ten. Not in the paper; kept beside the results."""
+    from five. The same for all ten, from all reference stars, is kept beside the results."""
     d, t = result("sdss/dwarfs_posterior"), result("sdss/dwarfs_traditional")
     star, names = d["shown"], ("parallax", "pmra", "pmdec")
     n = round(np.median([r["references"] for r in t["stars"]["scatter"].values()]), -1)
@@ -563,7 +574,7 @@ def traditional():
                 top.text(x, 0.93 - 0.17 * a, cell.replace("-", "$-$"), transform=top.transAxes, fontsize=7.4, ha="left" if b == 0 else "center", va="baseline")
     key = [matplotlib.patches.Patch(fc="#9cc4f4", ec=BLUE, lw=0.9, label="our tie"), plt.Line2D([], [], color=CRIMSON, lw=1.3, label="affine fit, one Gaussian error per image"), plt.Line2D([], [], color=CRIMSON, lw=0.8, ls=(0, (3, 2)), label="same, error as quoted"), plt.Line2D([], [], color=ORANGE, lw=1.2, marker="s", ms=4, mec="white", mew=0.5, label="Gaia DR4")]
     fig.legend(handles=key, loc="upper left", bbox_to_anchor=(0.065, 1.0), ncol=4, fontsize=8.2, handlelength=1.8, columnspacing=1.6)
-    keep(fig, "dwarf_corner_traditional")
+    save(fig, "posterior")
     # all ten
     fig = plt.figure(figsize=(12.5, 6.1))
     outer = fig.add_gridspec(2, 5, left=0.045, right=0.995, top=0.9, bottom=0.075, hspace=0.36, wspace=0.27)
@@ -705,13 +716,13 @@ def dense():
 HIDDEN = {
     "at rest": dict(color=YELLOW, marker="v", ls=":", label="assumed to be at rest"),
     "left out": dict(color=CRIMSON, marker="^", ls="--", label="left out"),
-    "wide": dict(color=GREEN, marker="s", ls="-.", label="wide prior, centered on zero"),
+    "wide": dict(color=GREEN, marker="s", ls="-.", label="given a wide prior around zero"),
     "learned": dict(color=BLUE, marker="o", ls="-", label="drawn from a learned population"),
     "learned, around": dict(color=BLUE, marker="o", ls=(0, (1, 1.2)), mfc="white", label="same, with DR4 stars around the images"),
 }
 
 
-def hidden(stars="0-19"):
+def objects(stars="0-19"):
     """A field with few Gaia stars or none: the motions of the others, and how well two occasions years apart are tied, by what is assumed of them."""
     d, q = result("decam/hidden"), result("decam/hidden_population")
     fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.75), gridspec_kw=dict(left=0.065, right=0.995, top=0.8, bottom=0.16, wspace=0.27, width_ratios=[1.05, 1, 1]))
@@ -741,10 +752,42 @@ def hidden(stars="0-19"):
     fig.text(0.355, 0.975, f"The other stars, about {round(d['others'], -1):.0f}, are", fontsize=8.4, va="top")
     fig.text(0.02, 0.975, "Points: motions that were hidden.\nBands: the population as learned from\ntwo dates and five Gaia stars.", fontsize=7.6, va="top", linespacing=1.25)
     fig.legend(h, lab, loc="upper left", bbox_to_anchor=(0.345, 0.945), ncol=3, fontsize=7.6, handlelength=2.2, columnspacing=1.2, handletextpad=0.5)
-    keep(fig, "hidden", "decam")
+    save(fig, "objects")
 
 
-ALL = (sims, five, distortion, refraction, color, fewstar, dwarf, tracks, corner, corners, traditional, dwarfs, blind, dense, hidden)
+def epochs():
+    """A stack of DECam occasions with DR4 hidden for most stars. Left and middle: proper motions of stars withheld from the solution, with five and with 40
+    Gaia stars. Right: of stars too faint for Gaia, against the whole stack."""
+    d = result("decam/hidden_epochs")
+    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.95), gridspec_kw=dict(left=0.06, right=0.995, top=0.765, bottom=0.15, wspace=0.24))
+    kw = lambda st: dict(ms=4.4, mec=st["color"] if "mfc" in st else "white", mew=0.8 if "mfc" in st else 0.5, lw=1.4, elinewidth=0.8, **st)
+    ns = (2, 3, 5, 9, 17)
+    for a, K, title in ((ax[0], "5", "Withheld stars, 5 Gaia stars"), (ax[1], "40", "Withheld stars, 40 Gaia stars")):
+        for m in ("at rest", "left out", "wide", "learned"):
+            t = d[K]["withheld"]["0-19"][m]
+            a.errorbar(ns, [t[str(n)]["rms"] for n in ns], yerr=[t[str(n)]["rms_se"] for n in ns], zorder=4 if m == "learned" else 3, **kw(HIDDEN[m]))
+        a.set_title(title, fontsize=9)
+        a.set_ylim(0, 9)
+    for m in ("wide", "learned"):
+        for K, hollow in (("5", True), ("40", False)):
+            t, st = d[K]["faint"]["22-24"][m], dict(HIDDEN[m], label=None)
+            if hollow:
+                st.update(mfc="white", ls=(0, (1, 1.2)))
+            ax[2].errorbar(ns, [t[str(n)]["rms"] for n in ns], yerr=[t[str(n)]["rms_se"] for n in ns], **kw(st))
+    ax[2].set_title("Stars beyond Gaia, $22<r<24$", fontsize=9)
+    ax[2].set_ylim(0, 12.6)
+    ax[2].legend(handles=[plt.Line2D([], [], color=SOFT, marker="o", ls=(0, (1, 1.2)), mfc="white", ms=4, label="5 Gaia stars"), plt.Line2D([], [], color=SOFT, marker="o", mec="white", ms=4.4, label="40 Gaia stars")], loc="lower left", handlelength=2.2)
+    for a in ax:
+        a.set_xscale("log"), a.set_xticks(ns, [str(n) for n in ns]), a.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+        a.set_xlabel("Occasions in the stack")
+        a.grid(axis="y", color=GRID, lw=0.5), a.set_axisbelow(True)
+    ax[0].set_ylabel("rms proper-motion error (mas yr$^{-1}$)")
+    h, lab = ax[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="upper center", ncol=4, bbox_to_anchor=(0.53, 1.01), handlelength=2.4, columnspacing=1.6, title="Stars without a Gaia motion are", title_fontsize=8.2, alignment="left")
+    save(fig, "epochs")
+
+
+ALL = (sims, five, distortion, refraction, color, fewstar, objects, dwarf, tracks, dwarfs, posterior, blind, dense, epochs, corner, corners)
 
 if __name__ == "__main__":
     for f in ALL:

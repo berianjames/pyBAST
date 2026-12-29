@@ -60,7 +60,7 @@ def main():
     z2 = np.array([(r["offset_mas"] / (r["total_mas"] or r["error_mas"])) ** 2 / 2 for r in S if r["candidate"] == "accepted"])
     cut = float(np.sqrt(1 - 2 * np.exp(-2.0) / (1 - np.exp(-2.0))))
     w = np.random.default_rng(0).integers(0, len(z2), (4000, len(z2)))
-    out = dict(rows=rows, ties=len(S), supernovae=len({r["supernova"].split()[0] for r in S}), stars_median=np.median(n), stars_least=n.min(), stars_most=n.max(), too_large=np.median(x), too_large_least=x.min(), too_large_most=x.max(), area=np.median(x) ** 2,
+    out = dict(rows=rows, listed=len(rows), supernovae=len({r["supernova"].split()[0] for r in rows}), ties=len(S), stars_median=np.median(n), stars_least=n.min(), stars_most=n.max(), too_large=np.median(x), too_large_least=x.min(), too_large_most=x.max(), area=np.median(x) ** 2,
                years_median=np.median(y), years_most=max(y), dated=len(y), accepted=len(z2), accepted_ratio=np.sqrt(z2.mean()), accepted_ratio_se=np.sqrt(z2[w].mean(1)).std(), honest_within_two_sigma=cut)
     for r in rows:
         print(f"SN {r['supernova']:9s} {r['stars']:4.0f} stars  quoted {r['error_mas']:5.1f} mas" + (f", of the fit {r['independent_mas']:5.1f} if independent ({r['too_large']:.1f} times less)" if r["scatter"] else f" ({r['called']})"))
