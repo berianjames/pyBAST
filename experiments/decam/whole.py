@@ -34,7 +34,7 @@ from pybast.tie import _basis
 D = H.D
 KEPT = D.DATA / "whole.pkl"
 ROUNDS, DRAWS, KS, HOW = 3, 12, (0, 1, 3, 5, 10, 20, 40), ("left out", "at rest", "wide", "learned")
-SIMULATIONS, SIMULATED = 6, (0, 5, 40)
+SIMULATIONS, SIMULATED = 12, (0, 5, 40)
 SETTINGS = dict(rounds=ROUNDS, draws=DRAWS, simulations=SIMULATIONS, steps=H.STEPS, burn=H.BURN, limit=H.LIMIT)
 BRIGHT, FAINT = 19.0, ((20, 22), (22, 23), (23, 24))  # limit in G of the withheld stars; ranges in r of the stars that Gaia does not have
 
@@ -306,9 +306,16 @@ def _simulated(seed):
 
 
 def simulated():
+    """All stars of a stack share the error of its frame. When few objects hold the frame, a single stack can thus have a ratio far from 1 although the
+    errors are honest on average, and resampling its stars does not show that. Hence also the ratio of every simulated stack by itself."""
     with Pool(min(D.WORKERS, SIMULATIONS)) as p:
         R = p.map(_simulated, range(SIMULATIONS), chunksize=1)
-    record.save("decam/whole_simulated", dict(tabulate([x for r in R for x in r], "simulated stack"), simulations=SIMULATIONS), [*INPUTS, KEPT], SETTINGS)
+    each = {}
+    for K in map(str, SIMULATED):
+        rows = [[x[3] for x in r if x[:3] == (K, "learned", "withheld")] for r in R]
+        each[K] = {q: sorted(score(v)[q] for v in rows) for q in ("rms", "ratio")}
+        print(f"withheld stars, learned population, {K} Gaia stars, stack by stack: " + "; ".join(f"{q} " + " ".join(f"{v:.2f}" for v in each[K][q]) for q in ("rms", "ratio")))
+    record.save("decam/whole_simulated", dict(tabulate([x for r in R for x in r], "simulated stack"), simulations=SIMULATIONS, each=each), [*INPUTS, KEPT], SETTINGS)
 
 
 INPUTS = H.INPUTS

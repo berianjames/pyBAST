@@ -319,7 +319,7 @@ def refraction_test(min_exposures=60, clip=4.0):
     d = load(corrected=False)
     d["known"], d["prior"], (K, Kerr) = d["gaia"], np.where(d["gaia"][:, None, None], d["cov"], WIDE), d["own"]  # nothing is withheld here
     d["exposures"] = [refracted(e, K, Kerr) for e in d["exposures"]]
-    X, bands, one, single = known_images(d), Shared("bands", red=False), Shared("one", optics=False, red=False), Shared("one", red=False)
+    X, bands, one, single = known_images(d), Shared("bands", red=False), Shared("one", optics=False, red=False), Shared("one")
     for x, e in zip(X, d["exposures"], strict=True):
         x["id"] = e["star"][d["gaia"][e["star"]]]
     inst = learn_instrument(X, bands)
@@ -370,12 +370,14 @@ def refraction_test(min_exposures=60, clip=4.0):
     for band, (t, T) in zip(BANDS, tilts, strict=True):
         out[band]["tilt"], out[band]["tilt_se"] = t, np.sqrt(np.diag(T))
         print(f"  {band} alone: " + show(t, T))
-    # is it the same in all bands?
-    W = [np.linalg.inv(T) for _, T in tilts]
-    mean = np.linalg.solve(sum(W), sum(w @ t for w, (t, _) in zip(W, tilts, strict=True)))
-    same = sum((t - mean) @ w @ (t - mean) for w, (t, _) in zip(W, tilts, strict=True))
-    print(f"  the four against their mean: chi2 = {same:.1f} for {3 * len(nodes)} degrees of freedom; against no shift: {sum(t @ w @ t for w, (t, _) in zip(W, tilts, strict=True)):.0f} for {4 * len(nodes)}")
-    record.save("decam/refraction", dict(bands=out, without_optics=alone, zenith_east=[z[:, 0].min(), z[:, 0].max()], zenith_north=[z[:, 1].min(), z[:, 1].max()], extra_sd=inst.hyper.extra_sd[0], exposures=len(X), tilt=dict(error=nodes, zero=TILT[TILT_ZERO], shift=tilt, se=np.sqrt(np.diag(inst.cov)[at]), same_chi2=same, same_dof=3 * len(nodes))), [DATA / "stack.pkl"], dict(SETTINGS, min_exposures=min_exposures, clip=clip))
+    # is it the same in all bands? In g, where refraction is strongest, the errors of its prediction for faint red stars leave their mark
+    same = {}
+    for name, some in (("all", tilts), ("r, i, z", tilts[1:])):
+        W = [np.linalg.inv(T) for _, T in some]
+        mean = np.linalg.solve(sum(W), sum(w @ t for w, (t, _) in zip(W, some, strict=True)))
+        same[name] = dict(chi2=sum((t - mean) @ w @ (t - mean) for w, (t, _) in zip(W, some, strict=True)), dof=(len(some) - 1) * len(nodes), mean=mean, se=np.sqrt(np.diag(np.linalg.inv(sum(W)))))
+        print(f"  {name}, against their mean: chi2 = {same[name]['chi2']:.1f} for {same[name]['dof']} degrees of freedom; mean " + show(mean, np.linalg.inv(sum(W))))
+    record.save("decam/refraction", dict(bands=out, without_optics=alone, zenith_east=[z[:, 0].min(), z[:, 0].max()], zenith_north=[z[:, 1].min(), z[:, 1].max()], extra_sd=inst.hyper.extra_sd[0], exposures=len(X), tilt=dict(error=nodes, zero=TILT[TILT_ZERO], shift=tilt, se=np.sqrt(np.diag(inst.cov)[at]), same=same)), [DATA / "stack.pkl"], dict(SETTINGS, min_exposures=min_exposures, clip=clip))
 
 
 def learn_hyper():
