@@ -2,7 +2,7 @@
 
 Two occasions of the DECam field, years apart, are tied to each other. DR4 is hidden for all but K of the stars, as it would be in a small field or a
 very deep image. How far a withheld star moved between the two dates is then predicted from the images and compared with DR4. The withheld stars have no
-part in anything that is learned, and each has a wide prior of its own. With K = 0 only quasars, held at rest, and the population connect the images to
+part in anything that is learned here, and each has a wide prior of its own. With K = 0 only quasars, held at rest, and the population connect the images to
 the frame of Gaia. The other stars without a Gaia motion are
 
   left out         only the K Gaia stars make the tie
@@ -40,7 +40,8 @@ from pybast.tie import _basis
 HOW = ("left out", "at rest", "wide", "learned", "learned, around")
 KS, NS, FEW_MANY = (0, 1, 3, 5, 10, 20, 40), (2, 3, 5, 9, 17), (5, 40)
 YEARS, PAIRS, SETS, LEAST = (4.0, 7.0), 36, 10, 8  # gap between two occasions; how many pairs, and sets of many occasions; images in an occasion
-STEPS, BURN, LIMIT = 500, 250, 5.0
+SIMULATED = (0, 1, 5, 20)  # of KS
+STEPS, BURN, LIMIT = 320, 200, 5.0
 SETTINGS = dict(years=YEARS, pairs=PAIRS, sets=SETS, least_images=LEAST, steps=STEPS, burn=BURN, limit=LIMIT)
 FIXED = np.diag(np.square([300.0, 300.0, *AT_REST]))
 LOW, HIGH = -0.5, 3.6  # range of g-i in which the population may depend on it
@@ -58,7 +59,8 @@ def field():
     par, cov = X["res"]["joint"]
     dr4 = np.c_[np.zeros((len(r), 2)), np.nan_to_num(q[["parallax", "pmra", "pmdec"]].to_numpy(float))]
     typical = X["hyper"]["matern32 noise"].frac * X["one"]
-    d.update(r=r, gi=gi, used=used, quasar=(q.classprob_dsc_combmod_quasar > 0.5).to_numpy(), dr4=dr4, prior_gaia=X["prior"], usable=X["known"] & used, h=X["hyper"]["matern32"],
+    quasar = (q.classprob_dsc_combmod_quasar > 0.5).to_numpy()
+    d.update(r=r, gi=gi, used=used, quasar=quasar, target=d["withheld"] & used & ~quasar, dr4=dr4, prior_gaia=X["prior"], usable=X["known"] & used, h=X["hyper"]["matern32"],
              own_sd=np.hypot(typical, X["hyper"]["matern32 noise"].season(typical)), motion=np.where(d["gaia"][:, None], dr4, np.c_[np.zeros((len(r), 2)), (par + dr4)[:, 2:]]), motion_cov=np.where(d["gaia"][:, None, None], d["cov"], cov))
     # DR4 stars around the images, with r and g-i from G and BP-RP by the stars that have both
     f = lambda c: np.vander(np.clip(c, 0.2, HIGH), 4, increasing=True)
@@ -97,7 +99,7 @@ def images(d, occasions, rng=None):
 
 def solve(d, ex, eq, known, how, seed=0):
     """Position, parallax and motion of every object, with their covariance, by how the stars without a Gaia motion are treated."""
-    target, quasar = d["withheld"] & ~known, d["quasar"] & ~d["withheld"] & ~known
+    target, quasar = d["target"], d["quasar"]
     other = ~known & ~target
     mean, cov = np.where(known[:, None], d["dr4"], 0.0), np.where(known[:, None, None], d["prior_gaia"], WIDE)
     if how == "left out":
@@ -134,9 +136,9 @@ def _pair(a):
     d = field()
     ex = images(d, pair, np.random.default_rng([7, seed]) if simulated else None)
     eq, both, out = normal_equations(d["ra"], d["dec"], ex, EPOCH, threads=1), seen(d, pair) == 2, []
-    test = np.flatnonzero(d["withheld"] & both & d["used"])
+    test = np.flatnonzero(d["target"] & both)
     A = np.subtract(*(geometry.motion_design(d["ra"][test], d["dec"][test], np.full(len(test), d["occasions"][k][0]), EPOCH) for k in pair[::-1]))
-    for K in KS:
+    for K in SIMULATED if simulated else KS:
         for how in HOW:
             if (K == 0 and not how.startswith("learned")) or (K > 5 and how == "learned, around"):
                 continue
@@ -186,8 +188,8 @@ def pairs():
         T = pd.DataFrame([x for r in part for x in r], columns=["set", "K", "how", "star", "east", "north", "c00", "c01", "c11"])
         out[name] = table(T, "K")
         show(out[name], f"{name} images, displacement in mas against the number of Gaia stars")
-    n = [int(((seen(d, q) == 2) & ~d["gaia"] & d["used"]).sum()) for q in pick]
-    record.save("decam/hidden", dict(out, pairs=len(pick), gap=np.median([gap[q] for q in pick]), without_gaia=np.median(n), withheld=np.median([int(((seen(d, q) == 2) & d["withheld"]).sum()) for q in pick]), around=len(d["around"][0]), quasars=int((d["quasar"] & ~d["withheld"]).sum()), images=np.median([len(d["occasions"][k][1]) for q in pick for k in q])), INPUTS, SETTINGS)
+    n = lambda k: np.median([int(((seen(d, q) == 2) & k).sum()) for q in pick])
+    record.save("decam/hidden", dict(out, pairs=len(pick), gap=np.median([gap[q] for q in pick]), others=n(d["used"] & ~d["target"] & ~d["quasar"]), without_gaia=n(d["used"] & ~d["gaia"]), targets=n(d["target"]), quasars=n(d["quasar"]), around=len(d["around"][0]), images=np.median([len(d["occasions"][k][1]) for q in pick for k in q])), INPUTS, SETTINGS)
 
 
 def _set(a):
@@ -198,7 +200,7 @@ def _set(a):
     pick = sorted({int(keys[np.argmin(np.abs(t - g) + rng.uniform(0, 25, len(t)))]) for g in np.linspace(t[0] + rng.uniform(0, 200), t[-1] - rng.uniform(0, 200), n)})
     ex = images(d, pick)
     eq, there, out = normal_equations(d["ra"], d["dec"], ex, EPOCH, threads=1), seen(d, pick) >= max(2, 0.6 * len(pick)), []
-    known, test = few_known(d, there, K, seed), np.flatnonzero(there & d["used"] & (d["withheld"] | ~d["gaia"]))
+    known, test = few_known(d, there, K, seed), np.flatnonzero(there & (d["target"] | (d["used"] & ~d["gaia"])))
     for how in HOW[:4]:
         par, cov, _ = solve(d, ex, eq, known, how, seed)
         e, C = (par - d["motion"])[test][:, 3:], (cov + d["motion_cov"])[test][:, 3:, 3:]

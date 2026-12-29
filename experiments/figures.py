@@ -1,6 +1,6 @@
 """The paper's figures, from the result files in experiments/results and nothing else.
 
-  python experiments/figures.py [name ...]     sims five distortion refraction color fewstar dwarf tracks corner corners traditional dwarfs blind dense; all of them by default
+  python experiments/figures.py [name ...]     sims five distortion refraction color fewstar dwarf tracks corner corners traditional dwarfs blind dense hidden; all of them by default
 Writes PDFs to the manuscript's figures folder (PYBAST_FIGURES, default ~/MyPapers/astrometry-paper/figs).
 """
 
@@ -582,11 +582,11 @@ def traditional():
     keep(fig, "dwarfs_corners_traditional")
 
 
-def keep(fig, name):
-    """A figure that is not in the paper: a PDF beside the results of the SDSS experiments."""
-    fig.savefig(RESULTS / "sdss" / f"{name}.pdf")
+def keep(fig, name, where="sdss"):
+    """A figure that is not in the paper: a PDF beside the results it shows."""
+    fig.savefig(RESULTS / where / f"{name}.pdf")
     plt.close(fig)
-    print(RESULTS / "sdss" / f"{name}.pdf")
+    print(RESULTS / where / f"{name}.pdf")
 
 
 def dwarfs():
@@ -702,7 +702,49 @@ def dense():
     save(fig, "dense")
 
 
-ALL = (sims, five, distortion, refraction, color, fewstar, dwarf, tracks, corner, corners, traditional, dwarfs, blind, dense)
+HIDDEN = {
+    "at rest": dict(color=YELLOW, marker="v", ls=":", label="assumed to be at rest"),
+    "left out": dict(color=CRIMSON, marker="^", ls="--", label="left out"),
+    "wide": dict(color=GREEN, marker="s", ls="-.", label="wide prior, centered on zero"),
+    "learned": dict(color=BLUE, marker="o", ls="-", label="drawn from a learned population"),
+    "learned, around": dict(color=BLUE, marker="o", ls=(0, (1, 1.2)), mfc="white", label="same, with DR4 stars around the images"),
+}
+
+
+def hidden(stars="0-19"):
+    """A field with few Gaia stars or none: the motions of the others, and how well two occasions years apart are tied, by what is assumed of them."""
+    d, q = result("decam/hidden"), result("decam/hidden_population")
+    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.75), gridspec_kw=dict(left=0.065, right=0.995, top=0.8, bottom=0.16, wspace=0.27, width_ratios=[1.05, 1, 1]))
+    r, gi, v = (np.array(q["stars"][k]) for k in ("r", "g_i", "speed"))
+    for c, color, k, name, xy in (("0.6", "#12417a", gi < 1.2, "blue stars", (23.85, 0.42)), ("2.6", "#b5472f", gi > 1.8, "red stars", (17.1, 74))):
+        ax[0].fill_between(q["mag"], q["curve"][c]["lo"], q["curve"][c]["hi"], color=color, alpha=0.16, lw=0)
+        ax[0].plot(q["mag"], q["curve"][c]["speed"], color=color, lw=1.3)
+        ax[0].plot(r[k], v[k], ".", color=color, ms=3.4, mew=0, alpha=0.75)
+        ax[0].text(*xy, name, color=INK, fontsize=8, ha="right" if c == "0.6" else "left")
+    ax[0].set_yscale("log"), ax[0].set_ylim(0.3, 110), ax[0].set_xlim(16.8, 24)
+    ax[0].set_yticks([1, 10, 100], ["1", "10", "100"])
+    ax[0].set_xlabel("$r$ magnitude"), ax[0].set_ylabel("Proper motion (mas yr$^{-1}$)")
+    ks = sorted({int(k) for m in d["real"][stars].values() for k in m})
+    for m, st in HIDDEN.items():
+        t = d["real"][stars][m]
+        x = [ks.index(int(k)) for k in t]
+        for a, key in ((ax[1], "rms"), (ax[2], "ratio")):
+            a.errorbar(x, [t[k][key] for k in t], yerr=[t[k][f"{key}_se"] for k in t], ms=4.4, mec=st["color"] if "mfc" in st else "white", mew=0.8 if "mfc" in st else 0.5, lw=1.4, elinewidth=0.8, zorder=4 if m.startswith("learned") else 3, **{k: v for k, v in st.items()})
+    for a in ax[1:]:
+        a.set_xticks(range(len(ks)), [str(k) for k in ks]), a.set_xlabel("Gaia stars used")
+        a.grid(axis="y", color=GRID, lw=0.5), a.set_axisbelow(True)
+    ax[1].set_ylim(0, 42), ax[1].set_ylabel("rms error (mas)")
+    ax[2].axhline(1, color=INK, lw=0.7, zorder=2), ax[2].set_yscale("log"), ax[2].set_ylim(0.8, 5.6)
+    ax[2].set_yticks([1, 1.5, 2, 3, 5], ["1", "1.5", "2", "3", "5"]), ax[2].yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    ax[2].set_ylabel("Error ratio (1 = honest)")
+    h, lab = ax[1].get_legend_handles_labels()
+    fig.text(0.355, 0.975, f"The other stars, about {round(d['others'], -1):.0f}, are", fontsize=8.4, va="top")
+    fig.text(0.02, 0.975, "Points: motions that were hidden.\nBands: the population as learned from\ntwo dates and five Gaia stars.", fontsize=7.6, va="top", linespacing=1.25)
+    fig.legend(h, lab, loc="upper left", bbox_to_anchor=(0.345, 0.945), ncol=3, fontsize=7.6, handlelength=2.2, columnspacing=1.2, handletextpad=0.5)
+    keep(fig, "hidden", "decam")
+
+
+ALL = (sims, five, distortion, refraction, color, fewstar, dwarf, tracks, corner, corners, traditional, dwarfs, blind, dense, hidden)
 
 if __name__ == "__main__":
     for f in ALL:
