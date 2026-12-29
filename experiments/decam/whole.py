@@ -9,6 +9,8 @@ which run.py learns from Gaia stars alone: most stars of the stack are fainter t
                                               the parallaxes with and without the shift
   python experiments/decam/whole.py known     how many stars with a Gaia motion does the stack need? DR4 hidden from all but K, four treatments of the others
   python experiments/decam/whole.py simulated the same with simulated positions on the same exposures. Their true motions are known, for faint stars as well
+  python experiments/decam/whole.py quasars   are the quasars at rest? Their motions when they are free and the Gaia stars hold the frame; and by how much the
+                                              frame is off when the quasars alone hold it
 
 ``turns`` keeps the equations of the stack in data/decam4/whole.pkl, for ``known``, and the shift with brightness in hyper.pkl, for hidden.py.
 """
@@ -318,8 +320,25 @@ def simulated():
     record.save("decam/whole_simulated", dict(tabulate([x for r in R for x in r], "simulated stack"), simulations=SIMULATIONS, each=each), [*INPUTS, KEPT], SETTINGS)
 
 
+def quasars():
+    d, ex, eq, extra = kept()
+    q = np.flatnonzero(d["quasar"] & d["used"])
+    par, cov, _ = solve(dict(d, quasar=np.zeros(len(d["r"]), bool)), ex, eq, extra, known_stars(d, "all", 0), "wide")
+    e, C = par[q][:, 3:], cov[q][:, 3:, 3:]
+    w = np.linalg.inv(C)
+    M = np.linalg.inv(w.sum(0))
+    mean, ratio = M @ np.einsum("nij,nj->i", w, e), np.sqrt((metrics.whiten(e, C) ** 2).mean())
+    p, sp = par[q, 2], np.sqrt(cov[q, 2, 2])
+    print(f"motions of {len(q)} quasars when free: ratio {ratio:.2f}, mean {mean[0]:+.2f} ± {M[0, 0] ** 0.5:.2f}, {mean[1]:+.2f} ± {M[1, 1] ** 0.5:.2f} mas/yr; parallaxes: ratio {np.sqrt(np.mean((p / sp) ** 2)):.2f}")
+    par, _, _ = solve(d, ex, eq, extra, known_stars(d, 0, 0), "learned")
+    t = groups(d, False)["withheld"]
+    off = (par - d["dr4"])[t][:, 3:]
+    print(f"no Gaia star: the motions of {len(t)} withheld stars are off by {off.mean(0).round(2)} mas/yr on average, and scatter by {off.std(0).round(2)} around that")
+    record.save("decam/whole_quasars", dict(n=len(q), motion=e, motion_err=np.sqrt(np.einsum("nii->ni", C)), mean=mean, mean_err=np.sqrt(np.diag(M)), ratio=ratio, parallax=p, parallax_err=sp, parallax_ratio=np.sqrt(np.mean((p / sp) ** 2)), frame_off=off.mean(0), frame_scatter=off.std(0), stars=len(t)), [*INPUTS, KEPT], SETTINGS)
+
+
 INPUTS = H.INPUTS
 
 if __name__ == "__main__":
     for step in sys.argv[1:]:
-        dict(turns=turns, known=known, simulated=simulated)[step]()
+        dict(turns=turns, known=known, simulated=simulated, quasars=quasars)[step]()

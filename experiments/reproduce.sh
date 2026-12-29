@@ -3,7 +3,7 @@
 #
 #   experiments/reproduce.sh data           fetch and check the data (about 1 GB of traffic; everything is public, no login)
 #   experiments/reproduce.sh sdss           SDSS Stripe 82 against Gaia DR4         about 60 min on 16 cores
-#   experiments/reproduce.sh decam          DECam                                   about 20 min
+#   experiments/reproduce.sh decam          DECam                                   about 30 min
 #   experiments/reproduce.sh simulations    few-star simulations and Rubin stacks   about 30 min
 #   experiments/reproduce.sh paper          figures, macros and tables of the manuscripts, and the check that they agree with the results
 #
@@ -39,6 +39,7 @@ for part in "$@"; do
     decam)
       $py experiments/decam/run.py prepare
       WORKERS=$W $py experiments/decam/run.py refraction learn solve single few loose width color
+      WORKERS=$W $py experiments/decam/whole.py turns known simulated quasars
       WORKERS=$W $py experiments/decam/hidden.py pairs epochs population ;;
     simulations)
       $py experiments/simulations/run.py reach
