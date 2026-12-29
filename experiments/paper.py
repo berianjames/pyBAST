@@ -293,11 +293,18 @@ def white_dwarfs():
             put(f"{w}{k}", v, "{:.1f}"), put(f"{w}{k}Err", e, "{:.1f}")
         v, e = total(r["dr4"][3:], r["dr4_err"][3:])
         put(f"{w}DrFour", v, "{:.1f}"), put(f"{w}DrFourErr", e, "{:.1f}"), put(f"{w}Published", r["published"][0], "{:.0f}"), put(f"{w}PublishedErr", r["published"][1], "{:.0f}"), put(f"{w}Epochs", r["epochs"], count), put(f"{w}G", r["G"], "{:.1f}")
-    cell = lambda v, e: f"${float(v):+.1f}$ ({float(e):.1f})"
+    q = load("sdss/dwarfs_posterior")
+    M, x, s = q["stars"], q["summary"], q["made"]["settings"]
+    c = M[q["shown"]]
+    text("CornerName", short(c["name"]), c["G"]), put("CornerEpoch", c["epoch"], lambda v: f"{math.floor(v)}")
+    put("CornerPx", c["median"][2], "{:.1f}"), put("CornerPxPlus", c["plus"][2], "{:.1f}"), put("CornerPxMinus", c["minus"][2], "{:.1f}"), put("CornerPxFour", c["dr4"][2]), put("CornerPxFourErr", c["dr4_err"][2])
+    put("McWalkers", s["walkers"], count), put("McSteps", s["steps"], count), put("McFewest", x["fewest_samples"], lambda v: f"{100 * math.floor(v / 100):,d}"), put("McRatio", x["ratio"]), put("McDetected", x["detected"], word)
+    put("McWider", 100 * (x["wider"] - 1), "{:.0f}"), put("McWiderMost", 100 * (x["wider_most"] - 1), "{:.0f}"), put("McErrLeast", min(v["sd"][2] for v in M.values()), "{:.0f}"), put("McErrMost", max(v["sd"][2] for v in M.values()), "{:.0f}")
+    cell = lambda v, e, plus="+": f"${float(v):{plus}.1f}$ ({float(e):.1f})"
     rows = []
-    for r in S.values():
-        c = [short(r["name"]), f"{float(r['G']):.1f}", f"{float(r['bp_rp']):.2f}", f"{int(r['epochs'])}", f"${float(r['dr4'][3]):.1f}$", f"${float(r['dr4'][4]):.1f}$"]
-        c += [cell(r[m]["delta"][j], r[m]["err"][j]) for m in ("survey", "affine", "ours") for j in (3, 4)]
+    for k, r in S.items():
+        c = [short(r["name"]), f"{float(r['G']):.1f}", f"{float(r['bp_rp']):.2f}", f"{int(r['epochs'])}", f"${float(r['dr4'][3]):.1f}$", f"${float(r['dr4'][4]):.1f}$", f"{float(r['dr4'][2]):.2f} ({float(r['dr4_err'][2]):.2f})"]
+        c += [cell(r[m]["delta"][j], r[m]["err"][j]) for m in ("survey", "ours") for j in (3, 4)] + [cell(M[k]["median"][2], M[k]["sd"][2], "")]
         rows.append(" & ".join(c) + r" \\")
     return "\n".join(rows)
 
@@ -442,7 +449,7 @@ ALLOWED = [
     r"Stripe~?82", r"DR\d", r"BP3M", r"\bE1\b", r"SHA-256", r"SN~?\d+\w*", r"J\d{4,6}[.\d]*(\$-\$|\$\+\$|\+)\d+[.\d]*", r"(20(12|14)|2005\.0)",
     r"\\citep?(\[[^\]]*\])*\{[^}]*\}", r"\\(ref|label|eqref)\{[^}]*\}", r"\\(texttt|url|includegraphics|plotone|input|tableinput)\{[^}]*\}", r"\d\\times\d",
     r"yr\$?\^\{-1\}", r"\$?1/e\$?", r"1\\sigma", r"\$?-?\$?3/2\$?", r"tan ?z ?= ?1", r"68\.3\\%", r"95\.4\\%", r"\$[15]'\$", r"which is 1 if",
-    r"(90|1)\\% of the (exposures|predictions)", r"95\\% ranges?", r"below 10~mas", r"\$?(\d+<)?[Gr]\$? ?([<>]|between) ?\d+(\.\d)?( and \d+(\.\d)?)?", r"(\})?[<>]\d(\.\d)?\$",
+    r"(90|1)\\% of the (exposures|predictions)", r"95\\% ranges?", r"68\\% and 95\\% of the posterior", r"68\\% interval", r"below 10~mas", r"\$?(\d+<)?[Gr]\$? ?([<>]|between) ?\d+(\.\d)?( and \d+(\.\d)?)?", r"(\})?[<>]\d(\.\d)?\$",
     rf"([Ff]rom |[Ww]ith |up to |with more than about |fewer than |[Bb]y |of |for )?\d+ (to \d+ )?(or more )?{STARS}", r"(from|with) \d+ to \d+", r"[Bb]y 20 it is", r"with 20[.,]", r"and 40 are better", r"up to 40", r"with 40 exposures", r"twenty",
     r"Rubin's visits are about 30~s long",
 ]

@@ -33,7 +33,7 @@ for part in "$@"; do
       both learn conventional fixed rivals
       both score color motions
       WORKERS=$W $py experiments/sdss/run.py pool refraction by_color
-      WORKERS=$W $py experiments/sdss/dwarfs.py fit few
+      WORKERS=$W $py experiments/sdss/dwarfs.py fit few && WORKERS=$W $py experiments/sdss/posterior.py
       WORKERS=$W $py experiments/sdss/example.py distortion five
       WORKERS=$W $py experiments/sdss/sensitivity.py && $py experiments/sdss/sensitivity.py join ;;
     decam)

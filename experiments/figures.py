@@ -1,6 +1,6 @@
 """The paper's figures, from the result files in experiments/results and nothing else.
 
-  python experiments/figures.py [name ...]     sims five distortion refraction color fewstar dwarf tracks dwarfs blind dense; all of them by default
+  python experiments/figures.py [name ...]     sims five distortion refraction color fewstar dwarf tracks corner corners dwarfs blind dense; all of them by default
 Writes PDFs to the manuscript's figures folder (PYBAST_FIGURES, default ~/MyPapers/astrometry-paper/figs).
 """
 
@@ -418,6 +418,110 @@ def tracks(stars=("2651505207011569152", "2654423998066862464", "265341433715446
     save(fig, "tracks")
 
 
+def _corner(axes, r, names, contours=(0.6827, 0.9545)):
+    """Corner plot of posterior samples: 68% and 95% regions, marginal distributions, DR4 (orange) and the least-squares solution (dashed)."""
+    from scipy.stats import gaussian_kde
+
+    X, dr4, ls, V = (np.array(r[k]) for k in ("samples", "dr4", "least_squares", "least_squares_cov"))
+    use = [("east", "north", "parallax", "pmra", "pmdec").index(n) for n in names]
+    lim = {i: (r["median"][i] - 3.4 * r["sd"][i], r["median"][i] + 3.4 * r["sd"][i]) for i in use}
+    fill = LinearSegmentedColormap.from_list("posterior", ["#cfe2f9", "#6aa7ea"])
+    n = len(use)
+    for a, i in enumerate(use):
+        for b, j in enumerate(use):
+            ax = axes[a][b]
+            if b > a:
+                ax.set_visible(False)
+                continue
+            ax.set_xlim(lim[j])
+            ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(3, prune="both"))
+            ax.tick_params(length=2, labelsize=7.2)
+            if a == b:
+                ax.hist(X[:, i], np.linspace(*lim[i], 26), density=True, color="#cfe2f9", ec="none")
+                g = np.linspace(*lim[i], 200)
+                ax.plot(g, gaussian_kde(X[:, i])(g), color=BLUE, lw=1.3)
+                ax.plot(g, np.exp(-0.5 * (g - ls[i]) ** 2 / V[i, i]) / np.sqrt(2 * np.pi * V[i, i]), color=INK, lw=0.8, ls=(0, (3, 2)))
+                ax.set_yticks([])
+                ax.spines["left"].set_visible(False)
+                ax.axvspan(dr4[i] - r["dr4_err"][i], dr4[i] + r["dr4_err"][i], color=ORANGE, alpha=0.25, lw=0)
+                ax.axvline(dr4[i], color=ORANGE, lw=1.2)
+            else:
+                ax.set_ylim(lim[i])
+                ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(3, prune="both"))
+                k = gaussian_kde(X[:, [j, i]].T)
+                gx, gy = np.meshgrid(np.linspace(*lim[j], 70), np.linspace(*lim[i], 70))
+                p = k(np.stack([gx.ravel(), gy.ravel()])).reshape(gx.shape)
+                level = np.sort(p.ravel())[::-1]
+                level = [level[np.searchsorted(np.cumsum(level) / level.sum(), c)] for c in contours][::-1]
+                ax.contourf(gx, gy, p, [*level, p.max()], cmap=fill)
+                ax.contour(gx, gy, p, level, colors=BLUE, linewidths=0.9)
+                w, U = np.linalg.eigh(V[np.ix_([j, i], [j, i])])
+                for c in contours:
+                    s = np.sqrt(-2 * np.log(1 - c))
+                    ax.add_patch(Ellipse(ls[[j, i]], *(2 * s * np.sqrt(w[::-1])), angle=np.degrees(np.arctan2(U[1, 1], U[0, 1])), fc="none", ec=INK, lw=0.7, ls=(0, (3, 2)), zorder=3))
+                ax.axvline(dr4[j], color=ORANGE, lw=0.8, zorder=4), ax.axhline(dr4[i], color=ORANGE, lw=0.8, zorder=4)
+                ax.plot(dr4[j], dr4[i], marker="s", ms=4, color=ORANGE, mec="white", mew=0.5, zorder=5)
+                ax.spines[["top", "right"]].set_visible(True)
+            if a < n - 1:
+                ax.set_xticklabels([])
+            if b > 0 or a == 0:
+                ax.set_yticklabels([])
+
+
+CORNER = {"east": "$\\Delta{\\alpha*}$ (mas)", "north": "$\\Delta\\delta$ (mas)", "parallax": "$\\varpi$ (mas)", "pmra": "$\\mu_{\\alpha*}$ (mas yr$^{-1}$)", "pmdec": "$\\mu_\\delta$ (mas yr$^{-1}$)"}
+
+
+def corner():
+    """What the SDSS epochs of one white dwarf say about its position, parallax and motion, and the parallaxes of all ten against DR4."""
+    d = result("sdss/dwarfs_posterior")
+    star, d = d["shown"], d["stars"]
+    r, names = d[star], list(CORNER)
+    fig, ax = plt.subplots(5, 5, figsize=(FULL, 6.5), gridspec_kw=dict(left=0.085, right=0.99, top=0.965, bottom=0.075, hspace=0.07, wspace=0.07))
+    _corner(ax, r, names)
+    for i, n in enumerate(names):
+        ax[4, i].set_xlabel(CORNER[n], fontsize=8.5)
+        if i:
+            ax[i, 0].set_ylabel(CORNER[n], fontsize=8.5)
+        ax[i, i].set_title(f"${round(r['median'][i], 1) + 0.0:.1f}^{{+{r['plus'][i]:.1f}}}_{{-{r['minus'][i]:.1f}}}$", fontsize=8.5, pad=3)
+    fig.align_ylabels(ax[1:, 0]), fig.align_xlabels(ax[4])
+    # all ten parallaxes
+    a = fig.add_axes([0.63, 0.625, 0.355, 0.335])
+    a.plot([-2, 23], [-2, 23], color=INK, lw=0.7, zorder=1)
+    for k, q in d.items():
+        x, y = q["dr4"][2], q["median"][2]
+        mine = k == star
+        a.errorbar(x, y, xerr=q["dr4_err"][2], yerr=[[q["minus"][2]], [q["plus"][2]]], color=BLUE, marker="o", ms=5 if mine else 4, mec=INK if mine else "white", mew=0.9 if mine else 0.5, elinewidth=1.1 if q["sd"][2] < 10 else 0.6, alpha=1 if q["sd"][2] < 10 else 0.5, zorder=3 if q["sd"][2] < 10 else 2)
+    a.annotate(f"{r['name'][:5]}{r['name'][10:15]}".replace("-", "$-$"), (r["dr4"][2], r["median"][2]), xytext=(-6, 4), textcoords="offset points", ha="right", va="bottom", fontsize=7.8)
+    a.set_xlim(0, 22), a.set_ylim(-19, 36)
+    a.set_xlabel("Parallax in Gaia DR4 (mas)", fontsize=8.5), a.set_ylabel("Parallax from SDSS alone (mas)", fontsize=8.5)
+    a.grid(color=GRID, lw=0.5), a.set_axisbelow(True)
+    key = [matplotlib.patches.Patch(fc="#9cc4f4", ec=BLUE, lw=0.9, label="SDSS epochs, MCMC: 68% and 95%"), plt.Line2D([], [], color=INK, lw=0.8, ls=(0, (3, 2)), label="same, least squares"), plt.Line2D([], [], color=ORANGE, lw=1.2, marker="s", ms=4, mec="white", mew=0.5, label="Gaia DR4")]
+    fig.legend(handles=key, loc="upper left", bbox_to_anchor=(0.285, 0.975), fontsize=7.8, handlelength=1.8)
+    save(fig, "corner")
+
+
+def corners():
+    """The same for all ten, parallax and proper motion only. Not in the paper; kept beside the results."""
+    d = result("sdss/dwarfs_posterior")["stars"]
+    fig = plt.figure(figsize=(12.5, 5.9))
+    outer = fig.add_gridspec(2, 5, left=0.045, right=0.995, top=0.935, bottom=0.075, hspace=0.36, wspace=0.27)
+    names = ("parallax", "pmra", "pmdec")
+    for q, r in enumerate(d.values()):
+        ax = outer[q // 5, q % 5].subgridspec(3, 3, hspace=0.08, wspace=0.08).subplots()
+        _corner(ax, r, names)
+        for i, n in enumerate(names):
+            ax[2, i].set_xlabel(CORNER[n], fontsize=7)
+            if i:
+                ax[i, 0].set_ylabel(CORNER[n], fontsize=7)
+            for j in range(3):
+                ax[i, j].tick_params(labelsize=6)
+        ax[0, 0].text(1.15, 0.98, f"{r['name'][:5]}{r['name'][10:15]}, $G={r['G']:.1f}$".replace("-", "$-$") + f"\n$\\varpi={r['median'][2]:.1f}^{{+{r['plus'][2]:.1f}}}_{{-{r['minus'][2]:.1f}}}$ mas\nDR4: ${r['dr4'][2]:.2f}\\pm{r['dr4_err'][2]:.2f}$", transform=ax[0, 0].transAxes, va="top", fontsize=8)
+    fig.savefig(RESULTS / "sdss" / "dwarfs_corners.pdf")
+    fig.savefig(OUT / "corners.png", dpi=150)
+    plt.close(fig)
+    print(RESULTS / "sdss" / "dwarfs_corners.pdf")
+
+
 def dwarfs():
     """All ten white dwarfs: proper motions minus DR4's by method, and what five reference stars per image give."""
     d, few = result("sdss/dwarfs"), result("sdss/dwarfs_few")["summary"]
@@ -531,7 +635,7 @@ def dense():
     save(fig, "dense")
 
 
-ALL = (sims, five, distortion, refraction, color, fewstar, dwarf, tracks, dwarfs, blind, dense)
+ALL = (sims, five, distortion, refraction, color, fewstar, dwarf, tracks, corner, corners, dwarfs, blind, dense)
 
 if __name__ == "__main__":
     for f in ALL:

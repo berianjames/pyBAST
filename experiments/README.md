@@ -33,6 +33,7 @@ into the text. `paper.py` refuses a value that does not come from a result file.
 | `sdss/run.py` | images; the shared terms (distortion, optics, air) and hyperparameters; the few-star test; four treatments of color; parallaxes and motions against DR4 | `sdss/images`, `refraction`, `refraction_color`, `score*`, `pooled`, `color*`, `motions*` |
 | `sdss/sensitivity.py` | the few-star test with less training, other kernels, outside the reference stars, and with no other images | `sdss/sensitivity*` |
 | `sdss/dwarfs.py` | the ten fast white dwarfs, with eight kinds of tie, and with five reference stars per image | `sdss/dwarfs*` |
+| `sdss/posterior.py` | parallax, position and motion of the ten white dwarfs by Markov chain Monte Carlo, against DR4 | `sdss/dwarfs_posterior`, `dwarfs_corners.pdf` |
 | `sdss/example.py` | two single images in detail, for figures | `sdss/example_*` |
 | `decam/fetch.py`, `isolate.py`, `check.py` | the DECam stack: pixel positions, clean stars | `decam/facts` |
 | `decam/run.py` | refraction star by star in four bands; the stack solution; single exposures; the few-star and color tests | `decam/` |
