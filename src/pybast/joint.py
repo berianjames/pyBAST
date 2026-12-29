@@ -26,6 +26,8 @@ class Exposure:
     """Stars of one exposure: ``star`` indexes the patch's star list; ``y`` is measured minus nominal position (arcsec).
 
     ``extra`` holds per-star covariates (color, magnitude) with their own marginalised terms in each exposure. Exposures with the same ``group`` (a season, say) share an unknown offset for each star; see Joint's ``group_sd``.
+    ``common`` (N, 2, p) holds the derivatives (mas per unit) of the positions with respect to p terms that all exposures have in common, such as a shift
+    with brightness that grows with hour angle. They are learned in the same fit, from all stars.
     """
 
     star: np.ndarray
@@ -38,6 +40,7 @@ class Exposure:
     amp: float = 1.0
     group: int | None = None
     extra: np.ndarray | None = None
+    common: np.ndarray | None = None
 
 
 def _reduce(e, A):
@@ -60,15 +63,20 @@ def _reduce(e, A):
     Qy = Q @ (np.asarray(e.y).ravel() * 1e3)
     AQ = np.einsum("nai,namb->nimb", A, Q.reshape(n, 2, n, 2))
     M = np.einsum("nimb,mbj->nimj", AQ, A)
-    return M, np.einsum("nai,na->ni", A, Qy.reshape(n, 2))
+    v = np.einsum("nai,na->ni", A, Qy.reshape(n, 2))
+    if e.common is None:
+        return M, v, None
+    T = np.asarray(e.common, float).reshape(2 * n, -1)
+    QT = Q @ T
+    return M, v, (np.einsum("nai,nap->nip", A, QT.reshape(n, 2, -1)), T.T @ QT, T.T @ Qy)
 
 
 @dataclass
 class Equations:
     """What a set of exposures says about its stars, before any prior on them: information matrix and vector in mas and mas/yr.
 
-    Each star has q unknowns: its five parameters, then its offset in each group of exposures, whose prior is already in. ``A`` and ``cols`` are, for each
-    exposure, the derivatives of its positions and the unknowns they belong to."""
+    Each star has q unknowns: its five parameters, then its offset in each group of exposures, whose prior is already in. The p terms that all exposures
+    have in common come after all stars. ``A`` and ``cols`` are, for each exposure, the derivatives of its positions and the unknowns they belong to."""
 
     info: np.ndarray
     rhs: np.ndarray
@@ -76,22 +84,52 @@ class Equations:
     q: int
     A: list
     cols: list
+    p: int = 0
+
+    def _split(self):
+        i = np.arange(self.n)[:, None] * self.q
+        return (i + np.arange(5)).ravel(), np.r_[(i + np.arange(5, self.q)).ravel(), self.q * self.n + np.arange(self.p)].astype(int)
+
+    def reduced(self):
+        """The same information with the stars' offsets in the groups and the common terms integrated out, so that five unknowns per star are left. This is
+        smaller, and gives the same answer, when many priors are tried on the same exposures; the residuals of an exposure can no longer be had from it."""
+        a, b = self._split()
+        if len(b) == 0:
+            return self
+        C = np.linalg.cholesky(self.info[np.ix_(b, b)])
+        W = solve_triangular(C, self.info[np.ix_(b, a)], lower=True, check_finite=False)
+        w = solve_triangular(C, self.rhs[b], lower=True, check_finite=False)
+        return Equations(self.info[np.ix_(a, a)] - W.T @ W, self.rhs[a] - W.T @ w, self.n, 5, None, None)
+
+    def common_terms(self, prior_mean, prior_cov):
+        """The terms that all exposures have in common, and their covariance, given a prior for every star as for :class:`Joint`."""
+        a, b = self._split()
+        P = np.linalg.inv(np.asarray(prior_cov, float))
+        L, h, i = self.info.copy(), self.rhs.copy(), a.reshape(self.n, 5)
+        L[i[:, :, None], i[:, None, :]] += P
+        h[i] += np.einsum("sij,sj->si", P, np.asarray(prior_mean, float))
+        o, c = np.r_[a, b[: len(b) - self.p]], b[len(b) - self.p :]
+        C = np.linalg.cholesky(L[np.ix_(o, o)])
+        W, w = (solve_triangular(C, x, lower=True, check_finite=False) for x in (L[np.ix_(o, c)], h[o]))
+        V = np.linalg.inv(L[np.ix_(c, c)] - W.T @ W)
+        return V @ (h[c] - W.T @ w), V
 
 
-def normal_equations(ra, dec, exposures, mjd0=MJD_J2016, threads=8, group_sd=0.0):
-    """Plate terms and distortion of every exposure integrated out. Arguments as for :class:`Joint`."""
+def normal_equations(ra, dec, exposures, mjd0=MJD_J2016, threads=8, group_sd=0.0, common_sd=100.0):
+    """Plate terms and distortion of every exposure integrated out. Arguments as for :class:`Joint`; ``common_sd`` is a wide prior on the common terms."""
     ra, dec = np.asarray(ra, float), np.asarray(dec, float)
     s = len(ra)
     group_sd = np.broadcast_to(np.asarray(group_sd, float), (s,))
     g = (1 + max((e.group for e in exposures if e.group is not None), default=-1)) if (group_sd > 0).any() else 0
-    q = 5 + 2 * g
+    q, p = 5 + 2 * g, max((np.shape(e.common)[-1] for e in exposures if e.common is not None), default=0)
     for i, e in enumerate(exposures):
         if len(np.unique(e.star)) != len(e.star):
             raise ValueError(f"exposure {i} lists a star more than once; keep one detection per star")
-    info, rhs, cols = np.zeros((q * s, q * s)), np.zeros(q * s), []
+    info, rhs, cols, last = np.zeros((q * s + p, q * s + p)), np.zeros(q * s + p), [], q * s + np.arange(p)
     if g:
         i = (np.arange(s)[:, None] * q + np.arange(5, q)).ravel()
         info[i, i] = np.repeat(np.maximum(group_sd, 1e-4) ** -2.0, q - 5)
+    info[last, last] = common_sd**-2.0
     A = [motion_design(ra[e.star], dec[e.star], np.full(len(e.star), e.mjd), mjd0) for e in exposures]
     for i, e in enumerate(exposures):  # columns of each exposure's unknowns: the five parameters, and the star's offset in its group
         c = np.arange(5)
@@ -100,10 +138,16 @@ def normal_equations(ra, dec, exposures, mjd0=MJD_J2016, threads=8, group_sd=0.0
             c = np.r_[c, 5 + 2 * e.group, 6 + 2 * e.group]
         cols.append((e.star[:, None] * q + c).ravel())
     with ThreadPoolExecutor(threads) as ex:
-        for c, (M, v) in zip(cols, ex.map(_reduce, exposures, A), strict=True):
+        for c, (M, v, common) in zip(cols, ex.map(_reduce, exposures, A), strict=True):
             info[np.ix_(c, c)] += M.reshape(len(c), len(c))
             rhs[c] += v.ravel()
-    return Equations(info, rhs, s, q, A, cols)
+            if common is not None:
+                X, Y, y = common
+                info[np.ix_(c, last)] += X.reshape(len(c), p)
+                info[np.ix_(last, c)] += X.reshape(len(c), p).T
+                info[np.ix_(last, last)] += Y
+                rhs[last] += y
+    return Equations(info, rhs, s, q, A, cols, p)
 
 
 class Joint:
@@ -129,6 +173,8 @@ class Joint:
         return self
 
     def _solve(self, eq, prior_mean, prior_cov):
+        if eq.p:
+            eq = eq.reduced()
         s, q = self.n, self.q = eq.n, eq.q
         self.A, self._cols = eq.A, eq.cols
         P, i = np.linalg.inv(np.asarray(prior_cov, float)), np.arange(s)[:, None] * q + np.arange(5)

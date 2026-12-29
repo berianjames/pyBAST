@@ -74,6 +74,34 @@ def test_the_same_equations_with_another_prior():
         a, b = Joint(ra, dec, ex, np.ones((n, 5)), c, T0, group_sd=2.0), Joint.from_equations(eq, np.ones((n, 5)), c)
         assert np.allclose(a.par, b.par) and np.allclose(a.covariance(), b.covariance())
     assert (eq.info == before).all()
+    small = eq.reduced()  # the offsets in each group are integrated out
+    a, b = Joint.from_equations(eq, np.ones((n, 5)), cov), Joint.from_equations(small, np.ones((n, 5)), cov)
+    assert small.info.shape == (5 * n, 5 * n) and np.allclose(a.par, b.par) and np.allclose(a.covariance(), b.covariance())
+    assert small.reduced() is small
+
+
+def test_terms_that_all_exposures_share_are_learned_from_all_stars():
+    """A shift with brightness that follows the hour angle, which follows the season: without it, parallaxes are wrong."""
+    rng = np.random.default_rng(2)
+    n, h, c = 40, Hyper(amp=(1e-9, 1e-9), jitter=(0.003, 0.003)), np.array([4.0, -2.0])
+    pos, m = rng.uniform(-300, 300, (n, 2)), rng.uniform(-1, 1, n)
+    ra, dec = geometry.deproject(pos, 8.0, -43.0)
+    phi = rng.normal(size=(n, 5)) * [30, 30, 1, 8, 8]
+    ex, bare = [], []
+    for _ in range(300):
+        day = rng.uniform(0, 160)
+        t, tilt = 56900.0 + 365.25 * rng.integers(0, 5) + day, (day - 80) / 80 + rng.normal(0, 0.4)
+        A, T = geometry.motion_design(ra, dec, np.full(n, t), T0), np.zeros((n, 2, 2))
+        T[:, 0] = tilt * np.c_[m, m**2]
+        y = (np.einsum("nij,nj->ni", A, phi) + T @ c) / 1e3 + np.c_[np.ones(n), pos / 300] @ rng.normal(0, 0.03, (3, 2)) + rng.normal(0, 0.006, (n, 2))
+        ex.append(Exposure(np.arange(n), pos, y, 0.005**2, t, h, common=T)), bare.append(Exposure(np.arange(n), pos, y, 0.005**2, t, h))
+    known = np.arange(n) < 12
+    mean, cov = np.where(known[:, None], phi, 0.0), np.where(known[:, None, None], 0.05**2 * np.eye(5), np.diag(np.square([300.0, 300.0, 5.0, 30.0, 30.0])))
+    eq = normal_equations(ra, dec, ex, T0)
+    v, V = eq.common_terms(mean, cov)
+    assert (np.abs(v - c) < 4 * np.sqrt(np.diag(V))).all() and np.sqrt(np.diag(V)).max() < 0.5
+    z = [np.sqrt(np.mean((J.par - phi)[~known][:, 2] ** 2 / J.covariance()[~known][:, 2, 2])) for J in (Joint(ra, dec, ex, mean, cov, T0), Joint.from_equations(normal_equations(ra, dec, bare, T0), mean, cov))]
+    assert 0.7 < z[0] < 1.35 and z[1] > 2
 
 
 def test_every_object_gets_its_prior_or_a_reason_not_to_be_used():

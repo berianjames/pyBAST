@@ -222,16 +222,35 @@ def prepare(seed=3):
 
 
 RED = 2.0  # g-i of the reddest stars whose refraction the spectra predict well in g
+TILT, TILT_ZERO = np.array([1.0, 3, 6, 12, 25, 50, 100]), 1  # centroid errors (mas) between which the shift with brightness is linear; where it is zero
+
+
+def brightness(own):
+    """The shift with brightness as a function of a star's centroid error (mas) in the exposure: linear in its logarithm between the values of TILT."""
+    x = np.interp(np.log(np.clip(own, TILT[0], TILT[-1])), np.log(TILT), np.arange(len(TILT)))
+    B = np.clip(1 - np.abs(x[:, None] - np.arange(len(TILT))), 0, None)
+    return np.delete(B, TILT_ZERO, 1)
+
+
+def own_error(e):
+    """Centroid error of each star of an exposure (mas), as the catalog gives it."""
+    return 1e3 * np.sqrt(np.einsum("nii->n", e["Sm"]) / 2)
 
 
 class Shared:
     """The shared terms, for pybast.instrument: for each CCD and band the shift with color (constant and linear across the CCD) and with magnitude,
-    each along both axes; and the refraction. air: "one" strength for all bands, "bands" (one for each), or "none"; optics: with color terms or not;
-    red: with a correction to the prediction for the reddest stars in g, in proportion to g-i beyond RED."""
+    each along both axes; a shift with brightness toward the zenith, in proportion to tan z; and the refraction. air: "one" strength for all bands,
+    "bands" (one for each), or "none"; optics: with color terms or not; red: with a correction to the prediction for the reddest stars in g, in
+    proportion to g-i beyond RED.
+
+    The shift with brightness is no matter of the air: it is the same in all bands. An isophotal centroid moves with the height of the star above the
+    isophote if the image is lopsided, and how lopsided it is changes with the hour angle. It depends on the star's signal in the exposure, for which its
+    centroid error stands. Since the hour angle follows the season, a stack without this term gives faint stars false parallaxes; see whole.py."""
 
     def __init__(self, air="bands", optics=True, red=True):
         self.air, self.optics, self.red = {"none": 0, "one": 1, "bands": 4}[air], optics, red and air != "none"
-        self.first = self.air * (1 + self.red)
+        self.tilt = self.air * (1 + self.red)  # where the terms of the shift with brightness begin
+        self.first = self.tilt + len(TILT) - 1
         self.m = 2 + 3 * optics
         self.n = self.first + 16 * self.m
 
@@ -239,16 +258,18 @@ class Shared:
         n, a, m, b = len(im["k"]), (1 + self.red) * (self.air > 0), self.m, BANDS.index(im["band"])
         k, det = 1e-3 * im["k"], (im["pix"] - [1024, 2048]) / 2048
         B = np.c_[im["bright"], k, k[:, None] * det][:, :m]
-        D = np.zeros((n, 2, a + 2 * m))
+        t = len(TILT) - 1
+        D = np.zeros((n, 2, a + t + 2 * m))
         for i, x in enumerate((im["k"], 10 * im["red"] * (b == 0))[:a]):  # the second in units of 10 mas per magnitude
             D[:, :, i] = refraction.shift(x, im["tanz"], im["q"])
-        D[:, 0, a : a + m] = D[:, 1, a + m :] = B
+        D[:, :, a : a + t] = np.stack([refraction.shift(x, im["tanz"], im["q"]) for x in brightness(im["own"]).T], -1)
+        D[:, 0, a + t : a + t + m] = D[:, 1, a + t + m :] = B
         mine = np.arange(a) * self.air + (b if self.air == 4 else 0)
-        return np.r_[mine, self.first + 2 * m * (2 * b + (im["ccd"] == 35)) + np.arange(2 * m)], D
+        return np.r_[mine, self.tilt + np.arange(t), self.first + 2 * m * (2 * b + (im["ccd"] == 35)) + np.arange(2 * m)], D
 
     def prior(self):
         """Wide but proper: some CCDs and bands have few bright stars. In arcsec for the magnitude terms; the color terms are in units of tan z."""
-        return np.zeros(self.n), np.r_[np.full(self.air, INF), np.full(self.air * self.red, 3.0), np.tile(np.r_[0.02, 0.02, np.full(3 * self.optics, 0.5)], 16)]
+        return np.zeros(self.n), np.r_[np.full(self.air, INF), np.full(self.air * self.red, 3.0), np.full(len(TILT) - 1, 20.0), np.tile(np.r_[0.02, 0.02, np.full(3 * self.optics, 0.5)], 16)]
 
 
 FREE = ("amp", "scale", "jitter", "amp_spread", "err_scale", "extra_sd")  # the affine is free in every exposure
@@ -260,7 +281,7 @@ def known_images(d, exposures=None):
     out = []
     for e in d["exposures"] if exposures is None else exposures:
         p, u, S, k, z = reference(e, d["ra"], d["dec"], d["prior"], d["known"])
-        out.append(dict(xy=p, u=u, S=S, Sk=e["Sk"][k], extra=z, bright=z[:, 1:], k=e["k"][k], red=e["red"][k], pix=e["pix"][k], tanz=e["tanz"], q=e["q"], band=e["band"], ccd=e["ccd"], group=e["night"]))
+        out.append(dict(xy=p, u=u, S=S, Sk=e["Sk"][k], extra=z, bright=z[:, 1:], own=own_error(e)[k], k=e["k"][k], red=e["red"][k], pix=e["pix"][k], tanz=e["tanz"], q=e["q"], band=e["band"], ccd=e["ccd"], group=e["night"]))
     return out
 
 
@@ -268,17 +289,18 @@ def learn_instrument(images, design, start=START, free=FREE, n_hyper=80, rounds=
     return instrument.learn(images, design, design.n, start, free=free, prior=design.prior(), n_hyper=n_hyper, rounds=rounds, workers=WORKERS, maxiter=30)
 
 
-def load(corrected=True):
-    """The stack; with ``corrected``, once the instrument is known, the shared terms are taken out of the measured positions."""
+def load(corrected=True, shared="shared"):
+    """The stack; with ``corrected``, once the instrument is known, the shared terms are taken out of the measured positions. ``shared`` says which: as
+    learned from the known Gaia stars, or "shared, all stars", where whole.py has learned the shift with brightness from all stars of the stack."""
     d = pickle.load(open(DATA / "stack.pkl", "rb"))
     d["known"] = d["gaia"] & ~d["withheld"]
     d["prior"] = d["cov"].copy()
     d["prior"][~d["known"]] = WIDE
     if corrected:
         H = pickle.load(open(DATA / "hyper.pkl", "rb"))
-        inst = instrument.Instrument(Shared("bands"), H["matern32"], *H["shared"])
+        inst = instrument.Instrument(Shared("bands"), H["matern32"], *H[shared])
         for e in d["exposures"]:
-            e["y"] = e["y"] + inst.mean(dict(e, bright=e["extra"][:, 1:]))  # y is measured minus nominal, the shared terms are the opposite
+            e["y"] = e["y"] + inst.mean(dict(e, bright=e["extra"][:, 1:], own=own_error(e)))  # y is measured minus nominal, the shared terms are the opposite
     return d
 
 
@@ -337,7 +359,10 @@ def refraction_test(min_exposures=60, clip=4.0):
                              points=dict(predicted=pred, predicted_err=perr, measured=meas - np.average(meas - pred, weights=1 / (merr**2 + 1)), measured_err=merr, g_i=color, G=G))
             print(f"{band}: measured against predicted, slope {out[band]['slope']:.3f} ± {out[band]['slope_se']:.3f} over {len(v)} stars; {out[band]['per_mag']:.1f} ± {out[band]['per_mag_se']:.1f} mas per mag of g-i, predicted {out[band]['per_mag_predicted']:.1f}; one fit to all exposures {inst.theta[b]:.3f} ± {inst.cov[b, b] ** 0.5:.3f}", flush=True)
     z = np.array([[x["tanz"] * np.sin(x["q"]), x["tanz"] * np.cos(x["q"])] for x in X])
-    record.save("decam/refraction", dict(bands=out, without_optics=alone, zenith_east=[z[:, 0].min(), z[:, 0].max()], zenith_north=[z[:, 1].min(), z[:, 1].max()], extra_sd=inst.hyper.extra_sd[0], exposures=len(X)), [DATA / "stack.pkl"], dict(SETTINGS, min_exposures=min_exposures, clip=clip))
+    at = bands.tilt + np.arange(len(TILT) - 1)
+    tilt = inst.theta[at]  # how far the measured position lies toward the zenith from that of a star with TILT_ZERO
+    print("shift with brightness toward the zenith, mas at tan z = 1, by centroid error: " + "  ".join(f"{a:.0f} mas: {v:+.1f}±{e:.1f}" for a, v, e in zip(np.delete(TILT, TILT_ZERO), tilt, np.sqrt(np.diag(inst.cov)[at]), strict=True)))
+    record.save("decam/refraction", dict(bands=out, without_optics=alone, zenith_east=[z[:, 0].min(), z[:, 0].max()], zenith_north=[z[:, 1].min(), z[:, 1].max()], extra_sd=inst.hyper.extra_sd[0], exposures=len(X), tilt=dict(error=np.delete(TILT, TILT_ZERO), zero=TILT[TILT_ZERO], shift=tilt, se=np.sqrt(np.diag(inst.cov)[at]))), [DATA / "stack.pkl"], dict(SETTINGS, min_exposures=min_exposures, clip=clip))
 
 
 def learn_hyper():
@@ -441,11 +466,11 @@ def few_frames(treatment=None, band=None):
             continue
         p = (e["pix"] - [1024, 2048]) @ J[e["ccd"]].T + e["static"]
         u = e["p"] - e["y"] - p
-        F.append(dict(xy=p[g], u=u[g] - np.median(u[g], 0), S=(e["S"] + _gaia_error(e, d))[g], extra=e["extra"][g], bright=e["extra"][g][:, 1:], k=e["k"][g], red=e["red"][g], pix=e["pix"][g], tanz=e["tanz"], q=e["q"], band=e["band"], ccd=e["ccd"], group=e["night"], G=d["G"][s][g], color=d["color"][s][g], star=d["ids"][s][g],
+        F.append(dict(xy=p[g], u=u[g] - np.median(u[g], 0), S=(e["S"] + _gaia_error(e, d))[g], extra=e["extra"][g], bright=e["extra"][g][:, 1:], own=own_error(e)[g], k=e["k"][g], red=e["red"][g], pix=e["pix"][g], tanz=e["tanz"], q=e["q"], band=e["band"], ccd=e["ccd"], group=e["night"], G=d["G"][s][g], color=d["color"][s][g], star=d["ids"][s][g],
                       ref=d["known"][s][g], target=d["withheld"][s][g], field=e["night"], center=np.zeros(2), mjd=e["mjd"]))
     train, design = [f for f in F if f["field"] % 2 == 0], Shared(how[0], how[1])
     covariates = slice(None) if how[2] else slice(1, None)
-    pick = lambda f: {**f, **{k: f[k][f["ref"]] for k in ("xy", "u", "S", "bright", "k", "red", "pix")}, "extra": f["extra"][f["ref"]][:, covariates]}
+    pick = lambda f: {**f, **{k: f[k][f["ref"]] for k in ("xy", "u", "S", "bright", "own", "k", "red", "pix")}, "extra": f["extra"][f["ref"]][:, covariates]}
     # as in the stack, but a few stars also need the prior on the linear plate terms
     start = replace(START, plate_sd=(INF, 0.03), extra_sd=START.extra_sd[covariates])
     if how[2] == 10.0:

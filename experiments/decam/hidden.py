@@ -51,9 +51,10 @@ LOW, HIGH = -0.5, 3.6  # range of g-i in which the population may depend on it
 
 
 @cache
-def field():
-    """The stack of run.py with everything this test needs. Motions are those of DR4, or of the whole stack for stars that Gaia does not have."""
-    d, X = D.load(), pickle.load(open(D.DATA / "solution.pkl", "rb"))
+def field(shared="shared, all stars"):
+    """The stack of run.py with everything this test needs. Motions are those of DR4, or of the whole stack for stars that Gaia does not have. The shift with
+    brightness is taken out as whole.py has learned it from all stars of the stack."""
+    d, X = D.load(shared=shared), pickle.load(open(D.DATA / "solution.pkl", "rb"))
     g, des = pd.read_parquet(D.SPECTRA / "decam_sources.parquet").set_index("source_id"), pd.read_parquet(D.DATA / "stars.parquet").set_index("star")
     s, q = des.loc[d["ids"]], g.reindex(d["ids"])
     r, gi = s.r.fillna(pd.Series(d["mag"], index=d["ids"])).to_numpy(float), (s.g - s.i).fillna(s.color).to_numpy(float)
