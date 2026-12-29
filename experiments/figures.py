@@ -1,6 +1,6 @@
 """The paper's figures, from the result files in experiments/results and nothing else.
 
-  python experiments/figures.py [name ...]     sims five distortion refraction color fewstar dwarf tracks corner corners dwarfs blind dense; all of them by default
+  python experiments/figures.py [name ...]     sims five distortion refraction color fewstar dwarf tracks corner corners traditional dwarfs blind dense; all of them by default
 Writes PDFs to the manuscript's figures folder (PYBAST_FIGURES, default ~/MyPapers/astrometry-paper/figs).
 """
 
@@ -39,6 +39,7 @@ plt.rcParams.update({"font.family": "STIXGeneral", "mathtext.fontset": "stix", "
 
 
 BLUE, GREEN, VIOLET, ORANGE, YELLOW = "#257de0", "#00b894", "#6a4ce2", "#f47230", "#f2a600"
+CRIMSON = "#c23b6b"  # for a second posterior over the blue one; violet is too close to blue there
 HUE = LinearSegmentedColormap.from_list("one hue", ["#f2f7fe", "#9cc4f4", "#257de0", "#12417a", "#08203d"])
 TIME = LinearSegmentedColormap.from_list("time", ["#f2a600", "#f47230", "#c23b6b", "#6a4ce2", "#1f4fa8"])  # early to late, light to dark
 
@@ -417,15 +418,28 @@ def tracks(stars=("2651505207011569152", "2654423998066862464", "265341433715446
     save(fig, "tracks")
 
 
-def _corner(axes, r, names, contours=(0.6827, 0.9545)):
-    """Corner plot of posterior samples: 68% and 95% regions, marginal distributions, DR4 (orange) and the least-squares solution (dashed)."""
+def _density(X, limits, contours):
+    """Smoothed density of samples (N, 2) on a grid, and the levels that enclose these fractions of it, from the lowest up."""
     from scipy.stats import gaussian_kde
 
-    X, dr4, ls, V = (np.array(r[k]) for k in ("samples", "dr4", "least_squares", "least_squares_cov"))
+    gx, gy = np.meshgrid(*(np.linspace(*v, 70) for v in limits))
+    p = gaussian_kde(X.T)(np.stack([gx.ravel(), gy.ravel()])).reshape(gx.shape)
+    level = np.sort(p.ravel())[::-1]
+    return gx, gy, p, [level[np.searchsorted(np.cumsum(level) / level.sum(), c)] for c in contours][::-1]
+
+
+def _corner(axes, r, names, contours=(0.6827, 0.9545), other=None, lim=None):
+    """Corner plot of posterior samples: 68% and 95% regions, marginal distributions, DR4 (orange) and the least-squares solution (dashed). With
+    ``other``, a second posterior is drawn over it in crimson, and the dashed curves are the least-squares solution of that one."""
+    from scipy.stats import gaussian_kde
+
+    X, dr4 = (np.array(r[k]) for k in ("samples", "dr4"))
+    ls, V = (np.array((other or r)[k]) for k in ("least_squares", "least_squares_cov"))
     use = [("east", "north", "parallax", "pmra", "pmdec").index(n) for n in names]
-    lim = {i: (r["median"][i] - 3.4 * r["sd"][i], r["median"][i] + 3.4 * r["sd"][i]) for i in use}
+    if lim is None:
+        lim = {i: (min(q["median"][i] - 3.4 * q["sd"][i] for q in (r, other or r)), max(q["median"][i] + 3.4 * q["sd"][i] for q in (r, other or r))) for i in use}
     fill = LinearSegmentedColormap.from_list("posterior", ["#cfe2f9", "#6aa7ea"])
-    n = len(use)
+    n, dash = len(use), CRIMSON if other else INK
     for a, i in enumerate(use):
         for b, j in enumerate(use):
             ax = axes[a][b]
@@ -439,7 +453,9 @@ def _corner(axes, r, names, contours=(0.6827, 0.9545)):
                 ax.hist(X[:, i], np.linspace(*lim[i], 26), density=True, color="#cfe2f9", ec="none")
                 g = np.linspace(*lim[i], 200)
                 ax.plot(g, gaussian_kde(X[:, i])(g), color=BLUE, lw=1.3)
-                ax.plot(g, np.exp(-0.5 * (g - ls[i]) ** 2 / V[i, i]) / np.sqrt(2 * np.pi * V[i, i]), color=INK, lw=0.8, ls=(0, (3, 2)))
+                if other:
+                    ax.plot(g, gaussian_kde(np.array(other["samples"])[:, i])(g), color=CRIMSON, lw=1.3)
+                ax.plot(g, np.exp(-0.5 * (g - ls[i]) ** 2 / V[i, i]) / np.sqrt(2 * np.pi * V[i, i]), color=dash, lw=0.8, ls=(0, (3, 2)))
                 ax.set_yticks([])
                 ax.spines["left"].set_visible(False)
                 ax.axvspan(dr4[i] - r["dr4_err"][i], dr4[i] + r["dr4_err"][i], color=ORANGE, alpha=0.25, lw=0)
@@ -447,17 +463,17 @@ def _corner(axes, r, names, contours=(0.6827, 0.9545)):
             else:
                 ax.set_ylim(lim[i])
                 ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(3, prune="both"))
-                k = gaussian_kde(X[:, [j, i]].T)
-                gx, gy = np.meshgrid(np.linspace(*lim[j], 70), np.linspace(*lim[i], 70))
-                p = k(np.stack([gx.ravel(), gy.ravel()])).reshape(gx.shape)
-                level = np.sort(p.ravel())[::-1]
-                level = [level[np.searchsorted(np.cumsum(level) / level.sum(), c)] for c in contours][::-1]
+                gx, gy, p, level = _density(X[:, [j, i]], (lim[j], lim[i]), contours)
                 ax.contourf(gx, gy, p, [*level, p.max()], cmap=fill)
                 ax.contour(gx, gy, p, level, colors=BLUE, linewidths=0.9)
-                w, U = np.linalg.eigh(V[np.ix_([j, i], [j, i])])
-                for c in contours:
-                    s = np.sqrt(-2 * np.log(1 - c))
-                    ax.add_patch(Ellipse(ls[[j, i]], *(2 * s * np.sqrt(w[::-1])), angle=np.degrees(np.arctan2(U[1, 1], U[0, 1])), fc="none", ec=INK, lw=0.7, ls=(0, (3, 2)), zorder=3))
+                if other:
+                    gx, gy, p, level = _density(np.array(other["samples"])[:, [j, i]], (lim[j], lim[i]), contours)
+                    ax.contour(gx, gy, p, level, colors=CRIMSON, linewidths=1.0)
+                else:
+                    w, U = np.linalg.eigh(V[np.ix_([j, i], [j, i])])
+                    for c in contours:
+                        s = np.sqrt(-2 * np.log(1 - c))
+                        ax.add_patch(Ellipse(ls[[j, i]], *(2 * s * np.sqrt(w[::-1])), angle=np.degrees(np.arctan2(U[1, 1], U[0, 1])), fc="none", ec=INK, lw=0.7, ls=(0, (3, 2)), zorder=3))
                 ax.axvline(dr4[j], color=ORANGE, lw=0.8, zorder=4), ax.axhline(dr4[i], color=ORANGE, lw=0.8, zorder=4)
                 ax.plot(dr4[j], dr4[i], marker="s", ms=4, color=ORANGE, mec="white", mew=0.5, zorder=5)
                 ax.spines[["top", "right"]].set_visible(True)
@@ -519,6 +535,58 @@ def corners():
     fig.savefig(OUT / "corners.png", dpi=150)
     plt.close(fig)
     print(RESULTS / "sdss" / "dwarfs_corners.pdf")
+
+
+def traditional():
+    """The posterior of one white dwarf with our tie and with an ordinary one that has a single Gaussian error per image: from all reference stars, and
+    from five. And parallax and proper motion of all ten. Not in the paper; kept beside the results."""
+    d, t = result("sdss/dwarfs_posterior"), result("sdss/dwarfs_traditional")
+    star, names = d["shown"], ("parallax", "pmra", "pmdec")
+    n = round(np.median([r["references"] for r in t["stars"]["scatter"].values()]), -1)
+    cases = ((f"All reference stars, about {n:.0f} per image", d["stars"][star], t["stars"]["scatter"][star]), ("Five reference stars per image", t["five"]["ours"], t["five"]["scatter"]))
+    lim = {i: (min(q["median"][i] - 3.2 * q["sd"][i] for c in cases for q in c[1:]), max(q["median"][i] + 3.2 * q["sd"][i] for c in cases for q in c[1:])) for i in (2, 3, 4)}
+    fig = plt.figure(figsize=(FULL, 3.95))
+    outer = fig.add_gridspec(1, 2, left=0.075, right=0.995, top=0.85, bottom=0.115, wspace=0.17)
+    for k, (title, ours, other) in enumerate(cases):
+        ax = outer[k].subgridspec(3, 3, hspace=0.07, wspace=0.07).subplots()
+        _corner(ax, ours, names, other=other, lim=lim)
+        for i, m in enumerate(names):
+            ax[2, i].set_xlabel(CORNER[m], fontsize=8.5)
+            if i:
+                ax[i, 0].set_ylabel(CORNER[m], fontsize=8.5)
+        fig.align_ylabels(ax[1:, 0]), fig.align_xlabels(ax[2])
+        top, x0 = ax[0, 0], ax[0, 0].get_position()
+        fig.text(x0.x0, 0.885, title, fontsize=9.5, va="bottom")
+        rows = [("", "$\\varpi$", "$\\mu_{\\alpha*}$", "$\\mu_\\delta$")] + [(name, *(f"{round(q[v][i], 1) + 0.0:.1f}$\\,\\pm\\,${q[e][i]:.1f}" for i in (2, 3, 4))) for name, q, v, e in (("our tie", ours, "median", "sd"), ("affine fit", other, "median", "sd"), ("DR4", ours, "dr4", "dr4_err"))]
+        for a, row in enumerate(rows):
+            for b, (cell, x) in enumerate(zip(row, (1.12, 2.02, 2.62, 3.2), strict=True)):
+                top.text(x, 0.93 - 0.17 * a, cell.replace("-", "$-$"), transform=top.transAxes, fontsize=7.4, ha="left" if b == 0 else "center", va="baseline")
+    key = [matplotlib.patches.Patch(fc="#9cc4f4", ec=BLUE, lw=0.9, label="our tie"), plt.Line2D([], [], color=CRIMSON, lw=1.3, label="affine fit, one Gaussian error per image"), plt.Line2D([], [], color=CRIMSON, lw=0.8, ls=(0, (3, 2)), label="same, error as quoted"), plt.Line2D([], [], color=ORANGE, lw=1.2, marker="s", ms=4, mec="white", mew=0.5, label="Gaia DR4")]
+    fig.legend(handles=key, loc="upper left", bbox_to_anchor=(0.065, 1.0), ncol=4, fontsize=8.2, handlelength=1.8, columnspacing=1.6)
+    keep(fig, "dwarf_corner_traditional")
+    # all ten
+    fig = plt.figure(figsize=(12.5, 6.1))
+    outer = fig.add_gridspec(2, 5, left=0.045, right=0.995, top=0.9, bottom=0.075, hspace=0.36, wspace=0.27)
+    for q, (k, r) in enumerate(d["stars"].items()):
+        o = t["stars"]["scatter"][k]
+        ax = outer[q // 5, q % 5].subgridspec(3, 3, hspace=0.08, wspace=0.08).subplots()
+        _corner(ax, r, names, other=o)
+        for i, m in enumerate(names):
+            ax[2, i].set_xlabel(CORNER[m], fontsize=7)
+            if i:
+                ax[i, 0].set_ylabel(CORNER[m], fontsize=7)
+            for j in range(3):
+                ax[i, j].tick_params(labelsize=6)
+        ax[0, 0].text(1.12, 1.0, f"{r['name'][:5]}{r['name'][10:15]}".replace("-", "$-$") + f", $G={r['G']:.1f}$\nour tie: $\\varpi={r['median'][2]:.1f}\\pm{r['sd'][2]:.1f}$ mas\naffine fit: ${o['median'][2]:.1f}\\pm{o['sd'][2]:.1f}$\nDR4: ${r['dr4'][2]:.2f}\\pm{r['dr4_err'][2]:.2f}$", transform=ax[0, 0].transAxes, va="top", fontsize=7.8)
+    fig.legend(handles=[key[0], key[1], key[3]], loc="upper left", bbox_to_anchor=(0.035, 1.0), ncol=3, fontsize=9, handlelength=1.8, columnspacing=1.8)
+    keep(fig, "dwarfs_corners_traditional")
+
+
+def keep(fig, name):
+    """A figure that is not in the paper: a PDF beside the results of the SDSS experiments."""
+    fig.savefig(RESULTS / "sdss" / f"{name}.pdf")
+    plt.close(fig)
+    print(RESULTS / "sdss" / f"{name}.pdf")
 
 
 def dwarfs():
@@ -634,7 +702,7 @@ def dense():
     save(fig, "dense")
 
 
-ALL = (sims, five, distortion, refraction, color, fewstar, dwarf, tracks, corner, corners, dwarfs, blind, dense)
+ALL = (sims, five, distortion, refraction, color, fewstar, dwarf, tracks, corner, corners, traditional, dwarfs, blind, dense)
 
 if __name__ == "__main__":
     for f in ALL:

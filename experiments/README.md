@@ -34,7 +34,7 @@ into the text. `paper.py` refuses a value that does not come from a result file.
 | `sdss/sensitivity.py` | the few-star test with less training, other kernels, outside the reference stars, and with no other images | `sdss/sensitivity*` |
 | `sdss/dwarfs.py` | the ten fast white dwarfs, with eight kinds of tie, and with five reference stars per image | `sdss/dwarfs*` |
 | `sdss/posterior.py` | parallax, position and motion of the ten white dwarfs by Markov chain Monte Carlo, against DR4 | `sdss/dwarfs_posterior`, `dwarfs_corners.pdf` |
-| `sdss/traditional.py` | the same posteriors with an ordinary affine fit in place of our tie, and one Gaussian error per image | `sdss/dwarfs_traditional`, `dwarfs_corners_traditional.pdf` |
+| `sdss/traditional.py` | the same posteriors with an ordinary affine fit in place of our tie, and one Gaussian error per image | `sdss/dwarfs_traditional`, `dwarf_corner_traditional.pdf`, `dwarfs_corners_traditional.pdf` |
 | `sdss/example.py` | two single images in detail, for figures | `sdss/example_*` |
 | `decam/fetch.py`, `isolate.py`, `check.py` | the DECam stack: pixel positions, clean stars | `decam/facts` |
 | `decam/run.py` | refraction star by star in four bands; the stack solution; single exposures; the few-star and color tests | `decam/` |
