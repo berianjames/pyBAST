@@ -68,11 +68,14 @@ DR4 as the reference, and compares them with other ways of making a tie.
   same time.
 - Parallaxes of 24,923 stars from SDSS alone have a ratio of 1.01 against DR4. With color terms that do not follow the hour angle, those of red
   stars are wrong by +7.6 mas on average.
+- Reference stars without a Gaia motion are worth using if they are drawn from a population that is learned in the same fit
+  (``pybast.population``). Between two dates 4.3 years apart, DECam then measures the displacement of a star to 12 mas with five Gaia stars in
+  the field, against 26 mas if the others are left out. If they are assumed to be at rest, the frame follows them by 8 mas/yr.
 - The proper motions of ten fast white dwarfs agree with DR4 to 1.3 mas/yr, against 4.3 for the coordinates that SDSS gives. Their
   parallaxes, with errors of 3 to 15 mas from SDSS alone, agree as well.
 
-``experiments/reproduce.sh`` makes every number and figure of the paper, ``experiments/results/`` keeps them with the command and the commit they
-came from, and ``experiments/results/index.tsv`` says where each number in the paper comes from. ``pytest`` runs the tests of the package;
+``experiments/reproduce.sh`` makes every number and figure of the two papers, ``experiments/results/`` keeps them with the command and the commit
+they came from, and ``experiments/results/index.tsv`` says where each number in the papers comes from. ``pytest`` runs the tests of the package;
 ``pytest experiments`` runs those of the experiments.
 
 History

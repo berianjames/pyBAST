@@ -1,7 +1,7 @@
 {
  "made": {
   "command": "python experiments/decam/hidden.py pairs",
-  "commit": "0353b3461741",
+  "commit": "48f7fbbb7628",
   "clean": true,
   "versions": {
    "python": "3.12.15",
@@ -1386,6 +1386,7 @@
  },
  "pairs": 36,
  "gap": 4.255706884360073,
+ "gap_rms": 4.485787098966745,
  "others": 254.0,
  "without_gaia": 177.5,
  "targets": 70.0,

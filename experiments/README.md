@@ -1,9 +1,10 @@
 # Experiments
 
-Everything the paper reports is made here, from public data. The chain is
+Everything the two papers report is made here, from public data. Paper I (`ms.tex`) is about ties with priors on the camera, the air and the
+objects, Paper II (`stacks.tex`) about deep stacks. The chain is
 
 ```
-public archives → */fetch.py → data/ (not in git) → */run.py → results/*.json → paper.py → macros in the manuscript
+public archives → */fetch.py → data/ (not in git) → */run.py → results/*.json → paper.py → macros in the manuscripts
                                                                               → figures.py → figures
 ```
 
@@ -12,15 +13,15 @@ Run all of it, or one part, with `experiments/reproduce.sh data sdss decam simul
 ## Tracing a number
 
 Each file in `results/` starts with a block `made`: the command, the commit, whether the code was exactly that commit (`clean`), the versions of
-Python, NumPy and SciPy, the settings, and the SHA-256 of every file that was read. `results/index.tsv` lists every number in the paper: the
-macro, what is printed, the full value, the result file with the place in it, and the command that made that file. In the manuscript, each line
-of `results.tex` ends with the same source. To follow one number:
+Python, NumPy and SciPy, the settings, and the SHA-256 of every file that was read. `results/index.tsv` lists every number in the papers: the
+macro, what is printed, the full value, the paper that uses it, the result file with the place in it, and the command that made that file. In the
+manuscripts, each line of `results.tex` and `results_stacks.tex` ends with the same source. To follow one number:
 
 ```bash
 rg AirOne experiments/results/index.tsv
 ```
 
-`python experiments/paper.py check` fails if the manuscript and the results disagree, if a macro is not defined, or if a number of our own is typed
+`python experiments/paper.py check` fails if a manuscript and the results disagree, if a macro is not defined, or if a number of our own is typed
 into the text. `paper.py` refuses a value that does not come from a result file.
 
 ## Scripts
@@ -33,12 +34,13 @@ into the text. `paper.py` refuses a value that does not come from a result file.
 | `sdss/run.py` | images; the shared terms (distortion, optics, air) and hyperparameters; the few-star test; four treatments of color; parallaxes and motions against DR4 | `sdss/images`, `refraction`, `refraction_color`, `score*`, `pooled`, `color*`, `motions*` |
 | `sdss/sensitivity.py` | the few-star test with less training, other kernels, outside the reference stars, and with no other images | `sdss/sensitivity*` |
 | `sdss/dwarfs.py` | the ten fast white dwarfs, with eight kinds of tie, and with five reference stars per image | `sdss/dwarfs*` |
-| `sdss/posterior.py` | parallax, position and motion of the ten white dwarfs by Markov chain Monte Carlo, against DR4 | `sdss/dwarfs_posterior`, `dwarfs_corners.pdf` |
-| `sdss/traditional.py` | the same posteriors with an ordinary affine fit in place of our tie, and one Gaussian error per image | `sdss/dwarfs_traditional`, `dwarf_corner_traditional.pdf`, `dwarfs_corners_traditional.pdf` |
+| `sdss/posterior.py` | parallax, position and motion of the ten white dwarfs by Markov chain Monte Carlo, against DR4 | `sdss/dwarfs_posterior`, `dwarf_corner.pdf`, `dwarfs_corners.pdf` |
+| `sdss/traditional.py` | the same posteriors with an ordinary affine fit in place of our tie, and one Gaussian error per image | `sdss/dwarfs_traditional`, `dwarfs_corners_traditional.pdf` |
 | `sdss/example.py` | two single images in detail, for figures | `sdss/example_*` |
 | `decam/fetch.py`, `isolate.py`, `check.py` | the DECam stack: pixel positions, clean stars | `decam/facts` |
 | `decam/run.py` | refraction star by star in four bands; the stack solution; single exposures; the few-star and color tests | `decam/` |
-| `decam/hidden.py` | a field with few Gaia stars, or none: the other stars left out, at rest, with a wide prior, or drawn from a population learned in the same fit | `decam/hidden*` |
+| `decam/hidden.py` | a field with few Gaia stars, or none: the other stars left out, at rest, with a wide prior around zero or around their mean, or drawn from a population learned in the same fit. `pairs` and `population` are for Paper I, `epochs` for Paper II | `decam/hidden*` |
+| `published/ties.py` | published ties of supernovae to images from before the explosion (`published/supernovae.tsv`), and what quoting the scatter does to their errors | `published/` |
 | `dense/` | solutions of a stack (`stacks.py`), noise that epochs share (`noise.py`), simulated Rubin stacks (`simulate_rubin.py`) | `simulations/rubin*` |
 | `simulations/run.py` | few-star ties in three simulated worlds | `simulations/` |
 | `stripe82/` | **the blind test from DR3 to DR4. Frozen: do not edit.** Its README says how to verify it at commit `1b74732` | `stripe82/` |

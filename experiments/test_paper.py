@@ -1,4 +1,4 @@
-"""The results say where they come from, and the manuscript, where it is at hand, says what they say."""
+"""The results say where they come from, and the manuscripts, where they are at hand, say what they say."""
 
 import json
 
@@ -19,8 +19,8 @@ def test_every_result_says_where_it_comes_from(name):
 
 def test_every_source_in_the_index_exists():
     lines = [line.split("\t") for line in (record.RESULTS / "index.tsv").read_text().splitlines()[1:]]
-    assert len(lines) > 200
-    for macro, _, _, sources, command in lines:
+    assert len(lines) > 200 and {p for x in lines for p in x[3].split(", ")} == {name.removesuffix(".tex") for name in paper.PAPERS}
+    for macro, _, _, _, sources, command in lines:
         assert command
         for s in sources.split("; "):
             file, place = s.split(":/")
@@ -30,9 +30,17 @@ def test_every_source_in_the_index_exists():
             assert isinstance(d, (int, float)), macro
 
 
-@pytest.mark.skipif(not (paper.PAPER / "ms.tex").exists(), reason="the manuscript is not here")
-def test_the_manuscript_agrees_with_the_results():
+@pytest.mark.skipif(not paper.manuscripts(), reason="the manuscripts are not here")
+def test_the_manuscripts_agree_with_the_results():
     assert paper.check()
+
+
+def test_a_typed_number_is_noticed(tmp_path, monkeypatch):
+    monkeypatch.setattr(paper, "PAPER", tmp_path)
+    page = "\\label{sec:data} %s \\begin{acknowledgments}"
+    for text, seen in (("The error is 12.3~mas.", 1), ("The error is \\SomeRms~mas with 20 Gaia stars. It was 5~mas in \\citet{Someone}.", 0), ("We used 17 occasions and 4 nights.", 1)):
+        (tmp_path / "ms.tex").write_text(page % text)
+        assert len(paper.typed("ms.tex")) == seen, text
 
 
 def test_a_number_without_a_source_is_refused():

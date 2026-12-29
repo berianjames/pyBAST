@@ -1,11 +1,11 @@
 #!/bin/bash
-# Reproduce every number and figure of the paper from the public data.
+# Reproduce every number and figure of the two papers from the public data.
 #
 #   experiments/reproduce.sh data           fetch and check the data (about 1 GB of traffic; everything is public, no login)
 #   experiments/reproduce.sh sdss           SDSS Stripe 82 against Gaia DR4         about 60 min on 16 cores
 #   experiments/reproduce.sh decam          DECam                                   about 20 min
 #   experiments/reproduce.sh simulations    few-star simulations and Rubin stacks   about 30 min
-#   experiments/reproduce.sh paper          figures, macros and tables of the manuscript, and the check that they agree with the results
+#   experiments/reproduce.sh paper          figures, macros and tables of the manuscripts, and the check that they agree with the results
 #
 # Results go to experiments/results/, each with the command and the commit that made it. WORKERS sets the number of processes. The blind test
 # from DR3 to DR4 cannot be repeated blind; experiments/stripe82/README.md says how to verify it. blind.py only summarizes it.
@@ -46,7 +46,7 @@ for part in "$@"; do
       for seed in 1 2 3 4; do WORKERS=$W $py experiments/dense/simulate_rubin.py 150 $seed; done
       $py experiments/dense/simulate_rubin.py pool 150 ;;
     paper)
-      $py experiments/blind.py
+      $py experiments/blind.py && $py experiments/published/ties.py
       $py experiments/timing.py && $py experiments/manifest.py write
       $py experiments/figures.py && $py experiments/paper.py write && $py experiments/paper.py check ;;
     *) echo "unknown part: $part"; exit 1 ;;

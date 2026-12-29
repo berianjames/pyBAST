@@ -386,13 +386,14 @@ def decam():
         put(f"Stack{w}Ratio", v["ratio"]), put(f"Stack{w}RatioSe", v["ratio_se"]), put(f"Stack{w}Rms", v["rms"]), put(f"Stack{w}Relative", v["relative"]), put(f"Stack{w}RelativeSe", v["relative_se"])
     for k in ("stars", "gaia", "exposures", "withheld", "seasons", "blocks", "nights"):
         put("Stack" + k.title(), m[k], count)
+    put("StackKnown", m["gaia"] - m["withheld"], count)
     put("StackYears", m["years"], "{:.0f}"), put("StackMotions", m["n"], count), put("StackBeyond", m["beyond5"], word), put("NoiseFrac", 100 * m["noise"]["frac"], "{:.0f}"), put("NoiseFloor", m["noise"]["floor"], "{:.1f}")
     return d["table"]
 
 
 KNOWN = {"0": "Zero", "1": "One", "3": "Three", "5": "Five", "10": "Ten", "20": "Twenty", "40": "Forty"}  # stars with a Gaia motion
 TREATED = {"left out": "Out", "at rest": "Rest", "wide": "Wide", "wide, centered": "Centered", "learned": "Learned", "learned, around": "Around"}
-PIXEL = 200.0  # mas, of the Rubin camera
+PIXEL, SEEING = 200.0, 700.0  # mas: a pixel of the Rubin camera; width at half maximum of a typical image
 
 
 def objects():
@@ -410,6 +411,8 @@ def objects():
         put(f"Obj{n}", d[k], f)
     drift = root(t["at rest"]["1"]["rms"] ** 2 - t["learned"]["40"]["rms"] ** 2) / d["gap_rms"]  # of the frame, per axis: what a good tie would leave is taken off
     put("ObjDrift", drift, "{:.0f}"), put("ObjDriftDecade", 10 * drift, "{:.0f}"), put("ObjDriftPixels", 10 * drift / PIXEL, "{:.1f}")
+    smear, seeing = (10 * drift) ** 2 * 2 / 12, (SEEING / 2.3548) ** 2  # variances along the drift (both axes together, spread evenly over ten years) and of the image
+    put("StackSmear", 100 * smear / (2 * seeing + smear), "{:.1f}")
     put("ObjOwnNoise", t["at rest"]["1"]["size"], "{:.0f}"), put("ObjLearnedRatioSe", max(v["ratio_se"] for how in ("learned", "learned, around") for v in t[how].values()))
     p = load("decam/hidden_population")
     q = p["population"]
@@ -577,6 +580,9 @@ ALLOWED = [
     r"(90|1)\\% of the (exposures|predictions)", r"95\\% ranges?", r"68\\% and 95\\% of the posterior", r"68\\% interval", r"below 10~mas", r"\$?(\d+<)?[Gr]\$? ?([<>]|between) ?\d+(\.\d)?( and \d+(\.\d)?)?", r"(\})?[<>]\d(\.\d)?\$",
     rf"([Ff]rom |[Ww]ith |up to |with more than about |fewer than |[Bb]y |of |for )?\d+ (to \d+ )?(or more )?{STARS}", r"(from|with) \d+ to \d+", r"[Bb]y 20 it is", r"with 20[.,]", r"and 40 are better", r"up to 40", r"with 40 exposures", r"twenty",
     r"Rubin's visits are about 30~s long",
+    # the tests with hidden motions: numbers of Gaia stars and of occasions, and the priors that define the treatments
+    r"([Ff]rom|or|by|and|to|[Ww]ith|takes|but|about|of) (40|20|17|10)( Gaia stars| occasions| images| stars)?\b", r"\$0(\.5)?\\pm\d+\$", r"100 times the covariance", r"(90|1)\\% of the images", r"68\\% (bands|region)", r"the model at \d\.\d",
+    r"\\sqrt\{[13]/N\}", r"It should be 1,", r"0\\farcs7",
 ]
 
 

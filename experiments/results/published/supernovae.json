@@ -1,7 +1,7 @@
 {
  "made": {
   "command": "python experiments/published/ties.py",
-  "commit": "5e28c55319e9",
+  "commit": "48f7fbbb7628",
   "clean": true,
   "versions": {
    "python": "3.12.15",
@@ -423,8 +423,9 @@
    "too_large": 5.916079783099617
   }
  ],
+ "listed": 17,
+ "supernovae": 15,
  "ties": 16,
- "supernovae": 14,
  "stars_median": 25.0,
  "stars_least": 10.0,
  "stars_most": 108.0,

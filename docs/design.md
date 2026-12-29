@@ -6,7 +6,7 @@ The shared reference for the code, the experiments and the paper. If something h
 
 Given stars measured in a new image and the same stars in a reference frame, predict where any point of the new image lies in the reference frame, with a 2×2 covariance that is **honest**: the scatter of (error ÷ predicted error) is 1.00 whether there are 5 reference stars or 5,000.
 
-Scope: few-star ties, an open-source package, and a joint solution for dense stacks (DES/DECam, Rubin-like).
+The work is reported in two papers. Paper I (`ms.tex`): ties of images, with what is known beforehand of the camera, the air and the objects as the prior. Paper II (`stacks.tex`): deep stacks (DES/DECam, Rubin-like), where all images and all objects are solved for together.
 
 ## Model
 
@@ -41,7 +41,25 @@ Refraction (`pybast.refraction`) moves star *i* toward the zenith by `A (k_i −
 - Most of the red "white dwarfs" in a field are blends with a red star. Give white dwarfs the refraction of a blackbody of their color.
 - Check the reference epoch. DR4 positions are at J2017.5 and DR3 at J2016.0; `at_epoch` reads `ref_epoch` from the catalogue. A wrong epoch looks like a color term, because red and blue stars have different mean motions.
 
-Joint solution: every star has five astrometric parameters with a Gaia prior or a diffuse one, and every exposure has its own `β_e` and `g_e`. All of it is linear and Gaussian given θ and `s`.
+### What is known of each object
+
+`pybast.population.object_priors` gives every object a prior on its parallax and motion, or a reason not to use it:
+
+| object | prior |
+|---|---|
+| star with a Gaia motion | that motion, with its covariance |
+| quasar | at rest, within 0.01 mas and 0.05 mas/yr |
+| star without a Gaia motion | one draw from the population of the field |
+| galaxy; star with RUWE above 1.4 | not used |
+
+The population is a Student t distribution of parallax and motion, with a mean and a scale that depend on magnitude and color. `fit_population` learns it in the same fit as the transformations, by Gibbs sampling. Lessons (`experiments/decam/hidden.py`):
+
+- Never assume that stars are at rest. The frame then follows them, by about 8 mas/yr in the DECam field, and no number of exposures repairs that.
+- An independent wide prior around zero for each star has the same fault in a weaker form: together, many such priors say that the mean motion of the field is zero. A wide prior around the mean of the stars, as in BP3M, is safe but gains little.
+- With the learned population, two occasions can be tied with no Gaia star at all, if a few quasars are in the field.
+- Of the hidden motions, 62% lie within the central 68% of the learned population and 38% within its central half. The shape is approximate.
+
+Joint solution: every star has five astrometric parameters with one of these priors, and every exposure has its own `β_e` and `g_e`. All of it is linear and Gaussian given θ, `s` and the population.
 
 ## Data format
 
@@ -71,7 +89,7 @@ Each held-out star is predicted from other stars only. Hyperparameters never see
 - **error ratio**: standard deviation of the whitened residual (residual divided by the predicted error, using the full 2×2 covariance and the star's own noise). 1.00 is honest, larger is overconfident.
 - **coverage** of the nominal 68.3% and 95.4% intervals.
 - **rms** per coordinate for bright stars, in mas.
-- **mean log predictive density**, which rewards both accuracy and honesty.
+- **mean log predictive density**, which rewards both accuracy and honesty, given as an **effective error**: the size of an honest Gaussian error with the same score (`metrics.effective_error`). It splits into the size of the claimed errors, their bias and their spread. The square of the ratio of two effective errors says how many times more epochs the worse method needs.
 
 Report each against the number of reference stars N. Give uncertainties from a bootstrap over exposures or fields, not over stars.
 
@@ -83,7 +101,7 @@ Report each against the number of reference stars N. Give uncertainties from a b
 4. Be polite to archives: at most 4 requests at a time, back off on errors, cache what you fetch, and use a generic User-Agent.
 5. A script should finish in about a minute on 16 cores; longer jobs are split into parallel or resumable pieces.
 6. No personal details, credentials or tokens in code, queries, headers or data files.
-7. **Every number in the paper is traced.** Results are written with `experiments/record.py`, which adds the command, commit, settings and checksums. `experiments/paper.py` turns them into macros, and refuses a value that cannot say where it came from. Commit the code before a final run, so that the result files say `"clean": true`.
+7. **Every number in the papers is traced.** Results are written with `experiments/record.py`, which adds the command, commit, settings and checksums. `experiments/paper.py` turns them into macros, and refuses a value that cannot say where it came from. Commit the code before a final run, so that the result files say `"clean": true`.
 
 ## Layout
 
@@ -97,11 +115,12 @@ experiments/dense/     stack solutions, simulated Rubin stacks
 experiments/simulations/  few-star simulations
 experiments/stripe82/  the blind test from DR3 to DR4 (frozen)
 experiments/baselines/ rival methods on the same data
-experiments/results/   every result the paper uses, with where it came from
+experiments/published/ ties from the literature, as read from the papers
+experiments/results/   every result the papers use, with where it came from
 experiments/reproduce.sh  all of it, in order
 ```
 
-The manuscript lives in the separate `astrometry-paper` repository.
+The manuscripts live in the separate `astrometry-paper` repository.
 
 ## Noise that epochs share
 
