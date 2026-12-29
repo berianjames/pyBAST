@@ -6,7 +6,7 @@ Where does a point in one image lie in another reference frame, and how well do 
 ``pybast`` ties an image or catalogue to a reference frame and returns positions with 2x2 covariances that are meant to be *honest*:
 errors scatter as predicted whether you have 4 reference stars or thousands. It marginalises the plate terms (shift, rotation,
 scale, shear) and a correlated distortion field together, allows for bad reference stars, and can learn what is normal for your
-instrument from other exposures, which matters most when reference stars are few.
+instrument from other exposures, which matters most when reference stars are few. Refraction and color terms can be part of that.
 
 Install
 -------
@@ -35,21 +35,45 @@ Or from the command line::
 
 ``pybast.fit_hyper`` learns the hyperparameters from many exposures, ``pybast.motion.fit_motion`` turns ties at several epochs into
 a position, parallax and proper motion, and ``pybast.joint.Joint`` solves for every star and exposure of a dense stack at once.
-The model and conventions are in ``docs/design.md``.
+
+What all images of an instrument share can be learned too, and is then a prior for the next image: the fixed distortion, the color terms of the
+optics, and the refraction by the air, which ``pybast.refraction`` predicts from the spectrum of a star:
+
+.. code-block:: python
+
+    from pybast import instrument, refraction
+
+    k = refraction.chromatic_coordinate(wave, flux, throughput, pressure=725, temperature=10)   # mas at tan z = 1, e.g. from Gaia spectra
+    tanz, q = refraction.zenith(ra, dec, mjd, latitude, longitude)
+    shift = refraction.shift(k, tanz, q)                                    # (east, north) in arcsec: true minus measured position
+
+    inst = instrument.learn(images, design, n_terms, start)                 # design(image) gives the shared terms of its stars
+    tie = inst.tie(new_image)                                               # a few reference stars are enough
+    offset, cov = inst.predict(tie, targets)
+
+``experiments/sdss/run.py`` is a complete example. The model and conventions are in ``docs/design.md``.
 
 How well it works
 -----------------
 
-``experiments/`` tests the predicted errors against the number of reference stars, in simulations, on SDSS Stripe 82 and on DECam, and
-compares them with other ways of making a tie. On stars that a tie has not used, the ratio of actual to predicted error is 0.98 to 1.01
-for 3 to 40 reference stars in SDSS images, and 0.95 to 1.11 for 3 to 20 in DECam images. That is on average: with five stars, single
-exposures range from about 0.8 to 1.3, since a few stars cannot tell how turbulent their exposure was.
+``experiments/`` tests the predicted errors against the number of reference stars, in simulations, on SDSS Stripe 82 and on DECam, with Gaia
+DR4 as the reference, and compares them with other ways of making a tie.
 
-Fitting an affine first and running a Gaussian process on the residuals gives a ratio of 1.7 with five stars. Tuned separately for each
-number of stars, with a suitable kernel, that recipe is as honest and as accurate as this one.
+- On stars that a tie has not used, the ratio of actual to predicted error is 0.99 to 1.02 for 3 to 40 reference stars in SDSS images, and
+  0.99 to 1.05 in DECam images. That is on average: with five stars, single exposures range from about 0.8 to 1.3, since a few stars cannot
+  tell how turbulent their exposure was.
+- Fitting an affine first and running a Gaussian process on the residuals gives a ratio of 2.0 with five stars. Tuned separately for each number
+  of stars, with a suitable kernel, that recipe is honest too.
+- In SDSS, refraction has 0.996 ± 0.007 of the strength predicted from Gaia DR4 spectra, if the color terms of the optics are learned at the
+  same time.
+- Parallaxes of 24,923 stars from SDSS alone have a ratio of 1.01 against DR4. With color terms that do not follow the hour angle, those of red
+  stars are wrong by +7.6 mas on average.
+- The proper motions of ten fast white dwarfs agree with DR4 to 1.3 mas/yr, against 4.3 for the coordinates that SDSS gives. Their
+  parallaxes, with errors of 3 to 15 mas from SDSS alone, agree as well.
 
-The scripts there reproduce every number and figure of the paper, and ``experiments/results/`` keeps the values. ``pytest`` runs the
-tests of the package; ``pytest experiments`` runs those of the experiments.
+``experiments/reproduce.sh`` makes every number and figure of the paper, ``experiments/results/`` keeps them with the command and the commit they
+came from, and ``experiments/results/index.tsv`` says where each number in the paper comes from. ``pytest`` runs the tests of the package;
+``pytest experiments`` runs those of the experiments.
 
 History
 -------

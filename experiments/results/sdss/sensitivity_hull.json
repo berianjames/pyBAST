@@ -1,0 +1,68 @@
+{
+ "made": {
+  "command": "python experiments/sdss/sensitivity.py",
+  "commit": "4ef264bddb09",
+  "clean": true,
+  "versions": {
+   "python": "3.12.15",
+   "numpy": "2.6.0",
+   "scipy": "1.18.1"
+  },
+  "settings": {
+   "min_stars": 25,
+   "n_train": 160,
+   "n_test": 160,
+   "reps": 6,
+   "limit": 5.0,
+   "n_gp": 80
+  },
+  "inputs": {
+   "data/sdss/frames.pkl": "b2e5fe3479bdbbf9b3acda691d094581b1181b88171f368e9a7c7c6ace80179c",
+   "data/sdss/instrument.pkl": "db3ab2e0b239486697925eff5aa68aad48e4430f46abf72ee28e3f39a4303ee4"
+  }
+ },
+ "hull": {
+  "4": {
+   "outside": 0.8516157027354924,
+   "ratio_outside": 1.0131599531647788,
+   "ratio_inside": 1.0030732392455257
+  },
+  "5": {
+   "outside": 0.7858118910035993,
+   "ratio_outside": 1.0086205023779322,
+   "ratio_inside": 1.0017142002835024
+  },
+  "8": {
+   "outside": 0.6368361229765157,
+   "ratio_outside": 1.0163778458882882,
+   "ratio_inside": 1.0124791877828405
+  },
+  "20": {
+   "outside": 0.372945444111981,
+   "ratio_outside": 1.0201101077347527,
+   "ratio_inside": 1.0129638058804438
+  }
+ },
+ "strength": {
+  "0": {
+   "amp": 0.636264943520257,
+   "ratio": 0.8257699897029562
+  },
+  "1": {
+   "amp": 0.8646786608077748,
+   "ratio": 0.913579507445838
+  },
+  "2": {
+   "amp": 1.007127587715054,
+   "ratio": 1.0124003016178467
+  },
+  "3": {
+   "amp": 1.317424262265542,
+   "ratio": 1.0768785205356914
+  },
+  "4": {
+   "amp": 1.8102703412494818,
+   "ratio": 1.1760576147966941
+  }
+ }
+}

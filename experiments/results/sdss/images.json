@@ -1,0 +1,36 @@
+{
+ "made": {
+  "command": "python experiments/sdss/run.py prepare",
+  "commit": "4ef264bddb09",
+  "clean": true,
+  "versions": {
+   "python": "3.12.15",
+   "numpy": "2.6.0",
+   "scipy": "1.18.1"
+  },
+  "settings": {
+   "min_stars": 25,
+   "n_train": 160,
+   "n_test": 160,
+   "reps": 6,
+   "limit": 5.0,
+   "n_gp": 80
+  },
+  "inputs": {
+   "data/sdss/detections.parquet": "e4613ccfb9bca18cc927b1b232bc809cb6cfa2884914dc5050f2fe960347092a",
+   "data/sdss/exposures.parquet": "071f3154534bb3b46d0bbd450aeef1e54ad5d8d65a6b020781ff20008d7284d9",
+   "data/sdss/reference.parquet": "0277bf85b7e35772d99b23f57e4082fb97e231f8647aa6c99b338fe150a64282",
+   "data/gaia/sdss_chromatic.parquet": "82244b2eb447224eb84524a92e5e5a8fb5e9486be745676a906f1258f4949116"
+  }
+ },
+ "frames": 11057,
+ "scans": 155,
+ "patches": 72,
+ "stars": 31485,
+ "detections": 1344913,
+ "median_stars": 122.0,
+ "min_stars": 25,
+ "max_stars": 163,
+ "first_year": 1998.7152435779692,
+ "last_year": 2007.908806085517
+}

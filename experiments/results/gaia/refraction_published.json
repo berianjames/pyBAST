@@ -1,0 +1,52 @@
+{
+ "made": {
+  "command": "python experiments/gaia/chromatic.py published",
+  "commit": "4ef264bddb09",
+  "clean": true,
+  "versions": {
+   "python": "3.12.15",
+   "numpy": "2.6.0",
+   "scipy": "1.18.1"
+  },
+  "settings": {},
+  "inputs": {
+   "data/gaia/sdss_spectra.parquet": "8b1c70500ed9061fa19bdd0c7a00936a5d98980d41afd4de3413b3bb1fd8126d",
+   "data/gaia/sdss_sources.parquet": "2d9414b81a380a0567c10964484a1a8347cd9644e0a000641c1a2697f9c66010"
+  }
+ },
+ "bands": {
+  "g": {
+   "predicted": 46.37011856797048,
+   "measured": 45.0
+  },
+  "r": {
+   "predicted": 8.13975065612408,
+   "measured": 8.4
+  },
+  "i": {
+   "predicted": 3.0323902814764407,
+   "measured": 3.2
+  },
+  "z": {
+   "predicted": 1.2391501265640088,
+   "measured": 1.4
+  }
+ },
+ "stars": 10451,
+ "color": [
+  -0.2,
+  1.8
+ ],
+ "air": {
+  "sdss": {
+   "pressure": 725.0,
+   "temperature": 10.0,
+   "vapor": 5.0
+  },
+  "decam": {
+   "pressure": 780.0,
+   "temperature": 10.0,
+   "vapor": 5.0
+  }
+ }
+}

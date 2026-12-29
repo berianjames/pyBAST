@@ -1,0 +1,27 @@
+{
+ "made": {
+  "command": "python experiments/simulations/run.py reach",
+  "commit": "26112a2deb1e",
+  "clean": true,
+  "versions": {
+   "python": "3.12.15",
+   "numpy": "2.6.0",
+   "scipy": "1.18.1"
+  },
+  "settings": {
+   "screen": {
+    "inner": 500.0,
+    "outer": 1500.0
+   },
+   "rubin": {
+    "inner": 600.0,
+    "outer": 3000.0
+   },
+   "kernel_scale": 300.0
+  },
+  "inputs": {}
+ },
+ "kernel": 6.196666666666667,
+ "screen": 4.567744511561878,
+ "rubin": 6.344594120275556
+}

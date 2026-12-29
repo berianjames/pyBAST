@@ -1,0 +1,450 @@
+macro	printed	value	source	command
+AddToFourFaintest	15	14.915532543043785	stripe82/summary.json:/adds_to_dr4/20-21	python experiments/blind.py
+AirAlone	0.823	0.8225284700332841	sdss/refraction.json:/without_optics	python experiments/sdss/run.py pool refraction by_color
+AirAloneBias	17	17.4378709704787	sdss/refraction.json:/one; sdss/refraction.json:/without_optics	python experiments/sdss/run.py pool refraction by_color
+AirAloneErr	0.011	0.010888019076209541	sdss/refraction.json:/without_optics_err	python experiments/sdss/run.py pool refraction by_color
+AirEast	0.991	0.9906137686882528	sdss/refraction.json:/east	python experiments/sdss/run.py pool refraction by_color
+AirEastErr	0.007	0.006951838750552526	sdss/refraction.json:/east_err	python experiments/sdss/run.py pool refraction by_color
+AirGMag	45.0	44.97393411929929	decam/refraction.json:/bands/g/per_mag	python experiments/decam/run.py refraction learn solve single few loose color
+AirGMagErr	1.4	1.3788406870249956	decam/refraction.json:/bands/g/per_mag_se	python experiments/decam/run.py refraction learn solve single few loose color
+AirGNaiveErr	0.007	0.006822422848994502	decam/refraction.json:/bands/g/naive_se	python experiments/decam/run.py refraction learn solve single few loose color
+AirGOverR	six	6.0	gaia/refraction_published.json:/bands/g/predicted; gaia/refraction_published.json:/bands/r/predicted	python experiments/gaia/chromatic.py published
+AirGPredicted	45.1	45.07385737319525	decam/refraction.json:/bands/g/per_mag_predicted	python experiments/decam/run.py refraction learn solve single few loose color
+AirGSlopeErr	0.014	0.013879175371511577	decam/refraction.json:/bands/g/slope_se	python experiments/decam/run.py refraction learn solve single few loose color
+AirGStars	151	151.0	decam/refraction.json:/bands/g/stars	python experiments/decam/run.py refraction learn solve single few loose color
+AirIMag	2.5	2.4841241195483743	decam/refraction.json:/bands/i/per_mag	python experiments/decam/run.py refraction learn solve single few loose color
+AirIMagErr	0.4	0.4285072680423938	decam/refraction.json:/bands/i/per_mag_se	python experiments/decam/run.py refraction learn solve single few loose color
+AirIPredicted	3.0	2.962851728784256	decam/refraction.json:/bands/i/per_mag_predicted	python experiments/decam/run.py refraction learn solve single few loose color
+AirNorth	1.150	1.1498130536455546	sdss/refraction.json:/north	python experiments/sdss/run.py pool refraction by_color
+AirNorthEffect	1.0	1.0373909439195306	sdss/refraction.json:/north; sdss/refraction.json:/one; sdss/refraction.json:/zenith_north/1; sdss/refraction.json:/zenith_north/0; sdss/refraction_color.json:/span	python experiments/sdss/run.py pool refraction by_color
+AirNorthErr	0.032	0.03180914519540366	sdss/refraction.json:/north_err	python experiments/sdss/run.py pool refraction by_color
+AirNorthHi	1.15	1.1480788971323415	sdss/refraction.json:/zenith_north/1	python experiments/sdss/run.py pool refraction by_color
+AirNorthLo	0.67	0.6670383792816682	sdss/refraction.json:/zenith_north/0	python experiments/sdss/run.py pool refraction by_color
+AirOne	0.996	0.9962539480288559	sdss/refraction.json:/one	python experiments/sdss/run.py pool refraction by_color
+AirOneErr	0.007	0.006810068305720748	sdss/refraction.json:/one_err	python experiments/sdss/run.py pool refraction by_color
+AirRMag	7.7	7.672509125451867	decam/refraction.json:/bands/r/per_mag	python experiments/decam/run.py refraction learn solve single few loose color
+AirRMagErr	0.6	0.561050119549534	decam/refraction.json:/bands/r/per_mag_se	python experiments/decam/run.py refraction learn solve single few loose color
+AirRPredicted	7.8	7.849401379459002	decam/refraction.json:/bands/r/per_mag_predicted	python experiments/decam/run.py refraction learn solve single few loose color
+AirTemperature	10	10.0	gaia/refraction_published.json:/air/sdss/temperature	python experiments/gaia/chromatic.py published
+AirZMag	0.4	0.37932612400682253	decam/refraction.json:/bands/z/per_mag	python experiments/decam/run.py refraction learn solve single few loose color
+AirZMagErr	0.6	0.5837287700404159	decam/refraction.json:/bands/z/per_mag_se	python experiments/decam/run.py refraction learn solve single few loose color
+AirZPredicted	1.2	1.1794949140494977	decam/refraction.json:/bands/z/per_mag_predicted	python experiments/decam/run.py refraction learn solve single few loose color
+AllBoth	1.10	1.0957362963160027	stripe82/dr4_cuts_b.json:/used_tests/both/all	see experiments/stripe82/README.md
+AllNaive	1.74	1.7428522046706367	stripe82/dr4_cuts_b.json:/used_tests/naive/all	see experiments/stripe82/README.md
+AllPos	1.03	1.0273426695299397	stripe82/dr4_cuts_b.json:/used_tests/position/all	see experiments/stripe82/README.md
+AllPosNaive	2.10	2.100876184659997	stripe82/dr4_cuts_b.json:/used_tests/position, no offset/all	see experiments/stripe82/README.md
+AllRuweBoth	1.19	1.185377932175141	stripe82/dr4_cuts_b.json:/with_ruwe_tests/both/all	see experiments/stripe82/README.md
+AllRuweThree	1.16	1.164114003584536	stripe82/dr4_cuts_b.json:/with_ruwe_tests/dr3/all	see experiments/stripe82/README.md
+AllSdss	0.96	0.9615895162606002	stripe82/dr4_cuts_b.json:/used_tests/sdss/all	see experiments/stripe82/README.md
+AllThree	1.07	1.072000386647444	stripe82/dr4_cuts_b.json:/used_tests/dr3/all	see experiments/stripe82/README.md
+AloneCovMax	71	70.78864546093439	sdss/sensitivity.json:/alone/20/cov68	python experiments/sdss/sensitivity.py join
+AloneCovMin	67	66.96432288414304	sdss/sensitivity.json:/alone/4/cov68	python experiments/sdss/sensitivity.py join
+AloneCovTwoMax	95	95.05912549271244	sdss/sensitivity.json:/alone/20/cov95	python experiments/sdss/sensitivity.py join
+AloneCovTwoMin	94	93.53674398439193	sdss/sensitivity.json:/alone/6/cov95	python experiments/sdss/sensitivity.py join
+AloneNaiveFive	87	86.87647321144168	sdss/sensitivity.json:/alone/5/naive95	python experiments/sdss/sensitivity.py join
+AloneNaiveFour	80	79.52520711044502	sdss/sensitivity.json:/alone/4/naive95	python experiments/sdss/sensitivity.py join
+AloneWiderFive	1.3	1.3433716479411708	sdss/sensitivity.json:/alone/5/half95; sdss/sensitivity.json:/alone/5/ours_half95	python experiments/sdss/sensitivity.py join
+AloneWiderFour	1.9	1.9082438923817495	sdss/sensitivity.json:/alone/4/half95; sdss/sensitivity.json:/alone/4/ours_half95	python experiments/sdss/sensitivity.py join
+BlindBothNested	1.17	1.1746877873917958	stripe82/dr4_compare_b.json:/joint + plate prior/all/both/nested	see experiments/stripe82/README.md
+BlindBothRatio	1.06	1.0621369018098765	stripe82/dr4_compare_b.json:/joint + plate prior/all/both/ratio	see experiments/stripe82/README.md
+BlindGain	34	33.885589743891245	stripe82/dr4_compare_b.json:/joint + plate prior/all/both/err; stripe82/dr4_compare_b.json:/joint + plate prior/all/dr3/err	see experiments/stripe82/README.md
+BlindGainFaintest	48	48.012286998246644	stripe82/dr4_compare_b.json:/joint + plate prior/G>20/both/err; stripe82/dr4_compare_b.json:/joint + plate prior/G>20/dr3/err	see experiments/stripe82/README.md
+BlindN	11{,}301	11301.0	stripe82/dr4_compare_b.json:/joint + plate prior/all/n	see experiments/stripe82/README.md
+BlindNaiveRatio	1.37	1.3679971358084952	stripe82/dr4_compare_b.json:/joint + plate prior/all/naive/ratio	see experiments/stripe82/README.md
+BlindSdssRatio	0.96	0.9586548092347849	stripe82/dr4_compare_b.json:/joint + plate prior/all/sdss/ratio	see experiments/stripe82/README.md
+BlindThreeNested	1.17	1.171676961626201	stripe82/dr4_compare_b.json:/joint + plate prior/all/dr3/nested	see experiments/stripe82/README.md
+ColFixedBlueRmsFive	26	26.147643453757862	sdss/color_pooled.json:/table/fixed/blue/5/rms	python experiments/sdss/run.py pool refraction by_color
+ColFixedBlueRmsForty	12.1	12.109032610687452	sdss/color_pooled.json:/table/fixed/blue/40/rms	python experiments/sdss/run.py pool refraction by_color
+ColFreeBlueRmsFive	38	37.78307488284535	sdss/color_pooled.json:/table/free/blue/5/rms	python experiments/sdss/run.py pool refraction by_color
+ColFreeBlueRmsForty	12.4	12.433652694077534	sdss/color_pooled.json:/table/free/blue/40/rms	python experiments/sdss/run.py pool refraction by_color
+ColGBlueStars	six	6.0	decam/color.json:/bands/g/table/predicted/blue/20/stars	python experiments/decam/run.py refraction learn solve single few loose color
+ColGFixedAllRmsFive	35	35.2969222433178	decam/color.json:/bands/g/table/fixed/all/5/rms	python experiments/decam/run.py refraction learn solve single few loose color
+ColGFixedAllRmsTwenty	25	24.703541007392296	decam/color.json:/bands/g/table/fixed/all/20/rms	python experiments/decam/run.py refraction learn solve single few loose color
+ColGFixedBlueTowardErrTwenty	7.2	7.158180239095775	decam/color.json:/bands/g/table/fixed/blue/20/up_se	python experiments/decam/run.py refraction learn solve single few loose color
+ColGFixedBlueTowardTwenty	26.8	26.78666664554057	decam/color.json:/bands/g/table/fixed/blue/20/up	python experiments/decam/run.py refraction learn solve single few loose color
+ColGFreeAllRmsFive	40	39.931475496737605	decam/color.json:/bands/g/table/free/all/5/rms	python experiments/decam/run.py refraction learn solve single few loose color
+ColGFreeAllRmsTwenty	16.3	16.33674945122818	decam/color.json:/bands/g/table/free/all/20/rms	python experiments/decam/run.py refraction learn solve single few loose color
+ColGIgnoredAllRmsFive	36	35.62382180977582	decam/color.json:/bands/g/table/ignored/all/5/rms	python experiments/decam/run.py refraction learn solve single few loose color
+ColGIgnoredAllRmsTwenty	25	24.636797956592382	decam/color.json:/bands/g/table/ignored/all/20/rms	python experiments/decam/run.py refraction learn solve single few loose color
+ColGIgnoredBlueTowardErrTwenty	8.4	8.37164809821916	decam/color.json:/bands/g/table/ignored/blue/20/up_se	python experiments/decam/run.py refraction learn solve single few loose color
+ColGIgnoredBlueTowardTwenty	29.4	29.44812251719138	decam/color.json:/bands/g/table/ignored/blue/20/up	python experiments/decam/run.py refraction learn solve single few loose color
+ColGPredictedAllRmsFive	28	27.65017734486251	decam/color.json:/bands/g/table/predicted/all/5/rms	python experiments/decam/run.py refraction learn solve single few loose color
+ColGPredictedAllRmsTwenty	15.6	15.563714329959362	decam/color.json:/bands/g/table/predicted/all/20/rms	python experiments/decam/run.py refraction learn solve single few loose color
+ColIgnoredBlueRmsFive	27	27.08287117649181	sdss/color_pooled.json:/table/ignored/blue/5/rms	python experiments/sdss/run.py pool refraction by_color
+ColIgnoredBlueRmsForty	13.5	13.524569106217664	sdss/color_pooled.json:/table/ignored/blue/40/rms	python experiments/sdss/run.py pool refraction by_color
+ColIgnoredBlueTowardForty	6.1	6.145839019664048	sdss/color_pooled.json:/table/ignored/blue/40/up	python experiments/sdss/run.py pool refraction by_color
+ColIgnoredRedTowardForty	-6.3	-6.343611343989094	sdss/color_pooled.json:/table/ignored/red/40/up	python experiments/sdss/run.py pool refraction by_color
+ColPredictedBlueRmsFive	26	25.931981131072444	sdss/color_pooled.json:/table/predicted/blue/5/rms	python experiments/sdss/run.py pool refraction by_color
+ColPredictedBlueRmsForty	11.8	11.798014143497104	sdss/color_pooled.json:/table/predicted/blue/40/rms	python experiments/sdss/run.py pool refraction by_color
+ColorBins	twelve	12.0	sdss/refraction_color.json:/span	python experiments/sdss/run.py pool refraction by_color
+ColorLargest	1.3	1.2864660516374062	sdss/refraction_color.json:/bins/0/measured; sdss/refraction_color.json:/bins/0/predicted	python experiments/sdss/run.py pool refraction by_color
+ColorRedMeasured	-17.4	-17.386951011766662	sdss/refraction_color.json:/bins/11/measured	python experiments/sdss/run.py pool refraction by_color
+ColorRedMeasuredErr	0.5	0.5409151786984475	sdss/refraction_color.json:/bins/11/err	python experiments/sdss/run.py pool refraction by_color
+ColorRedPredicted	-20.0	-20.00557791809449	sdss/refraction_color.json:/bins/11/predicted	python experiments/sdss/run.py pool refraction by_color
+ColorReddest	3.3	3.3	sdss/refraction_color.json:/bins/11/low	python experiments/sdss/run.py pool refraction by_color
+ColorRms	0.4	0.4190885766213135	sdss/refraction_color.json:/bins/0/measured; sdss/refraction_color.json:/bins/0/predicted; sdss/refraction_color.json:/bins/1/measured; sdss/refraction_color.json:/bins/1/predicted; sdss/refraction_color.json:/bins/2/measured; sdss/refraction_color.json:/bins/2/predicted; sdss/refraction_color.json:/bins/3/measured; sdss/refraction_color.json:/bins/3/predicted; sdss/refraction_color.json:/bins/4/measured; sdss/refraction_color.json:/bins/4/predicted; sdss/refraction_color.json:/bins/5/measured; sdss/refraction_color.json:/bins/5/predicted; sdss/refraction_color.json:/bins/6/measured; sdss/refraction_color.json:/bins/6/predicted; sdss/refraction_color.json:/bins/7/measured; sdss/refraction_color.json:/bins/7/predicted; sdss/refraction_color.json:/bins/8/measured; sdss/refraction_color.json:/bins/8/predicted; sdss/refraction_color.json:/bins/9/measured; sdss/refraction_color.json:/bins/9/predicted; sdss/refraction_color.json:/bins/10/measured; sdss/refraction_color.json:/bins/10/predicted	python experiments/sdss/run.py pool refraction by_color
+ColorSpan	28	28.087637777148238	sdss/refraction_color.json:/span	python experiments/sdss/run.py pool refraction by_color
+ColorStrength	1.000	0.9999364194401325	sdss/refraction_color.json:/strength_without_reddest	python experiments/sdss/run.py pool refraction by_color
+ColorStrengthErr	0.007	0.00708848324669233	sdss/refraction_color.json:/strength_without_reddest_se	python experiments/sdss/run.py pool refraction by_color
+ColorZero	1.3	1.2612380981445312	sdss/refraction_color.json:/zero	python experiments/sdss/run.py pool refraction by_color
+CornerEpoch	2005	2005.7889301814653	sdss/dwarfs_posterior.json:/stars/2654423998066862464/epoch	python experiments/sdss/posterior.py
+CornerName	J2242$+$0048	18.709228515625	sdss/dwarfs_posterior.json:/stars/2654423998066862464/G	python experiments/sdss/posterior.py
+CornerPx	19.7	19.68799886409326	sdss/dwarfs_posterior.json:/stars/2654423998066862464/median/2	python experiments/sdss/posterior.py
+CornerPxFour	18.68	18.683005366297113	sdss/dwarfs_posterior.json:/stars/2654423998066862464/dr4/2	python experiments/sdss/posterior.py
+CornerPxFourErr	0.13	0.13190820813179016	sdss/dwarfs_posterior.json:/stars/2654423998066862464/dr4_err/2	python experiments/sdss/posterior.py
+CornerPxMinus	4.8	4.811150939704703	sdss/dwarfs_posterior.json:/stars/2654423998066862464/minus/2	python experiments/sdss/posterior.py
+CornerPxPlus	4.9	4.86222303703401	sdss/dwarfs_posterior.json:/stars/2654423998066862464/plus/2	python experiments/sdss/posterior.py
+CutLost	225	225.0	stripe82/dr4_cuts_b.json:/missing; stripe82/dr4_cuts_b.json:/no_motion; stripe82/dr4_cuts_b.json:/ruwe	see experiments/stripe82/README.md
+CutPredicted	11{,}526	11526.0	stripe82/dr4_cuts_b.json:/predicted	see experiments/stripe82/README.md
+CutStars	14{,}496	14496.0	stripe82/dr4_cuts_b.json:/stars	see experiments/stripe82/README.md
+DecamBlunders	2	2.117122694069584	decam/score.json:/table/info/blunders	python experiments/decam/run.py refraction learn solve single few loose color
+DecamErrScale	1.34	1.3440890912013868	decam/score.json:/learned/err_scale	python experiments/decam/run.py refraction learn solve single few loose color
+DecamExpMax	300	300.0	decam/facts.json:/facts/exposure_time_s/max	python experiments/facts.py
+DecamExpMin	60	60.0	decam/facts.json:/facts/exposure_time_s/min	python experiments/facts.py
+DecamFirst	November 2012	936.0	decam/facts.json:/facts/exposures	python experiments/facts.py
+DecamFrozenRatioFive	2.19	2.188741575042419	decam/score.json:/table/fit_then_gp/5/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+DecamFrozenRatioFour	3.57	3.5737459403146437	decam/score.json:/table/fit_then_gp/4/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+DecamHeight	0\fdg34	0.335	decam/facts.json:/facts/field_height_deg	python experiments/facts.py
+DecamJointRmsFour	70	69.8941684953128	decam/score.json:/table/joint/4/rms	python experiments/decam/run.py refraction learn solve single few loose color
+DecamLast	July 2019	936.0	decam/facts.json:/facts/exposures	python experiments/facts.py
+DecamLooseLeft	one	1.0	decam/score_loose.json:/left_out	python experiments/decam/run.py refraction learn solve single few loose color
+DecamLoosePlateRatioThree	1.02	1.024920320672913	decam/score_loose.json:/table/joint + plate prior/3/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+DecamLoosePlateRatioTwenty	1.17	1.1743527773987101	decam/score_loose.json:/table/joint + plate prior/20/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+DecamPlateRatioMax	1.05	1.0507628169745986	decam/score.json:/table/joint + plate prior/20/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+DecamPlateRatioMin	0.99	0.9867392205991004	decam/score.json:/table/joint + plate prior/3/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+DecamPlateRatioSe	0.05	0.05095334792550307	decam/score.json:/table/joint + plate prior/40/ratio_se	python experiments/decam/run.py refraction learn solve single few loose color
+DecamPlateRmsFive	23	23.237831783945122	decam/score.json:/table/joint + plate prior/5/rms	python experiments/decam/run.py refraction learn solve single few loose color
+DecamPlateRmsFour	28	27.644386876568152	decam/score.json:/table/joint + plate prior/4/rms	python experiments/decam/run.py refraction learn solve single few loose color
+DecamPlateRmsThree	36	36.130088633194035	decam/score.json:/table/joint + plate prior/3/rms	python experiments/decam/run.py refraction learn solve single few loose color
+DecamPriorTypicalFour	26	26.436457584808526	decam/score.json:/table/joint + plate prior/4/rms_median; decam/score.json:/table/joint/4/rms_median	python experiments/decam/run.py refraction learn solve single few loose color
+DecamRefs	36	36.0	decam/score.json:/reference_stars	python experiments/decam/run.py refraction learn solve single few loose color
+DecamRotation	66	65.76593969397068	decam/score.json:/learned/linear/rotation	python experiments/decam/run.py refraction learn solve single few loose color
+DecamScale	35	35.14112650995476	decam/score.json:/learned/linear/scale	python experiments/decam/run.py refraction learn solve single few loose color
+DecamShearHi	20	20.29033186206325	decam/score.json:/learned/linear/shear_plus	python experiments/decam/run.py refraction learn solve single few loose color
+DecamShearLo	10	10.03614329775128	decam/score.json:/learned/linear/shear_cross	python experiments/decam/run.py refraction learn solve single few loose color
+DecamSigOut	0\farcs1	0.1	decam/score.json:/learned/sig_out	python experiments/decam/run.py refraction learn solve single few loose color
+DecamStars	81	81.0	decam/score.json:/table/info/stars	python experiments/decam/run.py refraction learn solve single few loose color
+DecamTunedRatioMax	1.03	1.0345982048963034	decam/score.json:/table/fit_then_gp tuned/3/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+DecamTunedRatioMin	0.94	0.9359240744846727	decam/score.json:/table/fit_then_gp tuned/40/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+DecamTunedRmsFive	27	26.601715748878263	decam/score.json:/table/fit_then_gp tuned/5/rms	python experiments/decam/run.py refraction learn solve single few loose color
+DecamTunedRmsFour	32	31.72142463803257	decam/score.json:/table/fit_then_gp tuned/4/rms	python experiments/decam/run.py refraction learn solve single few loose color
+DecamTunedRmsThree	44	44.38781593965402	decam/score.json:/table/fit_then_gp tuned/3/rms	python experiments/decam/run.py refraction learn solve single few loose color
+DecamWidth	0\fdg32	0.322	decam/facts.json:/facts/field_width_deg	python experiments/facts.py
+DwarfDec	-73.26	-73.25661870567744	stripe82/summary.json:/dwarf/predicted/1	python experiments/blind.py
+DwarfDecErr	0.44	0.43568310702008395	stripe82/summary.json:/dwarf/predicted_err/1	python experiments/blind.py
+DwarfEpochs	66	66.0	stripe82/summary.json:/dwarf/epochs	python experiments/blind.py
+DwarfFourDec	-73.03	-73.02653472395541	stripe82/summary.json:/dwarf/dr4/1	python experiments/blind.py
+DwarfFourDecErr	0.35	0.34794339537620544	stripe82/summary.json:/dwarf/dr4_err/1	python experiments/blind.py
+DwarfFourRa	181.37	181.3748767678719	stripe82/summary.json:/dwarf/dr4/0	python experiments/blind.py
+DwarfFourRaErr	0.38	0.381712943315506	stripe82/summary.json:/dwarf/dr4_err/0	python experiments/blind.py
+DwarfRa	181.96	181.95586483419004	stripe82/summary.json:/dwarf/predicted/0	python experiments/blind.py
+DwarfRaErr	0.45	0.44720182981111817	stripe82/summary.json:/dwarf/predicted_err/0	python experiments/blind.py
+DwarfThreeDec	-73.61	-73.60809620308632	stripe82/summary.json:/dwarf/dr3/1	python experiments/blind.py
+DwarfThreeDecErr	1.22	1.2174388	stripe82/summary.json:/dwarf/dr3_err/1	python experiments/blind.py
+DwarfThreeRa	182.78	182.78280921704342	stripe82/summary.json:/dwarf/dr3/0	python experiments/blind.py
+DwarfThreeRaErr	1.41	1.4142568	stripe82/summary.json:/dwarf/dr3_err/0	python experiments/blind.py
+ExAffine	34	33.529430689223666	sdss/example_distortion.json:/rms_affine	python experiments/sdss/example.py distortion five
+ExAmp	2.2	2.2382942179429	sdss/example_distortion.json:/amplitude; sdss/example_distortion.json:/typical_amplitude	python experiments/sdss/example.py distortion five
+ExHeld	15	15.0	sdss/example_distortion.json:/held_out	python experiments/sdss/example.py distortion five
+ExTie	13	13.03679626541898	sdss/example_distortion.json:/rms_tie	python experiments/sdss/example.py distortion five
+FirstOpenedBoth	1.37	1.3718407464786868	stripe82/first/dr4_compare.json:/joint + plate prior/all/both/ratio	see experiments/stripe82/README.md
+FirstOpenedSdss	0.97	0.9722671828091477	stripe82/first/dr4_compare.json:/joint + plate prior/all/sdss/ratio	see experiments/stripe82/README.md
+FrozenManyExcess	0.04	0.035192010900072956	simulations/screen.json:/table/fit_then_gp/100/ratio; simulations/screen.json:/table/joint + plate prior/100/ratio	python experiments/simulations/run.py
+HourHi	55	54.847731876996576	sdss/refraction.json:/hour_angle/1	python experiments/sdss/run.py pool refraction by_color
+HourLo	-24	-23.645440237953128	sdss/refraction.json:/hour_angle/0	python experiments/sdss/run.py pool refraction by_color
+KernelCurlFreeMax	1.04	1.0378004389771909	sdss/sensitivity.json:/kernel/ours/curlfree/40/ratio	python experiments/sdss/sensitivity.py join
+KernelCurlFreeMin	0.97	0.9656271895883862	sdss/sensitivity.json:/kernel/ours/curlfree/3/ratio	python experiments/sdss/sensitivity.py join
+KernelCurlFreeWorse	9	8.621895386762525	sdss/sensitivity.json:/kernel/ours/curlfree/40/rms; sdss/sensitivity.json:/kernel/ours/joint + plate prior/40/rms	python experiments/sdss/sensitivity.py join
+KernelExpAgree	1	1.0	sdss/sensitivity.json:/kernel/ours/exp/8/rms; sdss/sensitivity.json:/kernel/ours/joint + plate prior/8/rms	python experiments/sdss/sensitivity.py join
+KernelExpMax	1.06	1.064390610997983	sdss/sensitivity.json:/kernel/ours/exp/5/ratio	python experiments/sdss/sensitivity.py join
+KernelExpMin	1.02	1.015756140725091	sdss/sensitivity.json:/kernel/ours/exp/40/ratio	python experiments/sdss/sensitivity.py join
+LateralEast	0.0112	0.011165806722914362	sdss/refraction.json:/lateral_east	python experiments/sdss/run.py pool refraction by_color
+LateralNorth	0.0113	0.011270696165083327	sdss/refraction.json:/lateral_north	python experiments/sdss/run.py pool refraction by_color
+MacroCount	449	2.548360588963642	simulations/model.json:/table/fit_then_gp/4/ratio	python experiments/simulations/run.py
+McDetected	three	3.0	sdss/dwarfs_posterior.json:/summary/detected	python experiments/sdss/posterior.py
+McErrLeast	3	3.261249285764388	sdss/dwarfs_posterior.json:/stars/2650889617938853504/sd/2	python experiments/sdss/posterior.py
+McErrMost	15	15.20284134288869	sdss/dwarfs_posterior.json:/stars/2653083216651266688/sd/2	python experiments/sdss/posterior.py
+McFewest	3{,}900	3916.6823514121093	sdss/dwarfs_posterior.json:/summary/fewest_samples	python experiments/sdss/posterior.py
+McRatio	0.91	0.9069814591819617	sdss/dwarfs_posterior.json:/summary/ratio	python experiments/sdss/posterior.py
+McSteps	12{,}000	12000.0	sdss/dwarfs_posterior.json:/made/settings/steps	python experiments/sdss/posterior.py
+McWalkers	64	64.0	sdss/dwarfs_posterior.json:/made/settings/walkers	python experiments/sdss/posterior.py
+McWider	3	3.0446833171888787	sdss/dwarfs_posterior.json:/summary/wider	python experiments/sdss/posterior.py
+McWiderMost	8	8.298784663329272	sdss/dwarfs_posterior.json:/summary/wider_most	python experiments/sdss/posterior.py
+MotionFar	four	4.0	sdss/motions_pooled.json:/far	python experiments/sdss/run.py pool refraction by_color
+MotionStars	24{,}923	24923.0	sdss/motions_pooled.json:/stars	python experiments/sdss/run.py pool refraction by_color
+NoiseFloor	0.9	0.8950144126007775	decam/motions.json:/noise/floor	python experiments/decam/run.py refraction learn solve single few loose color
+NoiseFrac	22	21.824735890827515	decam/motions.json:/noise/frac	python experiments/decam/run.py refraction learn solve single few loose color
+OffsetBad	3	3.2299885813641813	stripe82/offset_b.json:/joint + plate prior/bad	see experiments/stripe82/README.md
+OffsetFloor	1.5	1.4522439247964467	stripe82/offset_b.json:/joint + plate prior/floor	see experiments/stripe82/README.md
+OffsetFrac	13	12.894542584553436	stripe82/offset_b.json:/joint + plate prior/frac	see experiments/stripe82/README.md
+OffsetWide	34	33.96897471852	stripe82/offset_b.json:/joint + plate prior/wide	see experiments/stripe82/README.md
+OneWidthRmsThree	45	45.23798537853663	decam/score_width.json:/table/one width/3/rms	python experiments/decam/run.py width
+OneWidthWorseThree	25	25.2086199893095	decam/score_width.json:/table/one width/3/rms; decam/score_width.json:/table/joint + plate prior/3/rms	python experiments/decam/run.py width
+OpticsFirst	+0.58	0.5785113643555642	sdss/refraction.json:/optics/0/1/0	python experiments/sdss/run.py pool refraction by_color
+OpticsLast	-0.74	-0.7427422599852874	sdss/refraction.json:/optics/5/1/0	python experiments/sdss/run.py pool refraction by_color
+OutsideFive	79	78.58118910035992	sdss/sensitivity.json:/hull/5/outside	python experiments/sdss/sensitivity.py join
+OutsideRatioFive	1.01	1.0086205023779322	sdss/sensitivity.json:/hull/5/ratio_outside	python experiments/sdss/sensitivity.py join
+OwnColor	3	3.3905658323357333	sdss/pooled.json:/learned/extra_sd	python experiments/sdss/run.py pool refraction by_color
+PmOursRatio	0.99	0.9883730218629458	sdss/motions_pooled.json:/methods/ours/all/pmra/ratio; sdss/motions_pooled.json:/methods/ours/all/pmdec/ratio	python experiments/sdss/run.py pool refraction by_color
+PmRaNoColorRed	-0.10	-0.10133058258025025	sdss/motions_pooled.json:/methods/no color/red/pmra/mean	python experiments/sdss/run.py pool refraction by_color
+PmRaNoColorRedErr	0.01	0.013433735731701988	sdss/motions_pooled.json:/methods/no color/red/pmra/mean_se	python experiments/sdss/run.py pool refraction by_color
+PmRaOursRed	-0.01	-0.005486780268027951	sdss/motions_pooled.json:/methods/ours/red/pmra/mean	python experiments/sdss/run.py pool refraction by_color
+PmRaOursRedErr	0.01	0.011700618924200348	sdss/motions_pooled.json:/methods/ours/red/pmra/mean_se	python experiments/sdss/run.py pool refraction by_color
+PxFixedBlue	-5.6	-5.618964307830995	sdss/motions_pooled.json:/methods/fixed color/blue/parallax/mean	python experiments/sdss/run.py pool refraction by_color
+PxFixedBlueErr	0.3	0.32324224336005886	sdss/motions_pooled.json:/methods/fixed color/blue/parallax/mean_se	python experiments/sdss/run.py pool refraction by_color
+PxFixedRatio	1.35	1.3512132807198065	sdss/motions_pooled.json:/methods/fixed color/all/parallax/ratio	python experiments/sdss/run.py pool refraction by_color
+PxFixedRed	+7.6	7.571234209188115	sdss/motions_pooled.json:/methods/fixed color/red/parallax/mean	python experiments/sdss/run.py pool refraction by_color
+PxFixedRedErr	0.1	0.0982826167827682	sdss/motions_pooled.json:/methods/fixed color/red/parallax/mean_se	python experiments/sdss/run.py pool refraction by_color
+PxNoColorBlue	-5.8	-5.763843683159555	sdss/motions_pooled.json:/methods/no color/blue/parallax/mean	python experiments/sdss/run.py pool refraction by_color
+PxNoColorBlueErr	0.3	0.3188875452617412	sdss/motions_pooled.json:/methods/no color/blue/parallax/mean_se	python experiments/sdss/run.py pool refraction by_color
+PxNoColorRatio	1.34	1.3384185897758698	sdss/motions_pooled.json:/methods/no color/all/parallax/ratio	python experiments/sdss/run.py pool refraction by_color
+PxNoColorRed	+7.8	7.801706285809105	sdss/motions_pooled.json:/methods/no color/red/parallax/mean	python experiments/sdss/run.py pool refraction by_color
+PxNoColorRedErr	0.1	0.09428275107955103	sdss/motions_pooled.json:/methods/no color/red/parallax/mean_se	python experiments/sdss/run.py pool refraction by_color
+PxOursBlue	+0.4	0.3945801399856691	sdss/motions_pooled.json:/methods/ours/blue/parallax/mean	python experiments/sdss/run.py pool refraction by_color
+PxOursBlueErr	0.3	0.2624780488039041	sdss/motions_pooled.json:/methods/ours/blue/parallax/mean_se	python experiments/sdss/run.py pool refraction by_color
+PxOursBrightRatio	1.04	1.0425020120583532	sdss/motions_pooled.json:/methods/ours/G<18/parallax/ratio	python experiments/sdss/run.py pool refraction by_color
+PxOursFaintestRatio	0.97	0.9673596068715824	sdss/motions_pooled.json:/methods/ours/G>20/parallax/ratio	python experiments/sdss/run.py pool refraction by_color
+PxOursRatio	1.01	1.0050994355745602	sdss/motions_pooled.json:/methods/ours/all/parallax/ratio	python experiments/sdss/run.py pool refraction by_color
+PxOursRed	+0.3	0.29621481021462176	sdss/motions_pooled.json:/methods/ours/red/parallax/mean	python experiments/sdss/run.py pool refraction by_color
+PxOursRedErr	0.1	0.08405560926219374	sdss/motions_pooled.json:/methods/ours/red/parallax/mean_se	python experiments/sdss/run.py pool refraction by_color
+RedG	18	17.82909039376627	decam/score.json:/learned/red	python experiments/decam/run.py refraction learn solve single few loose color
+RedLimit	2	2.0	decam/score.json:/learned/red_limit	python experiments/decam/run.py refraction learn solve single few loose color
+RivalRoughChosenFive	1.33	1.3301401374727035	sdss/sensitivity.json:/kernel/rival exp/fit_then_gp chosen/5/ratio	python experiments/sdss/sensitivity.py join
+RivalRoughTunedWorseMax	23	22.51134616997752	sdss/sensitivity.json:/kernel/rival exp/fit_then_gp tuned/6/rms; sdss/sensitivity.json:/kernel/ours/joint + plate prior/6/rms	python experiments/sdss/sensitivity.py join
+RivalRoughTunedWorseMin	13	12.533350657874799	sdss/sensitivity.json:/kernel/rival exp/fit_then_gp tuned/3/rms; sdss/sensitivity.json:/kernel/ours/joint + plate prior/3/rms	python experiments/sdss/sensitivity.py join
+RivalSmoothChosenMax	1.05	1.0453279690475694	sdss/sensitivity.json:/kernel/rival M32/fit_then_gp chosen/3/ratio	python experiments/sdss/sensitivity.py join
+RivalSmoothChosenMin	0.97	0.9717711556272679	sdss/sensitivity.json:/kernel/rival M32/fit_then_gp chosen/6/ratio	python experiments/sdss/sensitivity.py join
+RubinAmp	18	18.0	simulations/rubin.json:/made/settings/amplitude_mas	python experiments/dense/simulate_rubin.py pool 150
+RubinFaint	686	686.0	simulations/rubin.json:/n_faint	python experiments/dense/simulate_rubin.py pool 150
+RubinGaia	202	201.5	simulations/rubin.json:/n_gaia	python experiments/dense/simulate_rubin.py pool 150
+RubinJointAllBright	1.02	1.0175803532437888	simulations/rubin.json:/table/20.8-21.8/joint/ratio_all	python experiments/dense/simulate_rubin.py pool 150
+RubinJointPmBright	0.163	0.1628647170946324	simulations/rubin.json:/table/20.8-21.8/joint/pm	python experiments/dense/simulate_rubin.py pool 150
+RubinJointPmSeBright	0.006	0.005969431504719967	simulations/rubin.json:/table/20.8-21.8/joint/pm_se	python experiments/dense/simulate_rubin.py pool 150
+RubinPlainPmBright	0.398	0.39830504504317155	simulations/rubin.json:/table/20.8-21.8/plain/pm	python experiments/dense/simulate_rubin.py pool 150
+RubinPlainPmSeBright	0.066	0.0662477504012281	simulations/rubin.json:/table/20.8-21.8/plain/pm_se	python experiments/dense/simulate_rubin.py pool 150
+RubinReach	6	6.344594120275556	simulations/reach.json:/rubin	python experiments/simulations/run.py reach
+RubinRepeatedAllBright	1.55	1.5490859286505956	simulations/rubin.json:/table/20.8-21.8/repeated/ratio_all	python experiments/dense/simulate_rubin.py pool 150
+RubinRepeatedOverBright	4	3.896471931492118	simulations/rubin.json:/table/20.8-21.8/repeated/over_joint	python experiments/dense/simulate_rubin.py pool 150
+RubinRepeatedPmBright	0.169	0.16927639491720547	simulations/rubin.json:/table/20.8-21.8/repeated/pm	python experiments/dense/simulate_rubin.py pool 150
+RubinRepeatedPmSeBright	0.006	0.006440144609390704	simulations/rubin.json:/table/20.8-21.8/repeated/pm_se	python experiments/dense/simulate_rubin.py pool 150
+RubinSequentialAllBright	1.73	1.7255288086450742	simulations/rubin.json:/table/20.8-21.8/sequential/ratio_all	python experiments/dense/simulate_rubin.py pool 150
+RubinSequentialOverBright	18	18.010787064085363	simulations/rubin.json:/table/20.8-21.8/sequential/over_joint	python experiments/dense/simulate_rubin.py pool 150
+RubinSequentialPmBright	0.194	0.19372841750761918	simulations/rubin.json:/table/20.8-21.8/sequential/pm	python experiments/dense/simulate_rubin.py pool 150
+RubinSequentialPmSeBright	0.015	0.01528139892973919	simulations/rubin.json:/table/20.8-21.8/sequential/pm_se	python experiments/dense/simulate_rubin.py pool 150
+RubinSize	15	15.0	simulations/rubin.json:/made/settings/size_arcmin	python experiments/dense/simulate_rubin.py pool 150
+RubinStacks	four	4.0	simulations/rubin.json:/stacks	python experiments/dense/simulate_rubin.py pool 150
+RubinTiedAllBright	1.34	1.3352153953825208	simulations/rubin.json:/table/20.8-21.8/tied/ratio_all	python experiments/dense/simulate_rubin.py pool 150
+RubinTiedPmBright	0.167	0.16675672223239577	simulations/rubin.json:/table/20.8-21.8/tied/pm	python experiments/dense/simulate_rubin.py pool 150
+RubinTiedPmSeBright	0.005	0.005257731175083059	simulations/rubin.json:/table/20.8-21.8/tied/pm_se	python experiments/dense/simulate_rubin.py pool 150
+RubinVisits	150	150.0	simulations/rubin.json:/visits	python experiments/dense/simulate_rubin.py pool 150
+RubinYears	ten	10.0	simulations/rubin.json:/made/settings/years	python experiments/dense/simulate_rubin.py pool 150
+SdssAcross	13\farcm5	13.5168	sdss/facts.json:/facts/frame_across_scan_arcmin	python experiments/facts.py
+SdssAffinePlateRmsForty	15.8	15.78021975772159	sdss/pooled.json:/table/no distortion + plate prior/40/rms	python experiments/sdss/run.py pool refraction by_color
+SdssAffinePlateRmsFour	33	32.67920818825708	sdss/pooled.json:/table/no distortion + plate prior/4/rms	python experiments/sdss/run.py pool refraction by_color
+SdssAlong	9\farcm8	9.8274	sdss/facts.json:/facts/frame_along_scan_arcmin	python experiments/facts.py
+SdssBlunders	0.2	0.17844566008591634	sdss/pooled.json:/table/info/blunders	python experiments/sdss/run.py pool refraction by_color
+SdssDistortFive	24	23.925626798213884	sdss/pooled.json:/learned/distortion_5arcmin	python experiments/sdss/run.py pool refraction by_color
+SdssDistortOne	9	9.027853074919303	sdss/pooled.json:/learned/distortion_1arcmin	python experiments/sdss/run.py pool refraction by_color
+SdssErrScale	1.06	1.0560799202187399	sdss/pooled.json:/learned/err_scale	python experiments/sdss/run.py pool refraction by_color
+SdssExposure	54	53.9075	sdss/facts.json:/facts/exposure_time_s	python experiments/facts.py
+SdssFirstYear	1998	1998.7152435779692	sdss/images.json:/first_year	python experiments/sdss/run.py prepare
+SdssFrames	320	320.0	sdss/pooled.json:/table/info/frames	python experiments/sdss/run.py pool refraction by_color
+SdssFrozenCovFive	57	57.08001675743611	sdss/pooled.json:/table/fit_then_gp/5/cov68	python experiments/sdss/run.py pool refraction by_color
+SdssFrozenCovTwoFive	84	84.48315472248875	sdss/pooled.json:/table/fit_then_gp/5/cov95	python experiments/sdss/run.py pool refraction by_color
+SdssFrozenMedianFive	1.25	1.2488698062837709	sdss/pooled.json:/table/fit_then_gp/5/ratio_median	python experiments/sdss/run.py pool refraction by_color
+SdssFrozenRatioEight	1.25	1.2455356133488849	sdss/pooled.json:/table/fit_then_gp/8/ratio	python experiments/sdss/run.py pool refraction by_color
+SdssFrozenRatioFive	2.03	2.0329924155688093	sdss/pooled.json:/table/fit_then_gp/5/ratio	python experiments/sdss/run.py pool refraction by_color
+SdssFrozenRatioFour	4.16	4.163802768493919	sdss/pooled.json:/table/fit_then_gp/4/ratio	python experiments/sdss/run.py pool refraction by_color
+SdssFrozenRatioTwenty	1.05	1.048787349345273	sdss/pooled.json:/table/fit_then_gp/20/ratio	python experiments/sdss/run.py pool refraction by_color
+SdssGLimit	21	21.0	sdss/facts.json:/limits/g_limit	python experiments/facts.py
+SdssGainAffinePlateForty	25	25.241236012192658	sdss/pooled.json:/table/joint + plate prior/40/rms; sdss/pooled.json:/table/no distortion + plate prior/40/rms	python experiments/sdss/run.py pool refraction by_color
+SdssGainAffinePlateTwenty	15	15.18487925489852	sdss/pooled.json:/table/joint + plate prior/20/rms; sdss/pooled.json:/table/no distortion + plate prior/20/rms	python experiments/sdss/run.py pool refraction by_color
+SdssHalfMax	1.02	1.023463755113143	sdss/pooled.json:/halves/1	python experiments/sdss/run.py pool refraction by_color
+SdssHalfMin	0.98	0.9789179537373119	sdss/pooled.json:/halves/0	python experiments/sdss/run.py pool refraction by_color
+SdssImages	11{,}057	11057.0	sdss/images.json:/frames	python experiments/sdss/run.py prepare
+SdssJointRmsFive	77	77.27573140332123	sdss/pooled.json:/table/joint/5/rms	python experiments/sdss/run.py pool refraction by_color
+SdssJointRmsFour	109	109.32509301244464	sdss/pooled.json:/table/joint/4/rms	python experiments/sdss/run.py pool refraction by_color
+SdssJointWorstFour	68	67.98611365209754	sdss/pooled.json:/table/joint/4/worst_e	python experiments/sdss/run.py pool refraction by_color
+SdssLastYear	2007	2007.908806085517	sdss/images.json:/last_year	python experiments/sdss/run.py prepare
+SdssLinearLeast	16	15.726536373423743	sdss/pooled.json:/learned/linear/least	python experiments/sdss/run.py pool refraction by_color
+SdssLinearMost	75	74.85147966590579	sdss/pooled.json:/learned/linear/most	python experiments/sdss/run.py pool refraction by_color
+SdssMedianStars	122	122.0	sdss/images.json:/median_stars	python experiments/sdss/run.py prepare
+SdssOff	2	2.0	sdss/pooled.json:/table/joint + plate prior/40/ratio	python experiments/sdss/run.py pool refraction by_color
+SdssPatches	72	72.0	sdss/images.json:/patches	python experiments/sdss/run.py prepare
+SdssPlateCovFive	70	69.88368897838201	sdss/pooled.json:/table/joint + plate prior/5/cov68	python experiments/sdss/run.py pool refraction by_color
+SdssPlateCovTwoFive	95	95.12637899734673	sdss/pooled.json:/table/joint + plate prior/5/cov95	python experiments/sdss/run.py pool refraction by_color
+SdssPlateFrameHiFive	1.31	1.306436399731049	sdss/pooled.json:/table/joint + plate prior/5/frame_hi	python experiments/sdss/run.py pool refraction by_color
+SdssPlateFrameLoFive	0.79	0.7851186161374972	sdss/pooled.json:/table/joint + plate prior/5/frame_lo	python experiments/sdss/run.py pool refraction by_color
+SdssPlateRatioMax	1.02	1.0228187753910023	sdss/pooled.json:/table/joint + plate prior/40/ratio	python experiments/sdss/run.py pool refraction by_color
+SdssPlateRatioMin	0.99	0.9913838045649236	sdss/pooled.json:/table/joint + plate prior/3/ratio	python experiments/sdss/run.py pool refraction by_color
+SdssPlateRatioSe	0.01	0.011161915098283976	sdss/pooled.json:/table/joint + plate prior/3/ratio_se	python experiments/sdss/run.py pool refraction by_color
+SdssPlateRmsFive	28	27.598323535357633	sdss/pooled.json:/table/joint + plate prior/5/rms	python experiments/sdss/run.py pool refraction by_color
+SdssPlateRmsForty	11.8	11.797097245432427	sdss/pooled.json:/table/joint + plate prior/40/rms	python experiments/sdss/run.py pool refraction by_color
+SdssPlateRmsFour	32	32.330644345823316	sdss/pooled.json:/table/joint + plate prior/4/rms	python experiments/sdss/run.py pool refraction by_color
+SdssPlateRmsThree	38	38.455291443037055	sdss/pooled.json:/table/joint + plate prior/3/rms	python experiments/sdss/run.py pool refraction by_color
+SdssPriorTypicalFive	18	17.80802714019677	sdss/pooled.json:/table/joint + plate prior/5/rms_median; sdss/pooled.json:/table/joint/5/rms_median	python experiments/sdss/run.py pool refraction by_color
+SdssPriorTypicalFour	28	28.493763801148287	sdss/pooled.json:/table/joint + plate prior/4/rms_median; sdss/pooled.json:/table/joint/4/rms_median	python experiments/sdss/run.py pool refraction by_color
+SdssRaHi	346	346.0	sdss/facts.json:/limits/ra_max	python experiments/facts.py
+SdssRaLo	340	340.0	sdss/facts.json:/limits/ra_min	python experiments/facts.py
+SdssScans	155	155.0	sdss/images.json:/scans	python experiments/sdss/run.py prepare
+SdssSigOut	0\farcs2	0.2	sdss/pooled.json:/learned/sig_out	python experiments/sdss/run.py pool refraction by_color
+SdssStars	20{,}098	20098.0	sdss/pooled.json:/table/info/stars	python experiments/sdss/run.py pool refraction by_color
+SdssTunedAgree	4	4.0	sdss/pooled.json:/table/joint + plate prior/8/rms; sdss/pooled.json:/table/fit_then_gp tuned/8/rms	python experiments/sdss/run.py pool refraction by_color
+SdssTunedRatioMax	1.01	1.0095746691956564	sdss/pooled.json:/table/fit_then_gp tuned/40/ratio	python experiments/sdss/run.py pool refraction by_color
+SdssTunedRatioMin	1.00	0.9953189370636911	sdss/pooled.json:/table/fit_then_gp tuned/3/ratio	python experiments/sdss/run.py pool refraction by_color
+SecondDrFour	161.3	161.26294473899688	sdss/dwarfs.json:/stars/2654423998066862464/dr4/3; sdss/dwarfs.json:/stars/2654423998066862464/dr4/4	python experiments/sdss/dwarfs.py fit few
+SecondDrFourErr	0.1	0.06988947070970118	sdss/dwarfs.json:/stars/2654423998066862464/dr4/3; sdss/dwarfs.json:/stars/2654423998066862464/dr4_err/3; sdss/dwarfs.json:/stars/2654423998066862464/dr4/4; sdss/dwarfs.json:/stars/2654423998066862464/dr4_err/4	python experiments/sdss/dwarfs.py fit few
+SecondOurs	161.4	161.3994991782703	sdss/dwarfs.json:/stars/2654423998066862464/ours/value/3; sdss/dwarfs.json:/stars/2654423998066862464/ours/value/4	python experiments/sdss/dwarfs.py fit few
+SecondOursErr	0.6	0.6052580978898422	sdss/dwarfs.json:/stars/2654423998066862464/ours/value/3; sdss/dwarfs.json:/stars/2654423998066862464/ours/err/3; sdss/dwarfs.json:/stars/2654423998066862464/ours/value/4; sdss/dwarfs.json:/stars/2654423998066862464/ours/err/4	python experiments/sdss/dwarfs.py fit few
+SecondPublished	161	161.0	sdss/dwarfs.json:/stars/2654423998066862464/published/0	python experiments/sdss/dwarfs.py fit few
+SecondPublishedErr	4	4.0	sdss/dwarfs.json:/stars/2654423998066862464/published/1	python experiments/sdss/dwarfs.py fit few
+SetClip	5	5.0	sdss/images.json:/made/settings/limit	python experiments/sdss/run.py prepare
+SetEpochs	15	15.0	sdss/motions_pooled.json:/min_epochs	python experiments/sdss/run.py pool refraction by_color
+SetGp	80	80.0	sdss/images.json:/made/settings/n_gp	python experiments/sdss/run.py prepare
+SetPlateScale	300	300.0	sdss/pooled.json:/learned/plate_scale	python experiments/sdss/run.py pool refraction by_color
+SetReps	six	6.0	sdss/images.json:/made/settings/reps	python experiments/sdss/run.py prepare
+SetRuwe	1.4	1.4	sdss/facts.json:/limits/ruwe_limit	python experiments/facts.py
+SetTrain	160	160.0	sdss/images.json:/made/settings/n_train	python experiments/sdss/run.py prepare
+SharedError	0.7	0.7	sdss/pooled.json:/learned/shared_error	python experiments/sdss/run.py pool refraction by_color
+SimAffineRmsThreeHundred	17.5	17.481732082946735	simulations/screen.json:/table/no distortion/300/rms	python experiments/simulations/run.py
+SimBadAffineRatioEight	2.06	2.057307669057765	simulations/outliers.json:/table/no distortion/8/ratio	python experiments/simulations/run.py
+SimBadAffineRatioFour	2.47	2.4711559399752425	simulations/outliers.json:/table/no distortion/4/ratio	python experiments/simulations/run.py
+SimBadJointRmsFour	277	276.90316996732133	simulations/outliers.json:/table/joint/4/rms	python experiments/simulations/run.py
+SimBadPlateRatioFour	1.05	1.0528907534767469	simulations/outliers.json:/table/joint + plate prior/4/ratio	python experiments/simulations/run.py
+SimBadPlateRatioThree	1.12	1.1189858480354549	simulations/outliers.json:/table/joint + plate prior/3/ratio	python experiments/simulations/run.py
+SimBadPlateRmsFour	32	32.07278204832585	simulations/outliers.json:/table/joint + plate prior/4/rms	python experiments/simulations/run.py
+SimBadTunedPercent	16	16.0	simulations/outliers.json:/table/fit_then_gp tuned/8/ratio	python experiments/simulations/run.py
+SimBadTunedRatioThree	2.33	2.331775127080298	simulations/outliers.json:/table/fit_then_gp tuned/3/ratio	python experiments/simulations/run.py
+SimFrozenRatioFive	1.33	1.3286935265061073	simulations/screen.json:/table/fit_then_gp/5/ratio	python experiments/simulations/run.py
+SimFrozenRatioTwenty	1.03	1.0291888676606997	simulations/screen.json:/table/fit_then_gp/20/ratio	python experiments/simulations/run.py
+SimJointRmsFive	33	33.43143303729961	simulations/screen.json:/table/joint/5/rms	python experiments/simulations/run.py
+SimJointRmsFour	56	56.16195568581846	simulations/screen.json:/table/joint/4/rms	python experiments/simulations/run.py
+SimModelFrozenRatioFive	1.60	1.6020378859851339	simulations/model.json:/table/fit_then_gp/5/ratio	python experiments/simulations/run.py
+SimModelPlateRatioMax	1.02	1.0208071858199708	simulations/model.json:/table/joint + plate prior/100/ratio	python experiments/simulations/run.py
+SimModelPlateRatioMin	0.98	0.9815582154100841	simulations/model.json:/table/joint + plate prior/4/ratio	python experiments/simulations/run.py
+SimPlateRatioMaxHundred	1.06	1.0647833316225572	simulations/screen.json:/table/joint + plate prior/3/ratio	python experiments/simulations/run.py
+SimPlateRatioMin	1.01	1.0056779964319462	simulations/screen.json:/table/joint + plate prior/20/ratio	python experiments/simulations/run.py
+SimPlateRatioThreeHundred	1.14	1.139722971045602	simulations/screen.json:/table/joint + plate prior/300/ratio	python experiments/simulations/run.py
+SimPlateRmsFive	26	25.52359715930914	simulations/screen.json:/table/joint + plate prior/5/rms	python experiments/simulations/run.py
+SimPlateRmsFour	31	30.540075213099907	simulations/screen.json:/table/joint + plate prior/4/rms	python experiments/simulations/run.py
+SimPlateRmsThree	37	37.346890627476874	simulations/screen.json:/table/joint + plate prior/3/rms	python experiments/simulations/run.py
+SimPlateRmsThreeHundred	5.7	5.744911061748956	simulations/screen.json:/table/joint + plate prior/300/rms	python experiments/simulations/run.py
+SimSetAmp	20	20.0	simulations/outliers.json:/made/settings/amplitude_mas	python experiments/simulations/run.py
+SimSetAmpFactor	1.6	1.6487212707001282	simulations/outliers.json:/made/settings/amplitude_factor	python experiments/simulations/run.py
+SimSetBad	3	3.0	simulations/outliers.json:/made/settings/bad_percent	python experiments/simulations/run.py
+SimSetBadSize	0\farcs3	0.3	simulations/outliers.json:/made/settings/bad_arcsec	python experiments/simulations/run.py
+SimSetCentroidHi	30	30.0	simulations/outliers.json:/made/settings/centroid_hi	python experiments/simulations/run.py
+SimSetCentroidLo	3	3.0	simulations/outliers.json:/made/settings/centroid_lo	python experiments/simulations/run.py
+SimSetExposures	600	600.0	simulations/outliers.json:/made/settings/exposures	python experiments/simulations/run.py
+SimSetExposuresBeyond	150	150.0	simulations/outliers.json:/made/settings/exposures_beyond_40	python experiments/simulations/run.py
+SimSetFewest	3	3.0	simulations/outliers.json:/made/settings/fewest	python experiments/simulations/run.py
+SimSetHeight	600	600.0	simulations/outliers.json:/made/settings/height	python experiments/simulations/run.py
+SimSetJitter	4	4.0	simulations/outliers.json:/made/settings/jitter_mas	python experiments/simulations/run.py
+SimSetLinear	40	40.0	simulations/outliers.json:/made/settings/linear_mas	python experiments/simulations/run.py
+SimSetMost	300	300.0	simulations/outliers.json:/made/settings/most	python experiments/simulations/run.py
+SimSetQuery	ten	10.0	simulations/outliers.json:/made/settings/query	python experiments/simulations/run.py
+SimSetReachHi	6	6.196666666666667	simulations/reach.json:/kernel	python experiments/simulations/run.py reach
+SimSetReachLo	5	4.567744511561878	simulations/reach.json:/screen	python experiments/simulations/run.py reach
+SimSetShift	100	100.0	simulations/outliers.json:/made/settings/shift_mas	python experiments/simulations/run.py
+SimSetTraining	120	120.0	simulations/outliers.json:/made/settings/training	python experiments/simulations/run.py
+SimSetWidth	800	800.0	simulations/outliers.json:/made/settings/width	python experiments/simulations/run.py
+SimTunedAgree	3	3.0	simulations/screen.json:/table/joint + plate prior/12/rms; simulations/screen.json:/table/fit_then_gp tuned/12/rms	python experiments/simulations/run.py
+SimTunedRatioMaxHundred	1.06	1.0613932561374124	simulations/screen.json:/table/fit_then_gp tuned/100/ratio	python experiments/simulations/run.py
+SimTunedRatioMin	0.99	0.9875379486827202	simulations/screen.json:/table/fit_then_gp tuned/6/ratio	python experiments/simulations/run.py
+SingleAll	144	144.0	decam/single.json:/all	python experiments/decam/run.py refraction learn solve single few loose color
+SingleGaiaJointGainBright	4	3.846527547976686	decam/single.json:/DR4 15-18/joint/relative	python experiments/decam/run.py refraction learn solve single few loose color
+SingleGaiaJointGainSeBright	2	1.9735274430373053	decam/single.json:/DR4 15-18/joint/relative_se	python experiments/decam/run.py refraction learn solve single few loose color
+SingleGaiaJointRatioBright	1.13	1.1317205063837161	decam/single.json:/DR4 15-18/joint/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+SingleGaiaJointRatioMid	1.63	1.6302804330641008	decam/single.json:/DR4 18-19/joint/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+SingleJointGainBright	9	9.4878608850542	decam/single.json:/own track 15-18/joint/relative	python experiments/decam/run.py refraction learn solve single few loose color
+SingleJointGainSeBright	2	2.0614290475998156	decam/single.json:/own track 15-18/joint/relative_se	python experiments/decam/run.py refraction learn solve single few loose color
+SingleJointRmsBright	10.1	10.071844796537853	decam/single.json:/own track 15-18/joint/rms	python experiments/decam/run.py refraction learn solve single few loose color
+SingleKnown	36	36.0	decam/single.json:/known	python experiments/decam/run.py refraction learn solve single few loose color
+SingleNBright	11	11.0	decam/single.json:/own track 15-18/stars	python experiments/decam/run.py refraction learn solve single few loose color
+SingleNMid	17	17.0	decam/single.json:/own track 18-19/stars	python experiments/decam/run.py refraction learn solve single few loose color
+SinglePlainAllGainBright	5	4.670961176983013	decam/single.json:/own track 15-18/plain all/relative	python experiments/decam/run.py refraction learn solve single few loose color
+SinglePlainAllGainSeBright	2	2.0146006158963146	decam/single.json:/own track 15-18/plain all/relative_se	python experiments/decam/run.py refraction learn solve single few loose color
+SinglePlainRmsBright	11.1	11.127617682029506	decam/single.json:/own track 15-18/plain/rms	python experiments/decam/run.py refraction learn solve single few loose color
+SingleRatioMaxBright	1.21	1.2064308698175787	decam/single.json:/own track 18-19/joint/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+SingleRatioMaxFaint	1.12	1.117007397472894	decam/single.json:/own track 19-20/joint/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+SingleRatioMinBright	0.87	0.8679527309178438	decam/single.json:/own track 15-18/plain/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+SingleRatioMinFaint	0.86	0.8553404276523884	decam/single.json:/own track 20-21.5/plain all/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+SingleTiedGainBright	3	2.9650363100165555	decam/single.json:/own track 15-18/tied/relative	python experiments/decam/run.py refraction learn solve single few loose color
+SingleTiedGainSeBright	1	1.0428272792858826	decam/single.json:/own track 15-18/tied/relative_se	python experiments/decam/run.py refraction learn solve single few loose color
+StackBlocks	171	171.0	decam/motions.json:/blocks	python experiments/decam/run.py refraction learn solve single few loose color
+StackExposures	1{,}715	1715.0	decam/motions.json:/exposures	python experiments/decam/run.py refraction learn solve single few loose color
+StackGaia	169	169.0	decam/motions.json:/gaia	python experiments/decam/run.py refraction learn solve single few loose color
+StackJointRatio	1.10	1.1020422064276287	decam/motions.json:/methods/joint/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+StackJointRatioSe	0.09	0.09479696685338317	decam/motions.json:/methods/joint/ratio_se	python experiments/decam/run.py refraction learn solve single few loose color
+StackJointRelative	1.01	1.0058860781580015	decam/motions.json:/methods/joint/relative	python experiments/decam/run.py refraction learn solve single few loose color
+StackJointRelativeSe	0.08	0.0758301139164132	decam/motions.json:/methods/joint/relative_se	python experiments/decam/run.py refraction learn solve single few loose color
+StackMotions	81	81.0	decam/motions.json:/n	python experiments/decam/run.py refraction learn solve single few loose color
+StackPlainRatio	1.10	1.1047805359116134	decam/motions.json:/methods/plain/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+StackPlainRatioSe	0.08	0.07933064774127266	decam/motions.json:/methods/plain/ratio_se	python experiments/decam/run.py refraction learn solve single few loose color
+StackSequentialRatio	1.15	1.1521530726998692	decam/motions.json:/methods/sequential/ratio	python experiments/decam/run.py refraction learn solve single few loose color
+StackSequentialRatioSe	0.09	0.08737699199911578	decam/motions.json:/methods/sequential/ratio_se	python experiments/decam/run.py refraction learn solve single few loose color
+StackStars	380	380.0	decam/motions.json:/stars	python experiments/decam/run.py refraction learn solve single few loose color
+StackWithheld	81	81.0	decam/motions.json:/withheld	python experiments/decam/run.py refraction learn solve single few loose color
+StackYears	7	6.710839969620983	decam/motions.json:/years	python experiments/decam/run.py refraction learn solve single few loose color
+StrongRatio	1.18	1.1760576147966941	sdss/sensitivity.json:/strength/4/ratio	python experiments/sdss/sensitivity.py join
+TalkDrFour	195.5	195.52422022948917	sdss/dwarfs.json:/stars/2650215312368206976/dr4/3; sdss/dwarfs.json:/stars/2650215312368206976/dr4/4	python experiments/sdss/dwarfs.py fit few
+TalkDrFourErr	0.4	0.37718374633847834	sdss/dwarfs.json:/stars/2650215312368206976/dr4/3; sdss/dwarfs.json:/stars/2650215312368206976/dr4_err/3; sdss/dwarfs.json:/stars/2650215312368206976/dr4/4; sdss/dwarfs.json:/stars/2650215312368206976/dr4_err/4	python experiments/sdss/dwarfs.py fit few
+TalkEpochs	66	66.0	sdss/dwarfs.json:/stars/2650215312368206976/epochs	python experiments/sdss/dwarfs.py fit few
+TalkOurs	198.0	198.04310760166072	sdss/dwarfs.json:/stars/2650215312368206976/ours/value/3; sdss/dwarfs.json:/stars/2650215312368206976/ours/value/4	python experiments/sdss/dwarfs.py fit few
+TalkOursErr	1.6	1.635111907018022	sdss/dwarfs.json:/stars/2650215312368206976/ours/value/3; sdss/dwarfs.json:/stars/2650215312368206976/ours/err/3; sdss/dwarfs.json:/stars/2650215312368206976/ours/value/4; sdss/dwarfs.json:/stars/2650215312368206976/ours/err/4	python experiments/sdss/dwarfs.py fit few
+TalkPublished	204	204.0	sdss/dwarfs.json:/stars/2650215312368206976/published/0	python experiments/sdss/dwarfs.py fit few
+TalkPublishedErr	5	5.0	sdss/dwarfs.json:/stars/2650215312368206976/published/1	python experiments/sdss/dwarfs.py fit few
+TimeFive	about 2~ms	0.0015574999999999894	timing.json:/seconds/5	python experiments/timing.py
+TimeHundred	about 0.1~s	0.10991649999999997	timing.json:/seconds/100	python experiments/timing.py
+TimeThousand	about 8~s	7.567943999999997	timing.json:/seconds/1000	python experiments/timing.py
+TrainFortySd	0.04	0.044049075527738436	sdss/sensitivity.json:/training/40/sd	python experiments/sdss/sensitivity.py join
+TrainTenDraws	18	18.0	sdss/sensitivity.json:/training/10/draws	python experiments/sdss/sensitivity.py join
+TrainTenHi	1.15	1.1508922410030162	sdss/sensitivity.json:/training/10/hi	python experiments/sdss/sensitivity.py join
+TrainTenLo	0.89	0.88917901891878	sdss/sensitivity.json:/training/10/lo	python experiments/sdss/sensitivity.py join
+TrainTenMean	1.01	1.009555046357846	sdss/sensitivity.json:/training/10/mean	python experiments/sdss/sensitivity.py join
+TrainTenPercent	6	5.8246691482189625	sdss/sensitivity.json:/training/10/sd	python experiments/sdss/sensitivity.py join
+TrainTenSd	0.06	0.058246691482189625	sdss/sensitivity.json:/training/10/sd	python experiments/sdss/sensitivity.py join
+TrainTenWorse	7	7.440929475723543	sdss/sensitivity.json:/training/10/worse	python experiments/sdss/sensitivity.py join
+WdAffineRatio	0.94	0.9424679381145153	sdss/dwarfs.json:/summary/affine/pm_ratio	python experiments/sdss/dwarfs.py fit few
+WdAffineRms	1.6	1.6228019966138798	sdss/dwarfs.json:/summary/affine/pm_rms	python experiments/sdss/dwarfs.py fit few
+WdAffineShiftRatio	1.32	1.3155145954437624	sdss/dwarfs.json:/summary/affine, shift/pm_ratio	python experiments/sdss/dwarfs.py fit few
+WdEpochsMax	74	74.0	sdss/dwarfs.json:/stars/2650889617938853504/epochs	python experiments/sdss/dwarfs.py fit few
+WdEpochsMin	62	62.0	sdss/dwarfs.json:/stars/2653083216651266688/epochs	python experiments/sdss/dwarfs.py fit few
+WdFast	100	100.0	sdss/dwarfs.json:/made/settings/fast	python experiments/sdss/dwarfs.py fit few
+WdFewAffineRatio	0.97	0.9657409760973458	sdss/dwarfs_few.json:/summary/affine/pm_ratio	python experiments/sdss/dwarfs.py fit few
+WdFewAffineRms	1.9	1.940203171657325	sdss/dwarfs_few.json:/summary/affine/pm_rms	python experiments/sdss/dwarfs.py fit few
+WdFewBright	20	20.0	sdss/dwarfs_few.json:/made/settings/bright	python experiments/sdss/dwarfs.py fit few
+WdFewDraws	40	40.0	sdss/dwarfs_few.json:/made/settings/draws	python experiments/sdss/dwarfs.py fit few
+WdFewFrozenRatio	1.19	1.1930453208460237	sdss/dwarfs_few.json:/summary/affine + GP/pm_ratio	python experiments/sdss/dwarfs.py fit few
+WdFewFrozenRms	2.0	1.9846863546535638	sdss/dwarfs_few.json:/summary/affine + GP/pm_rms	python experiments/sdss/dwarfs.py fit few
+WdFewLocalRatio	1.99	1.9890471957237612	sdss/dwarfs_few.json:/summary/local/pm_ratio	python experiments/sdss/dwarfs.py fit few
+WdFewLocalRms	2.7	2.703757823413883	sdss/dwarfs_few.json:/summary/local/pm_rms	python experiments/sdss/dwarfs.py fit few
+WdFewOursRatio	0.94	0.9355115553290156	sdss/dwarfs_few.json:/summary/ours/pm_ratio	python experiments/sdss/dwarfs.py fit few
+WdFewOursRms	1.7	1.6670189123337764	sdss/dwarfs_few.json:/summary/ours/pm_rms	python experiments/sdss/dwarfs.py fit few
+WdFewShiftRatio	2.47	2.4706293610679664	sdss/dwarfs_few.json:/summary/shift/pm_ratio	python experiments/sdss/dwarfs.py fit few
+WdFewShiftRms	2.3	2.280597456032419	sdss/dwarfs_few.json:/summary/shift/pm_rms	python experiments/sdss/dwarfs.py fit few
+WdFewStars	five	5.0	sdss/dwarfs_few.json:/made/settings/few	python experiments/sdss/dwarfs.py fit few
+WdFrozenRatio	1.01	1.0145804948619666	sdss/dwarfs.json:/summary/affine + GP/pm_ratio	python experiments/sdss/dwarfs.py fit few
+WdFrozenRms	1.4	1.4251191133751246	sdss/dwarfs.json:/summary/affine + GP/pm_rms	python experiments/sdss/dwarfs.py fit few
+WdLocalRatio	0.98	0.981979159437177	sdss/dwarfs.json:/summary/local/pm_ratio	python experiments/sdss/dwarfs.py fit few
+WdLocalRms	1.5	1.4912098728969954	sdss/dwarfs.json:/summary/local/pm_rms	python experiments/sdss/dwarfs.py fit few
+WdLostDistance	2\farcs5	2.49	sdss/facts.json:/facts/white_dwarf_table/6/nearest_source_arcsec	python experiments/facts.py
+WdLostNeighbor	11	11.2	sdss/facts.json:/facts/white_dwarf_table/6/nearest_source_g_mag	python experiments/facts.py
+WdNearest	33	33.0	sdss/dwarfs.json:/made/settings/nearest	python experiments/sdss/dwarfs.py fit few
+WdNoColorPxMean	-4.5	-4.501575724093778	sdss/dwarfs.json:/summary/no color/parallax_mean	python experiments/sdss/dwarfs.py fit few
+WdNoColorPxMeanErr	1.7	1.6991984752386757	sdss/dwarfs.json:/summary/no color/parallax_mean_err	python experiments/sdss/dwarfs.py fit few
+WdNoColorRms	1.4	1.3918977752177588	sdss/dwarfs.json:/summary/no color/pm_rms	python experiments/sdss/dwarfs.py fit few
+WdOursPxMean	+0.8	0.813706125315914	sdss/dwarfs.json:/summary/ours/parallax_mean	python experiments/sdss/dwarfs.py fit few
+WdOursPxMeanErr	1.6	1.646684804530123	sdss/dwarfs.json:/summary/ours/parallax_mean_err	python experiments/sdss/dwarfs.py fit few
+WdOursRatio	0.96	0.9645971649536167	sdss/dwarfs.json:/summary/ours/pm_ratio	python experiments/sdss/dwarfs.py fit few
+WdOursRms	1.3	1.3370139218368318	sdss/dwarfs.json:/summary/ours/pm_rms	python experiments/sdss/dwarfs.py fit few
+WdOverHi	1.7	1.6638746379779232	sdss/dwarfs.json:/summary/shift/pm_over_ours_hi	python experiments/sdss/dwarfs.py fit few
+WdOverLo	0.8	0.808243878166519	sdss/dwarfs.json:/summary/local/pm_over_ours_lo	python experiments/sdss/dwarfs.py fit few
+WdSelected	eleven	11.0	sdss/facts.json:/facts/white_dwarfs	python experiments/facts.py
+WdShiftRatio	1.52	1.5197058899282498	sdss/dwarfs.json:/summary/shift/pm_ratio	python experiments/sdss/dwarfs.py fit few
+WdShiftRms	1.5	1.4987569761701949	sdss/dwarfs.json:/summary/shift/pm_rms	python experiments/sdss/dwarfs.py fit few
+WdStars	ten	10.0	sdss/dwarfs.json:/n	python experiments/sdss/dwarfs.py fit few
+WdSurveyOverHi	7.2	7.197454502548862	sdss/dwarfs.json:/summary/survey/pm_over_ours_hi	python experiments/sdss/dwarfs.py fit few
+WdSurveyOverLo	2.1	2.051317756717703	sdss/dwarfs.json:/summary/survey/pm_over_ours_lo	python experiments/sdss/dwarfs.py fit few
+WdSurveyRms	4.3	4.3320017718764285	sdss/dwarfs.json:/summary/survey/pm_rms	python experiments/sdss/dwarfs.py fit few
+WeakRatio	0.83	0.8257699897029562	sdss/sensitivity.json:/strength/0/ratio	python experiments/sdss/sensitivity.py join

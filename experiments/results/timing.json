@@ -1,0 +1,23 @@
+{
+ "made": {
+  "command": "python experiments/timing.py",
+  "commit": "f250c5b1b3d3",
+  "clean": true,
+  "versions": {
+   "python": "3.12.15",
+   "numpy": "2.6.0",
+   "scipy": "1.18.1"
+  },
+  "settings": {},
+  "inputs": {
+   "data/sdss/instrument.pkl": "db3ab2e0b239486697925eff5aa68aad48e4430f46abf72ee28e3f39a4303ee4"
+  }
+ },
+ "seconds": {
+  "5": 0.0015574999999999894,
+  "100": 0.10991649999999997,
+  "1000": 7.567943999999997
+ },
+ "machine": "arm64",
+ "system": "Darwin"
+}
