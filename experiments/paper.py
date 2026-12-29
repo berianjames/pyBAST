@@ -655,7 +655,7 @@ ALLOWED = [
     r"Rubin's visits are about 30~s long",
     # the tests with hidden motions: numbers of Gaia stars and of occasions, and the priors that define the treatments
     r"([Ff]rom|or|by|and|to|[Ww]ith|takes|but|about|of|are) (40|20|17|10)( Gaia stars| occasions| images| stars)?\b", r"\$0(\.5)?\\pm\d+\$", r"100 times the covariance", r"(90|1)\\% of the images", r"68\\% (bands|region)", r"the model at \d\.\d",
-    r"\\sqrt\{[13]/N\}", r"It should be 1,", r"0\\farcs7",
+    r"step \(\d\)", r"\\sqrt\{[13]/N\}", r"It should be 1,", r"0\\farcs7",
 ]
 
 
@@ -668,6 +668,7 @@ def typed(name):
         a, b = map(at, OTHERS[name]) if name in OTHERS else (s.index("\\appendix"),) * 2
         own += s[s.index("\\appendix") : a] + s[b:end]
     body = re.sub(r"\\begin\{(equation|align|verbatim|deluxetable\*?)\}.*?\\end\{\1\}", " ", own, flags=re.S)
+    body = re.sub(r"\\[hm]box\{([^{}]*)\}", r"\1", body)  # names of surveys and instruments, protected from hyphenation
     out = []
     for sentence in re.split(r"(?<=[.?!])\s+(?=[A-Z\\])", body):
         t = sentence

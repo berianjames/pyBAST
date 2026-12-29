@@ -38,7 +38,7 @@ def test_the_manuscripts_agree_with_the_results():
 def test_a_typed_number_is_noticed(tmp_path, monkeypatch):
     monkeypatch.setattr(paper, "PAPER", tmp_path)
     page = "\\label{sec:data} %s \\begin{acknowledgments}"
-    for text, seen in (("The error is 12.3~mas.", 1), ("The error is \\SomeRms~mas with 20 Gaia stars. It was 5~mas in \\citet{Someone}.", 0), ("We used 17 occasions and 4 nights.", 1)):
+    for text, seen in (("The error is 12.3~mas.", 1), ("The error is \\SomeRms~mas with 20 Gaia stars. It was 5~mas in \\citet{Someone}.", 0), ("We used 17 occasions and 4 nights.", 1), ("\\hbox{BP3M} is close to it, as in step (1).", 0), ("With \\hbox{DECam} it is 7~mas.", 1)):
         (tmp_path / "ms.tex").write_text(page % text)
         assert len(paper.typed("ms.tex")) == seen, text
 

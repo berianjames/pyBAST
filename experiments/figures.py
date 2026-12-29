@@ -1,7 +1,7 @@
-"""The paper's figures, from the result files in experiments/results and nothing else.
+"""The paper's figures, from the result files in experiments/results and nothing else. (procedure is a diagram and shows no results.)
 
   python experiments/figures.py [name ...]     all of them by default
-    Paper I     distortion fewstar air objects dwarf posterior; in its appendices sims color tracks blind
+    Paper I     distortion fewstar air objects dwarf posterior procedure; in its appendices sims color tracks blind
     Paper II    brightness dense epochs
     not in the papers, kept beside the results: five dwarfs corner corners
 Writes PDFs to the manuscript's figures folder (PYBAST_FIGURES, default ~/MyPapers/astrometry-paper/figs).
@@ -837,7 +837,85 @@ def epochs():
     save(fig, "epochs")
 
 
-ALL = (distortion, fewstar, air, objects, dwarf, posterior, sims, color, tracks, blind, brightness, dense, epochs, five, dwarfs, corner, corners)
+def procedure():
+    """How to make a tie, as a flow diagram. The numbers are those of the list in Section 10.1 of Paper I; keep the two in step."""
+    high = 4.72
+    fig = plt.figure(figsize=(FULL, high))
+    ax = fig.add_axes((0, 0, 1, 1))
+    ax.set_xlim(0, FULL), ax.set_ylim(0, high), ax.axis("off")
+    placed = []
+
+    def write(x, y, w, h, words, size=7.9, **kw):
+        placed.append((ax.text(x + w / 2, y + h / 2, words, ha="center", va="center", fontsize=size, linespacing=1.22, zorder=5, **{"color": INK, **kw}), w, h))
+
+    def step(x, y, w, h, words, number=None, hue=SOFT, fill="white", **kw):
+        ax.add_patch(matplotlib.patches.FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.06", fc=fill, ec=hue if fill == "white" else fill, lw=0.9, zorder=3))
+        write(x, y, w, h, words, **kw)
+        if number:
+            ax.add_patch(plt.Circle((x + 0.02, y + h - 0.02), 0.098, fc=hue, ec="white", lw=0.8, zorder=6))
+            ax.text(x + 0.02, y + h - 0.025, str(number), ha="center", va="center", fontsize=7.4, color="white", fontweight="bold", zorder=7)
+
+    def ask(x, y, w, h, words, number=None, hue=SOFT):
+        """A question: a box with pointed ends."""
+        d = h / 2.6
+        ax.add_patch(plt.Polygon([(x, y + h / 2), (x + d, y + h), (x + w - d, y + h), (x + w, y + h / 2), (x + w - d, y), (x + d, y)], closed=True, fc="white", ec=hue, lw=0.9, joinstyle="round", zorder=3))
+        write(x + d / 2, y, w - d, h, words, style="italic")
+        if number:
+            ax.add_patch(plt.Circle((x + d, y + h - 0.01), 0.098, fc=hue, ec="white", lw=0.8, zorder=6))
+            ax.text(x + d, y + h - 0.015, str(number), ha="center", va="center", fontsize=7.4, color="white", fontweight="bold", zorder=7)
+
+    def go(*points, head=True, words=None, at=None, **kw):
+        ax.plot(*zip(*points, strict=True), color=SOFT, lw=1.0, solid_joinstyle="round", solid_capstyle="butt", zorder=2)
+        if head:
+            ax.annotate("", xy=points[-1], xytext=points[-2], arrowprops=dict(arrowstyle="-|>,head_length=0.32,head_width=0.16", color=SOFT, lw=1.0, shrinkA=0, shrinkB=0), zorder=2)
+        if words:
+            ax.text(*at, words, fontsize=7.6, color=INK, style="italic", **{"ha": "left", "va": "center", **kw})
+
+    blue, orange, green = "#1f66b8", "#c2511a", "#0b7d66"  # darker than in the plots, to carry white digits
+    top, low = 3.98, 1.86  # of the three panels
+    panels = ((0.0, 3.12, "The camera", blue, "#eaf2fc"), (3.24, 1.7, "The atmosphere", orange, "#fdefe8"), (5.06, 1.9, "The objects", green, "#e6f6f2"))
+    step(2.0, high - 0.36, 3.1, 0.33, "An image, a reference catalog, and a target")
+    bus = 4.17
+    go((3.55, high - 0.36), (3.55, bus), head=False), go((1.56, bus), (6.01, bus), head=False)
+    for x, w, name, hue, tint in panels:
+        ax.add_patch(matplotlib.patches.FancyBboxPatch((x, low), w, top - low, boxstyle="round,pad=0,rounding_size=0.08", fc=tint, ec="none", zorder=1))
+        ax.text(x + 0.1, top - 0.13, name, fontsize=8.6, fontweight="bold", color=hue, va="center", zorder=5)
+        go((x + w / 2, bus), (x + w / 2, top))
+    # the camera
+    ask(0.42, 3.27, 2.28, 0.4, "Other images from this camera?", hue=blue)
+    go((0.8, 3.31), (0.8, 2.98), words="yes", at=(0.86, 3.12)), go((2.32, 3.31), (2.32, 2.98), words="no", at=(2.38, 3.12))
+    step(0.1, 1.98, 1.42, 1.0, "Learn from them the\nscatter, the distortion,\nthe plate terms, and the\ncolor terms of the optics\n(ten or more images)", 1, blue)
+    step(1.62, 1.98, 1.4, 1.0, "Affine transformation\nonly; noise from the\nscatter of stars of\nsimilar brightness;\nStudent\u2019s $t$", 2, blue)
+    # the atmosphere
+    step(3.36, 1.98, 1.46, 1.62, "Compute the\ndifferential refraction\nof every star from its\nGaia spectrum or color.\nRemove it, and the\ncolor terms of the\noptics if known", 3, orange)
+    # the objects
+    step(5.18, 1.98, 1.66, 1.62, "", 4, green)
+    rows = (("Gaia motion", "keep it"), ("Quasar", "at rest"), ("Galaxy, or poor\nGaia solution", "do not\nuse"), ("Any other star", "draw from\npopulation"))
+    for y, (kind, prior) in zip((3.44, 3.18, 2.8, 2.32), rows, strict=True):
+        ax.text(5.27, y, kind, fontsize=7.5, va="center", linespacing=1.15, color=INK, zorder=5), ax.text(6.79, y, prior, fontsize=7.5, va="center", ha="right", linespacing=1.15, color=green, zorder=5)
+    for y in (3.31, 3.03, 2.57):
+        ax.plot([5.27, 6.76], [y, y], color=GRID, lw=0.6, zorder=4)
+    # one fit
+    join = 1.69
+    for x, w, *_ in panels[1:]:
+        go((x + w / 2, low), (x + w / 2, join), head=False)
+    go((0.81, 1.98), (0.81, join), head=False), go((2.32, 1.98), (2.32, join), head=False)
+    go((0.81, join), (6.01, join), head=False), go((3.55, join), (3.55, 1.52))
+    step(1.8, 1.17, 3.5, 0.35, "Marginalize over the plate terms, the distortion, and the motions", 5)
+    go((3.55, 1.17), (3.55, 1.02))
+    ask(1.35, 0.6, 4.4, 0.42, "Predict each reference star from the others. Do the errors\nagree with the predicted uncertainties?", 6)
+    go((3.55, 0.6), (3.55, 0.42), words="yes", at=(3.61, 0.525))
+    step(1.55, 0.03, 4.0, 0.39, "Quote the predicted uncertainty at the position of the target,\nnot the scatter of the reference stars", 7, "#12417a", fill="#12417a", color="white")
+    back = FULL - 0.035
+    go((5.75, 0.81), (back, 0.81), (back, bus), (6.01, bus), words="no: exclude spurious\nstars or revise the priors", at=(5.86, 1.06), linespacing=1.15)
+    fig.canvas.draw()
+    for t, w, h in placed:  # no words outside their box
+        b = t.get_window_extent().transformed(ax.transData.inverted())
+        assert not t.get_text() or (b.width < w - 0.05 and b.height < h - 0.02), (t.get_text(), b.width, w, b.height, h)
+    save(fig, "procedure")
+
+
+ALL = (distortion, fewstar, air, objects, dwarf, posterior, procedure, sims, color, tracks, blind, brightness, dense, epochs, five, dwarfs, corner, corners)
 
 if __name__ == "__main__":
     for f in ALL:
