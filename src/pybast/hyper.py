@@ -174,6 +174,35 @@ class HyperFit:
     history: list = field(default_factory=list)
 
 
+def _second_moments(h, run, chunks, n, weight, rounds, tol):
+    """The 4 x 4 covariance of the linear plate terms by expectation maximization, drawn toward plate_sd[1]^2 for each with the weight of so many exposures."""
+    s = h.plate_sd[1]
+    for _ in range(rounds):
+        old = np.eye(4) * s**2 if h.plate_cov is None else np.array(h.plate_cov)
+        new = (sum(run(_chunk_plate, [(h, c) for c in chunks])) + weight * s**2 * np.eye(4)) / (n + weight)
+        h = replace(h, plate_cov=tuple(tuple(float(v) for v in row) for row in 0.5 * (new + new.T)))
+        if np.abs(new - old).max() < tol * np.trace(new) / 4:
+            break
+    return h
+
+
+def plate_covariance(exposures, hyper, workers=1, rounds=60, tol=0.002):
+    """What the exposures alone say about the covariance (4 x 4, arcsec^2) of their linear plate terms, given all other hyperparameters.
+
+    The one that fit_hyper learns is a prior for other exposures, and is therefore drawn a little toward equal and uncorrelated terms. This one is
+    not: it describes these exposures.
+    """
+    from concurrent.futures import ProcessPoolExecutor
+
+    exposures, n = [tuple(e) for e in exposures], len(exposures)
+    chunks = [c for c in (list(range(n))[i :: max(1, workers)] for i in range(max(1, workers))) if c]
+    if workers <= 1:
+        _init(exposures)
+        return np.array(_second_moments(hyper, map, chunks, n, 0, rounds, tol).plate_cov)
+    with ProcessPoolExecutor(workers, initializer=_init, initargs=(exposures,)) as pool:
+        return np.array(_second_moments(hyper, pool.map, chunks, n, 0, rounds, tol).plate_cov)
+
+
 def fit_hyper(exposures, start=None, free=("amp", "scale", "jitter", "amp_spread", "plate_sd", "plate_cov"), workers=1, rounds=2, robust=True, maxiter=60):
     """Learn hyperparameters by maximising the summed marginal likelihood of many exposures.
 
@@ -230,14 +259,8 @@ def fit_hyper(exposures, start=None, free=("amp", "scale", "jitter", "amp_spread
             h = _unpack(res.x, h, free)
             hist.append((r, float(-res.fun), h))
         if full:
-            s, few = h.plate_sd[1], 4
-            for _ in range(25):
-                old = np.eye(4) * s**2 if h.plate_cov is None else np.array(h.plate_cov)
-                new = (sum(run(_chunk_plate, [(h, c) for c in chunks])) + few * s**2 * np.eye(4)) / (n + few)
-                h = replace(h, plate_cov=tuple(tuple(float(v) for v in row) for row in 0.5 * (new + new.T)))
-                if np.abs(new - old).max() < 0.01 * np.trace(new) / 4:
-                    break
-            h = replace(h, plate_sd=(h.plate_sd[0], float(np.sqrt(np.trace(new) / 4)), *h.plate_sd[2:]))
+            h = _second_moments(h, run, chunks, n, 4, 25, 0.01)
+            h = replace(h, plate_sd=(h.plate_sd[0], float(np.sqrt(np.trace(np.array(h.plate_cov)) / 4)), *h.plate_sd[2:]))
     finally:
         if pool:
             pool.shutdown()

@@ -262,3 +262,19 @@ def test_full_prior_covariance_of_the_linear_terms():
     m, F = t.predict(q)
     assert np.allclose(m, mu) and np.allclose(F, np.stack([cov[2 * i : 2 * i + 2, 2 * i : 2 * i + 2] for i in range(4)]))
     assert np.isclose(t.logz, -0.5 * u.ravel() @ np.linalg.solve(V, u.ravel()) - 0.5 * np.linalg.slogdet(V)[1] - 7 * np.log(2 * np.pi))
+
+
+def test_a_covariance_of_linear_terms_needs_linear_terms():
+    """In a tie by a shift alone it is ignored, also when there are covariates, and without a nominal map it is refused."""
+    from dataclasses import replace
+
+    from pybast import tie_catalogs
+
+    rng, C = np.random.default_rng(6), tuple(map(tuple, np.eye(4) * 1e-8))
+    h = Hyper(amp=(0.02, 0.02), jitter=(0.004, 0.004), plate_sd=(0.3,), extra_sd=0.1)
+    p, u, Z = rng.uniform(-300, 300, (6, 2)), rng.normal(0, 0.05, (6, 2)), rng.normal(size=(6, 2))
+    a, b = (Tie(p, u, 1e-5, k, center=(0, 0), extra=Z) for k in (h, replace(h, plate_cov=C)))
+    assert np.isclose(a.logz, b.logz) and np.allclose(a.predict(p, extra=Z)[0], b.predict(p, extra=Z)[0])
+    ref = {k: np.zeros(4) for k in ("ra", "dec", "parallax", "pmra", "pmdec")} | {f"{k}_error": np.ones(4) for k in ("ra", "dec", "parallax", "pmra", "pmdec")}
+    with pytest.raises(ValueError, match="nominal map"):
+        tie_catalogs(np.arange(4.0), np.arange(4.0) ** 2, 0.1, 0.1, ref, 57000.0, Hyper(plate_cov=C))

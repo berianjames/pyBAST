@@ -28,7 +28,6 @@ from pybast import Tie, fit_hyper, metrics
 
 FREE = ("amp", "scale", "jitter", "amp_spread", "err_scale", "plate_sd", "plate_cov", "extra_sd")
 MAIN = "joint + plate prior"
-exposures = lambda F: [(f["p"], f["u"], f["S"], f["center"], f["extra"]) for f in F]
 slim = lambda T: {m: ({n: {k: v for k, v in r.items() if k != "sums"} for n, r in rows.items()} if m != "info" else rows) for m, rows in T.items()}
 
 
@@ -41,7 +40,7 @@ def training(train, test, H, draws=((10, 18), (40, 8))):
     """Every draw is a different random set of training exposures. Fewer ties per frame than in the main test, since the sets matter more."""
     sets = [(n, s) for n, k in draws for s in range(k)]
     with Pool(WORKERS) as p:
-        hypers = p.map(_fit, [(exposures(fewstar.subset(train, n, 100 + s)), START) for n, s in sets], chunksize=1)
+        hypers = p.map(_fit, [(fewstar.exposures(fewstar.subset(train, n, 100 + s)), START) for n, s in sets], chunksize=1)
     T = fewstar.score(test, {MAIN: H[MAIN], **{f"{n} {s}": h for (n, s), h in zip(sets, hypers, strict=True)}}, None, WORKERS, reps=2)
     out = {}
     for n, k in draws:
@@ -54,9 +53,8 @@ def training(train, test, H, draws=((10, 18), (40, 8))):
 
 
 def kernel(train, test, H):
-    ex = exposures(train)
-    other = [f for f in ("matern32", "exp", "curlfree") if f != H[MAIN].family]
-    ours = {MAIN: H[MAIN], **{f: fit_hyper(ex, replace(START, family=f), free=FREE, workers=WORKERS).hyper for f in other}}
+    ex = fewstar.exposures(train)
+    ours = {MAIN: H[MAIN], **{f: fit_hyper(ex, replace(START, family=f), free=FREE, workers=WORKERS).hyper for f in ("exp", "curlfree")}}
     out = dict(ours=slim(fewstar.score(test, ours, None, WORKERS)))
     for shape in ("M32", "exp"):
         R = fewstar.learn_rivals(train, WORKERS, shape=shape, local=False, chosen=True)

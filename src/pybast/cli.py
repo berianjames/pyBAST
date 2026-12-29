@@ -21,8 +21,8 @@ def _table(path):
 def _hyper(path):
     if not path:
         return Hyper(amp=(0.02, 0.02), scale=(300.0, 300.0), jitter=(0.005, 0.005), amp_spread=0.5, p_out=0.02)
-    d = json.load(open(path))
-    return Hyper(**{k: tuple(float(x) for x in v) if isinstance(v, list) else v for k, v in d.items()})
+    plain = lambda v: tuple(plain(x) for x in v) if isinstance(v, list) else float(v) if isinstance(v, int) else v
+    return Hyper(**{k: plain(v) for k, v in json.load(open(path)).items()})
 
 
 def main(argv=None):

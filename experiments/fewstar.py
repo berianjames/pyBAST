@@ -14,7 +14,6 @@ Every method gets the same draws of reference stars, the same corrections to the
 import os
 import sys
 import time
-from dataclasses import replace
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -23,7 +22,7 @@ for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
 
 import numpy as np
 
-from pybast import Hyper, Tie, fit_hyper, metrics
+from pybast import Hyper, Tie, fit_hyper, metrics, plate_covariance
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "baselines"))
 
@@ -36,17 +35,17 @@ def subset(frames, n, seed):
     return [frames[i] for i in np.sort(np.random.default_rng(seed).permutation(len(frames))[:n])]
 
 
-def learn(frames, start, families, workers):
+def exposures(frames):
+    """The reference stars of each frame, as pybast.fit_hyper wants them."""
+    pick = lambda f: f.get("ref", np.ones(len(f["p"]), bool))
+    return [(f["p"][k], f["u"][k], f["S"][k], f["center"], f["extra"][k]) for f in frames for k in [pick(f)]]
+
+
+def learn(frames, start, workers):
     """Hyperparameters of our model and of the same model with parts removed, from training frames."""
-    ex = []
-    for f in frames:
-        k = f.get("ref", np.ones(len(f["p"]), bool))
-        ex.append((f["p"][k], f["u"][k], f["S"][k], f["center"], f["extra"][k]))
-    t0, out = time.time(), {}
-    for fam in families:
-        out[fam] = fit_hyper(ex, replace(start, family=fam), free=("amp", "scale", "jitter", "amp_spread", "err_scale", "plate_sd", "plate_cov", "extra_sd"), workers=workers)
-        print(f"{fam:9s} lnZ {out[fam].logz:.1f}  {out[fam].hyper}  [{time.time() - t0:.0f} s]")
-    full = out[max(out, key=lambda k: out[k].logz)].hyper
+    ex, t0 = exposures(frames), time.time()
+    full = fit_hyper(ex, start, free=("amp", "scale", "jitter", "amp_spread", "err_scale", "plate_sd", "plate_cov", "extra_sd"), workers=workers).hyper
+    print(f"[{time.time() - t0:.0f} s]")
     nod = fit_hyper(ex, full.without_distortion(), free=("jitter", "err_scale", "plate_sd", "plate_cov"), workers=workers).hyper
     nodf = fit_hyper(ex, nod.flat(), free=("jitter", "err_scale"), workers=workers).hyper
     flat = fit_hyper(ex, full.flat(), free=("amp", "scale", "jitter", "amp_spread", "err_scale"), workers=workers).hyper
@@ -56,10 +55,17 @@ def learn(frames, start, families, workers):
     return H
 
 
-def linear_terms(h):
-    """How much images differ in scale, rotation and the two shears: standard deviations, as displacements in mas at plate_scale from the centre."""
+def distortion_difference(h, r):
+    """rms difference per axis (mas) between the distortions of two stars r arcsec apart, over both axes and both directions."""
+    k = {"exp": lambda x: np.exp(-x), "matern32": lambda x: (1 + np.sqrt(3) * x) * np.exp(-np.sqrt(3) * x)}[h.family]
+    return float(1e3 * np.sqrt(np.exp(2 * h.amp_spread**2) * np.mean([2 * a**2 * (1 - k(r / s)) for a in h.amp for s in h.scale])))
+
+
+def linear_terms(frames, h, workers):
+    """How much images differ in scale, rotation and the two shears: standard deviations, as displacements in mas at plate_scale from the centre.
+    From the frames alone, without the pull toward equal terms that the prior has."""
     A = np.array([[1, 0, 0, 1], [0, 1, -1, 0], [1, 0, 0, -1], [0, 1, 1, 0]]) / 2  # columns: x to east, x to north, y to east, y to north
-    C = np.array(h.plate_cov) if h.plate_cov is not None else np.eye(4) * h.plate_sd[1] ** 2
+    C = plate_covariance(exposures(frames), h, workers=workers)
     each = 1e3 * np.sqrt(np.diag(C))
     return dict(zip(("scale", "rotation", "shear_plus", "shear_cross"), map(float, 1e3 * np.sqrt(np.diag(A @ C @ A.T))), strict=True)) | dict(least=float(each.min()), most=float(each.max()))
 
@@ -83,7 +89,7 @@ def learn_rivals(frames, workers, n_gp=80, clip=5.0, local=True, shape="M32", er
     fit_then_gp tuned    the same recipe tuned separately for each N, both the polynomial order and the process, by how well it predicts
                          training stars. This is the kindest version we know.
     fit_then_gp chosen   only the order is chosen at each N; the process keeps its one set of hyperparameters
-    local_linear         El-Badry et al. 2026
+    local_linear         El-Badry et al. 2026, for each N and for all stars of an image
     The factor on the quoted errors that our model learns is a property of the catalogs, so the rivals get it too; it is learned here with the
     plain affine model. The Gaussian processes are fitted to the first n_gp frames, which takes most of the time. ``chosen``, ``tuned`` and
     ``local`` say which of the last three are wanted.
@@ -92,12 +98,11 @@ def learn_rivals(frames, workers, n_gp=80, clip=5.0, local=True, shape="M32", er
 
     pick = lambda f: f.get("ref", np.ones(len(f["p"]), bool))
     if err_scale is None:
-        ex = [(f["p"][k], f["u"][k], f["S"][k], f["center"], f["extra"][k]) for f in frames for k in [pick(f)]]
-        err_scale = fit_hyper(ex, Hyper(amp=(1e-9, 1e-9), jitter=(0.01, 0.01), amp_spread=0.0, p_out=0.02, sig_out=0.2), free=("jitter", "err_scale"), workers=workers).hyper.err_scale
+        err_scale = fit_hyper(exposures(frames), Hyper(amp=(1e-9, 1e-9), jitter=(0.01, 0.01), amp_spread=0.0, p_out=0.02, sig_out=0.2), free=("jitter", "err_scale"), workers=workers).hyper.err_scale
     ex = [dict(xy=f["p"][k], u=f["u"][k], S=f["S"][k] * err_scale**2, mag=f["G"][k]) for f in frames for k in [pick(f)]]
     jobs = {("order", o): (M.fit_then_gp, ex[:n_gp], dict(order=o, clip=clip, shape=shape)) for o in (0, 1, 2)}
     if local:
-        jobs.update({("local_linear", n): (M.local_linear, ex, dict(n_ref=n, grid=(60.0, 90.0, 150.0, 300.0, 600.0))) for n in NS if n >= 5})
+        jobs.update({("local_linear", n or "all"): (M.local_linear, ex, dict(n_ref=n, grid=(60.0, 90.0, 150.0, 300.0, 600.0))) for n in (*NS, None) if n is None or n >= 5})
     tune = [(ex[:n_gp], o, n, clip, shape) for n in NS for o in (0, 1, 2) if tuned and n >= (3, 5, 12)[o]]
     with Pool(workers) as p:
         fits = p.starmap_async(_fit_rival, jobs.values(), chunksize=1)

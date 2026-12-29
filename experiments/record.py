@@ -11,6 +11,7 @@ import os
 import platform
 import subprocess
 import sys
+from multiprocessing import parent_process
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,16 +31,27 @@ def _git(*args):
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
+def _same(commit):
+    """Is the code on disk that of this commit, with nothing changed or added?"""
+    code = "--", "src", "experiments", ":!experiments/results"
+    return not (_git("diff", "--name-only", commit, *code) or _git("ls-files", "--others", "--exclude-standard", *code))
+
+
+# as it was when the program started and its code was read; worker processes save nothing and need not look
+COMMIT = _git("rev-parse", "--short=12", "HEAD") if parent_process() is None else ""
+CLEAN = bool(COMMIT) and _same(COMMIT)
+
+
 def made(inputs=(), settings=None):
-    """Command, commit, versions, settings and checksums. ``clean`` says whether the code that ran is the code of that commit."""
+    """Command, commit, versions, settings and checksums. ``clean`` says whether the code that ran is the code of that commit, from the start of the
+    program to now."""
     import numpy
     import scipy
 
     script = Path(sys.argv[0]).resolve()
     command = " ".join([str(script.relative_to(ROOT)) if script.is_relative_to(ROOT) else script.name, *sys.argv[1:]])
     env = " ".join(f"{k}={os.environ[k]}" for k in ("FOLD",) if k in os.environ)
-    return dict(command=f"{env} python {command}".strip(), commit=_git("rev-parse", "--short=12", "HEAD"),
-                clean=not _git("status", "--porcelain", "--", "src", "experiments", ":!experiments/results"),
+    return dict(command=f"{env} python {command}".strip(), commit=COMMIT, clean=CLEAN and _same(COMMIT),
                 versions=dict(python=platform.python_version(), numpy=numpy.__version__, scipy=scipy.__version__),
                 settings=dict(settings or {}), inputs={str(Path(p).resolve().relative_to(ROOT)): sha256(p) for p in inputs})
 

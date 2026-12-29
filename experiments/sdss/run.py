@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT / "experiments"))
 import colors
 import fewstar
 import record
+from scipy.linalg import solve_triangular
 
 from pybast import Hyper, Tie, geometry, instrument, metrics, refraction
 from pybast.motion import fit_motion
@@ -144,12 +145,15 @@ def linear_maps(frames):
     return maps
 
 
-def nominal(frames, maps):
-    """Offsets from the nominal map, and their covariance: centroid, Gaia, and what is unknown about each star's refraction."""
+def nominal(frames, maps, refracted=True):
+    """Offsets from the nominal map, and their covariance: centroid, Gaia, and what is unknown about each star's refraction (Sk), unless the
+    refraction is ignored."""
     for f in frames:
         J, z = maps[f["cam"]], 1e-3 * refraction.toward_zenith(f["tanz"], f["q"])
         f["xy"] = f["pix"] @ J.T
-        f["Sb"] = np.einsum("ij,njk,lk->nil", J, f["Sp"], J) + (f["k_err"] ** 2)[:, None, None] * np.outer(z, z)
+        f["Sk"] = refracted * (f["k_err"] ** 2)[:, None, None] * np.outer(z, z)
+        f["Sb"] = np.einsum("ij,njk,lk->nil", J, f["Sp"], J) + f["Sk"]
+        f["kz"] = refracted * f["k_err"][:, None] * z  # the same error in vector form: it is common to all epochs of a star
         f["S"] = f["Sa"] + f["Sb"]
         # the shift is free in every fit; taking the median out only keeps the numbers small
         u = f["a"] - f["xy"]
@@ -207,6 +211,10 @@ def static_terms(pix):
 
 
 N_STATIC = 8
+
+
+def refracts(treatment):
+    return TREATMENTS[treatment]["air"] != "none"
 
 
 class Shared:
@@ -278,41 +286,64 @@ class ByColor:
         return np.zeros(self.n), np.r_[np.full(self.k, INF), np.full(self.n - self.k, 3.0)]
 
 
-def refraction_by_color():
+def _by_color(args):
+    """What one image says about the bins: from its measured offsets, and from the offsets that the prediction would cause, with the same weights."""
+    im, D, h, theta = args
+    c, X = D(im)
+    tie = Tie(im["xy"], im["u"] - X @ theta[c], im["S"], h, center=im["center"], extra=im["extra"])
+    s = tie.states[int(np.argmax(tie.weights))]
+    both = np.c_[X.reshape(2 * tie.n, -1), im["u"].ravel(), refraction.shift(im["k"], im["tanz"], im["q"]).ravel()]
+    Y = solve_triangular(s.L, both, lower=True, check_finite=False)
+    T = solve_triangular(s.R, s.Hw.T @ Y, lower=True, check_finite=False)
+    A = Y.T @ Y - T.T @ T
+    p = X.shape[-1]
+    return im["group"], c, A[:p, :p], A[:p, p:]
+
+
+def refraction_by_color(resample=400):
     """How far the air moves stars of each color, against what their spectra predict. All images."""
     F, D, t0 = load(), ByColor(), time.time()
     nominal(F, linear_maps(F))
     F = [{c: v[np.isfinite(f["color"])] if isinstance(v, np.ndarray) and len(v) == len(f["star"]) and c not in ("shift", "center") else v for c, v in f.items()} for f in F]  # a star without a color has no bin
     h = replace(pickle.load(open(path("instrument.pkl", 0), "rb"))["hyper"]["joint + plate prior"], extra_sd=0.03)
+    P = np.diag(1 / np.square(D.prior()[1]))
     with Pool(WORKERS) as p:
-        th, cov = instrument.shared_terms(F, D, h, D.n, prior=D.prior(), pool=lambda f, x: p.map(f, x, chunksize=20))
-    color, k = (np.concatenate([f[c] for f in F]) for c in ("color", "k"))
-    j, err, rows = D.which(color), np.sqrt(np.diag(cov)), []
+        pool = lambda f, x: p.map(f, x, chunksize=20)
+        th = instrument.shared_terms(F, D, h, D.n, prior=D.prior(), pool=pool, resample=0)[0]
+        parts = pool(_by_color, [(f, D, h, th) for f in F])
+    scans = {g: i for i, g in enumerate(dict.fromkeys(x[0] for x in parts))}
+    M, v = np.zeros((len(scans), D.n, D.n)), np.zeros((len(scans), D.n, 2))
+    for g, c, A, b in parts:
+        M[scans[g]][np.ix_(c, c)] += A
+        v[scans[g]][c] += b
+    solve = lambda w: 10 * np.linalg.solve(np.tensordot(w, M, 1) + P, np.tensordot(w, v, 1))[: D.k]  # mas: measured, predicted
+    x = solve(np.ones(len(scans)))
+    rng = np.random.default_rng(0)
+    draws = np.array([solve(np.bincount(rng.integers(0, len(scans), len(scans)), minlength=len(scans)).astype(float)) for _ in range(resample)])
+    err, color, rows = draws[:, :, 0].std(0), np.concatenate([f["color"] for f in F]), []
+    j = D.which(color)
     for q, i in enumerate(D.bins):
-        m = j == i
-        rows.append(dict(low=COLOR_EDGES[i], high=COLOR_EDGES[i + 1], color=np.nanmedian(color[m]), measured=10 * th[q], err=10 * err[q], predicted=k[m].mean() - k[j == ZERO_BIN].mean(), detections=int(m.sum())))
+        rows.append(dict(low=COLOR_EDGES[i], high=COLOR_EDGES[i + 1], color=np.median(color[j == i]), measured=x[q, 0], err=err[q], predicted=x[q, 1], detections=int((j == i).sum())))
         print("BP-RP {color:.2f}: measured {measured:.2f} ± {err:.2f} mas, predicted {predicted:.2f}".format(**rows[-1]))
-    x, y, e = (np.array([r[c] for r in rows]) for c in ("predicted", "measured", "err"))
-    C = 100 * cov[: D.k, : D.k] + np.diag(np.full(D.k, 0.1**2))  # the bins share the zero, so their errors are correlated; 0.1 mas for the predictions
-    W = np.linalg.inv(C)
-    strength, strength_err = x @ W @ y / (x @ W @ x), (x @ W @ x) ** -0.5
-    out = dict(bins=rows, zero=float(np.nanmedian(color[j == ZERO_BIN])), strength=strength, strength_err=strength_err, rms_difference=np.sqrt(np.mean((y - x) ** 2)), largest_difference=np.abs(y - x).max(), span=x.max() - x.min(), detections=len(color), images=len(F))
+    # one strength for all bins, and for all but the reddest; the bins share their zero, so their errors are correlated
+    W = np.linalg.inv(np.cov(draws[:, :, 0].T) + 0.1**2 * np.eye(D.k))
+    fit = lambda k, x=x: float(x[k, 1] @ W[np.ix_(k, k)] @ x[k, 0] / (x[k, 1] @ W[np.ix_(k, k)] @ x[k, 1]))
+    every, most = np.arange(D.k), np.arange(D.k - 1)
+    se = lambda k: np.std([fit(k, y) for y in draws])
+    out = dict(bins=rows, zero=float(np.median(color[j == ZERO_BIN])), strength=fit(every), strength_se=se(every), strength_without_reddest=fit(most), strength_without_reddest_se=se(most), span=x[:, 0].max() - x[:, 0].min(), predicted_span=x[:, 1].max() - x[:, 1].min(), detections=len(color), images=len(F))
     print({k: v for k, v in out.items() if k != "bins"}, f"[{time.time() - t0:.0f} s]")
     record.save("sdss/refraction_color", out, [DATA / "frames.pkl", path("instrument.pkl", 0)], SETTINGS)
 
 
 def _scan(args):
-    """What one image says about the slope of its stars' offsets against k, optics taken out. No prediction for the air enters."""
+    """What one image says about the slope of its stars' offsets against k, optics taken out. The predicted refraction is taken out as well while
+    bad stars are found, and is part of the result again."""
     im, h, optics, theta = args
     D = lambda i: (np.arange(2), -1e-3 * i["k"][:, None, None] * np.eye(2))
     c, S = optics(im)
+    z = np.array([im["tanz"] * np.sin(im["q"]), im["tanz"] * np.cos(im["q"])])
     im = {k: v for k, v in dict(im, u=im["u"] - S @ theta[c]).items() if k != "extra"}
-    return (
-        *instrument._normal((im, D, h, np.zeros(2)))[1:],
-        im["group"],
-        im["tanz"] * np.sin(im["q"]),
-        im["tanz"] * np.cos(im["q"]),
-    )
+    return *instrument._normal((im, D, h, z))[1:], im["group"], *z
 
 
 def refraction_test():
@@ -407,14 +438,17 @@ def learn(treatment="predicted", file="instrument.pkl"):
     """The instrument from every training image, then the hyperparameters from N_TRAIN of them. The nominal maps too come from training images."""
     how, F = TREATMENTS[treatment], load("train")
     maps, t0 = linear_maps(F), time.time()
-    nominal(F, maps)
+    nominal(F, maps, refracts(treatment))
     inst = learn_instrument(F, Shared(how["air"], how["optics"]), extra=bool(how["own"]))
     e, worst = np.sqrt(np.diag(inst.cov)), beyond_affine(inst, F[::50])
     if how["air"] == "one":
         print(f"refraction {inst.theta[0]:.3f} +- {e[0]:.3f} of the prediction")
     print(f"the uncertainty of the shared terms adds at most {1e3 * worst:.2f} mas (99% of stars) [{time.time() - t0:.0f} s]", flush=True)
-    H = fewstar.learn(fewstar.subset(treat(F, inst, how["own"]), N_TRAIN, 1), inst.hyper, ("matern32", "exp"), WORKERS)
-    pickle.dump(dict(treatment=treatment, maps=maps, theta=inst.theta, cov=inst.cov, hyper=H, shared_error=worst), open(path(file), "wb"))
+    some = fewstar.subset(treat(F, inst, how["own"]), N_TRAIN, 1)
+    H = fewstar.learn(some, inst.hyper, WORKERS)
+    linear = fewstar.linear_terms(some, H["joint + plate prior"], WORKERS)
+    print("linear terms:", linear)
+    pickle.dump(dict(treatment=treatment, maps=maps, theta=inst.theta, cov=inst.cov, hyper=H, linear=linear, shared_error=worst), open(path(file), "wb"))
 
 
 def ready(frames, file="instrument.pkl", fold=None):
@@ -422,7 +456,7 @@ def ready(frames, file="instrument.pkl", fold=None):
     d = pickle.load(open(path(file, fold), "rb"))
     how = TREATMENTS[d["treatment"]]
     inst = instrument.Instrument(Shared(how["air"], how["optics"]), d["hyper"]["joint + plate prior"], d["theta"], d["cov"])
-    return treat(nominal(frames, d["maps"]), inst, how["own"]), d["hyper"]
+    return treat(nominal(frames, d["maps"], refracts(d["treatment"])), inst, how["own"]), d["hyper"]
 
 
 def rivals():
@@ -452,9 +486,9 @@ def color():
     """The same tie with four treatments of color, each with its own shared terms and hyperparameters from the training images."""
     train, test = load("train"), fewstar.subset(load("test"), 4 * N_TEST, 3)
     maps = linear_maps(train)
-    nominal(train, maps), nominal(test, maps)
     versions, hyper = {}, {}
     for t, how in TREATMENTS.items():
+        nominal(train, maps, refracts(t)), nominal(test, maps, refracts(t))
         inst = learn_instrument(train, Shared(how["air"], how["optics"]), extra=how["own"] == "learned", n_hyper=N_TRAIN)
         hyper[t] = inst.hyper if how["own"] in (None, "learned") else replace(inst.hyper, extra_sd=how["own"])
         versions[t] = treat(test, inst, how["own"])
@@ -466,27 +500,34 @@ def color():
 
 
 def _tie_all(args):
-    """Tied position of every star of an image, each from all the others, as an offset from its DR4 track. A star's own Gaia error is not part of it."""
+    """Tied position of every star of an image, each from all the others, as an offset from its DR4 track. A star's own Gaia error is not part of it,
+    and the error of its refraction, which is the same in every image, is returned apart."""
     f, h = args
     r, _, T = Tie(f["p"], f["u"], f["S"], h, center=f["center"], extra=f["extra"]).leave_one_out()
     n = len(r)
-    return f["star"], -r, T - h.err_scale**2 * f["Sa"], np.full(n, f["mjd"]), np.full(n, int(f["group"])), np.abs(f["pix"][:, 1])
+    return f["star"], -r, T - h.err_scale**2 * (f["Sa"] + f["Sk"]), np.full(n, f["mjd"]), np.full(n, int(f["group"])), np.abs(f["pix"][:, 1]), f["kz"]
 
 
 def epochs(frames, h, min_epochs=MIN_EPOCHS):
-    """Every star tied at every epoch: its id, offsets from its DR4 track (arcsec), covariances and dates."""
+    """Every star tied at every epoch: its id, offsets from its DR4 track (arcsec), covariances, dates, and the common error of its refraction."""
     with Pool(WORKERS) as p:
         R = p.map(_tie_all, [(f, h) for f in frames], chunksize=4)
-    star, d, C, t, scan, edge = (np.concatenate([x[i] for x in R]) for i in range(6))
+    star, d, C, t, scan, edge, kz = (np.concatenate([x[i] for x in R]) for i in range(7))
     o = np.lexsort((edge, scan, star))  # frames overlap: of two detections in one scan keep the one nearer its frame's middle
     o = o[np.r_[True, (np.diff(star[o]) != 0) | (np.diff(scan[o]) != 0)]]
-    star, d, C, t = star[o], d[o], C[o], t[o]
+    star, d, C, t, kz = star[o], d[o], C[o], t[o], kz[o]
     ids, first, count = np.unique(star, return_index=True, return_counts=True)
     for s, a, n in zip(ids, first, count, strict=True):
         k = slice(a, a + n)
         ok = np.sqrt(np.sum(metrics.whiten(d[k] - np.median(d[k], 0), C[k]) ** 2, 1) / 2) < LIMIT  # single-epoch blunders
         if ok.sum() >= min_epochs:
-            yield int(s), d[k][ok], C[k][ok], t[k][ok]
+            yield int(s), d[k][ok], C[k][ok], t[k][ok], kz[k][ok]
+
+
+def fit_epochs(d, C, t, kz, ra, dec):
+    """Position, parallax and proper motion from the epochs alone, minus DR4's. kz (T, 2) is the displacement at each epoch for one standard error of the
+    star's refraction, which is common to all of them."""
+    return fit_motion(d, C, t, ra, dec, prior=(np.zeros(5), WIDE), mjd0=geometry.MJD_J2017_5, shared_cov=np.outer(kz, kz) if kz.any() else None)
 
 
 WIDE = np.diag(np.square([500.0] * 5))  # mas and mas/yr: no prior worth the name
@@ -504,8 +545,8 @@ def motions():
         ("affine", "conventional.pkl", "no distortion"),
     ):
         F, H = ready(load("test"), file)
-        for s, d, C, t in epochs(F, H[model]):
-            m = fit_motion(d, C, t, ref.ra[s], ref.dec[s], prior=(np.zeros(5), WIDE), mjd0=geometry.MJD_J2017_5)
+        for s, d, C, t, kz in epochs(F, H[model]):
+            m = fit_epochs(d, C, t, kz, ref.ra[s], ref.dec[s])
             rows.append((method, s, len(t), ref.phot_g_mean_mag[s], ref.bp_rp[s], m.chi2 / m.dof, *m.par, *m.err, *np.sqrt(np.diag(m.cov) + np.diag(G[s])), *(m.err[2:] / np.sqrt(np.diag(G[s])[2:]))))
     five = ("east", "north", "parallax", "pmra", "pmdec")
     T = pd.DataFrame(rows, columns=["method", "source_id", "epochs", "G", "bp_rp", "chi2", *five, *(f"{c}_err" for c in five), *(f"{c}_tot" for c in five), *(f"{c}_vs" for c in five[2:])])
@@ -546,24 +587,19 @@ def describe():
     d = [pickle.load(open(path("instrument.pkl", i), "rb")) for i in (0, 1)]
     h = [x["hyper"]["joint + plate prior"] for x in d]
     mean = lambda f: float(np.mean([f(x) for x in h]))
-    kernel = {"exp": lambda x: np.exp(-x), "matern32": lambda x: (1 + np.sqrt(3) * x) * np.exp(-np.sqrt(3) * x)}
-    # rms difference per axis between the distortions of two stars r arcsec apart
-    diff = lambda h, r: 1e3 * np.sqrt(np.mean(2 * np.square(h.amp) * np.exp(2 * h.amp_spread**2) * (1 - kernel[h.family](r / np.array(h.scale)))))
-    fams = {x.family for x in h}
-    assert len(fams) == 1
     return dict(
-        kernel=fams.pop(),
+        kernel=h[0].family,
         plate_sd=mean(lambda h: 1e3 * h.plate_sd[1]),
         plate_scale=h[0].plate_scale,
-        linear={k: float(np.mean([fewstar.linear_terms(x)[k] for x in h])) for k in fewstar.linear_terms(h[0])},
+        linear={k: float(np.mean([x["linear"][k] for x in d])) for k in d[0]["linear"]},
         plate_parts=mean(lambda h: 1e4 * h.plate_sd[1] / h.plate_scale),
         err_scale=mean(lambda h: h.err_scale),
         extra_sd=mean(lambda h: h.extra_sd),
         amp_spread=mean(lambda h: h.amp_spread),
         p_out=mean(lambda h: h.p_out),
         sig_out=mean(lambda h: h.sig_out),
-        distortion_1arcmin=mean(lambda h: diff(h, 60)),
-        distortion_5arcmin=mean(lambda h: diff(h, 300)),
+        distortion_1arcmin=mean(lambda h: fewstar.distortion_difference(h, 60)),
+        distortion_5arcmin=mean(lambda h: fewstar.distortion_difference(h, 300)),
         refraction=[float(x["theta"][0]) for x in d],
         refraction_err=[float(x["cov"][0, 0] ** 0.5) for x in d],
         shared_error=max(1e3 * x["shared_error"] for x in d),

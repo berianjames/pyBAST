@@ -50,8 +50,10 @@ def pool(tables):
     return out
 
 
-def score(versions, hyper, workers, unit="field", reps=6, seed=5, ns=NS, stars_too=False):
-    """versions[treatment] = the same frames, corrected in that way. Error ratio, rms and mean error toward the zenith of bright stars, by color."""
+def score(versions, hyper, workers, reps=6, seed=5, ns=NS, stars_too=False):
+    """versions[treatment] = the same frames, corrected in that way. Error ratio, rms and mean error toward the zenith of bright stars, by color.
+
+    Standard errors come from resampling the frames' fields, and with stars_too also the stars, as in fewstar.score."""
     names = list(versions)
     frames = [dict(zip(names, fs, strict=True)) for fs in zip(*versions.values(), strict=True)]
     with Pool(workers) as p:
@@ -61,11 +63,17 @@ def score(versions, hyper, workers, unit="field", reps=6, seed=5, ns=NS, stars_t
                 g["clean"] = c
         R = p.map(_frame, [(f, hyper, seed + i, reps, ns) for i, f in enumerate(frames)], chunksize=2)
     X = np.concatenate([np.c_[np.full(len(r), i), r] for i, (_, r) in enumerate(R)])
-    units = np.unique([u for u, _ in R], return_inverse=True)[1][X[:, 0].astype(int)]
+    units = [np.unique([u for u, _ in R], return_inverse=True)[1][X[:, 0].astype(int)]]
+    if stars_too:
+        units.append(np.unique(X[:, 11], return_inverse=True)[1])
+    cells, cell = np.unique(np.stack(units, 1), axis=0, return_inverse=True)
+    cell = cell.ravel()
     rng, table = np.random.default_rng(0), {t: {} for t in names}
-    draws = rng.integers(0, units.max() + 1, (500, units.max() + 1))
-    W = np.array([np.bincount(d, minlength=units.max() + 1) for d in draws])  # weight of each unit in each resampling
-    sums = lambda v, k: np.bincount(units[k], v[k], minlength=units.max() + 1)
+    W = np.ones((500, len(cells)))  # weight of each cell in each resampling
+    for u in cells.T:
+        n = u.max() + 1
+        W *= np.array([np.bincount(d, minlength=n) for d in rng.integers(0, n, (500, n))])[:, u]
+    sums = lambda v, k: np.bincount(cell[k], v[k], minlength=len(cells))
     for i, t in enumerate(names):
         for N in ns:
             for g, (lo, hi) in GROUPS.items():

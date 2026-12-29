@@ -18,3 +18,21 @@ def test_numbers_remember_where_they_came_from(tmp_path, monkeypatch):
     raw = json.loads((tmp_path / "a" / "b.json").read_text())
     assert raw["made"]["inputs"] == {"in.txt": record.sha256(tmp_path / "in.txt")} and raw["rival"]["5"]["rms"] == 10
     assert not hasattr(float(x), "src")
+
+
+def test_changed_or_added_code_is_noticed(tmp_path, monkeypatch):
+    import subprocess
+
+    git = lambda *a: subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True, text=True).stdout.strip()
+    (tmp_path / "src").mkdir(), (tmp_path / "experiments" / "results").mkdir(parents=True)
+    (tmp_path / "src" / "a.py").write_text("x = 1")
+    git("init"), git("add", "."), git("commit", "-m", "first")
+    first = git("rev-parse", "HEAD")
+    monkeypatch.setattr(record, "ROOT", tmp_path)
+    assert record._same(first)
+    (tmp_path / "experiments" / "results" / "r.json").write_text("{}")
+    assert record._same(first)  # results are not code
+    (tmp_path / "src" / "b.py").write_text("y = 1")
+    assert not record._same(first)
+    git("add", "src"), git("commit", "-m", "second")
+    assert not record._same(first) and record._same(git("rev-parse", "HEAD"))

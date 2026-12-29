@@ -59,7 +59,7 @@ def _prior(sd, hyper):
     flat = np.isinf(sd)
     P = np.diag(np.where(flat, 0.0, 1.0 / np.where(flat, 1.0, sd) ** 2))
     half = -np.log(sd[~flat]).sum()
-    if hyper.plate_cov is not None:  # the linear terms vary together: columns 2 to 5 are x to east, x to north, y to east, y to north
+    if hyper.plate_cov is not None and hyper.order > 0:  # the linear terms vary together: columns 2 to 5 are x to east, x to north, y to east, y to north
         P[2:6, 2:6] = np.linalg.inv(np.asarray(hyper.plate_cov, float))
         half += (0.0 if flat[2] else np.log(sd[2:6]).sum()) + 0.5 * np.linalg.slogdet(P[2:6, 2:6])[1]
         flat[2:6] = False
@@ -329,8 +329,8 @@ def tie_catalogs(x, y, sx, sy, ref, mjd, hyper, rho=0.0, ra0=None, dec0=None, ce
     dec0 = float(np.mean(ref["dec"])) if dec0 is None else dec0
     a, Sa = geometry.at_epoch(ref, mjd, ra0, dec0)
     if linear is None:
-        if np.any(np.isfinite(hyper.plate_sd[1:])):
-            raise ValueError("a finite plate_sd describes departures from the instrument's nominal map: pass linear=(J, t)")
+        if np.any(np.isfinite(hyper.plate_sd[1:])) or hyper.plate_cov is not None:
+            raise ValueError("a finite plate_sd or a plate_cov describes departures from the instrument's nominal map: pass linear=(J, t)")
         J, t = geometry.linear_map(x, y, a)
         # the shift was fitted to these stars, so a prior on it would be circular
         hyper = replace(hyper, plate_sd=(float("inf"),) + tuple(hyper.plate_sd[1:]))

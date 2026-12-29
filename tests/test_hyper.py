@@ -55,3 +55,20 @@ def test_knowing_that_covariance_helps_ties_of_three_stars():
                 z.append(metrics.whiten(u[3:] - mu, C))
     rms = {k: np.sqrt(np.mean(np.concatenate(v) ** 2)) for k, v in e.items()}
     assert rms[True] < 0.9 * rms[False] and 0.93 < np.sqrt(np.mean(np.concatenate(z) ** 2)) < 1.07
+
+
+def test_a_description_of_the_linear_terms_is_not_drawn_toward_equal_ones():
+    """With 40 exposures the prior for new exposures is pulled toward equal terms; what is reported about these exposures is not."""
+    from pybast import plate_covariance
+
+    A = np.array([[1, 0, 0, 1], [0, 1, -1, 0], [1, 0, 0, -1], [0, 1, 1, 0]]) / 2  # scale, rotation, two shears
+    true = np.array([0.020, 0.060, 0.003, 0.003])
+    rng, ex = np.random.default_rng(5), []
+    for _ in range(40):
+        p = rng.uniform(-300, 300, (25, 2))
+        b = np.r_[rng.normal(0, 0.2, 2), np.linalg.solve(A, true * rng.normal(size=4))].reshape(3, 2)
+        ex.append((p, np.c_[np.ones(25), p / 300] @ b + rng.normal(0, 0.003, (25, 2)), np.full(25, 0.003**2), np.zeros(2)))
+    start = Hyper(amp=(1e-6, 1e-6), jitter=(1e-5, 1e-5), plate_sd=(float("inf"), 0.05))
+    h = fit_hyper(ex, start, free=("plate_sd", "plate_cov"), robust=False).hyper
+    prior, own = (np.sqrt(np.diag(A @ np.array(C) @ A.T)) for C in (h.plate_cov, plate_covariance(ex, h)))
+    assert np.allclose(own, true, rtol=0.4) and (prior[2:] > 1.8 * own[2:]).all()

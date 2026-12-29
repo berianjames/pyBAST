@@ -4,7 +4,9 @@ For every star and band this gives the chromatic coordinate k of pybast.refracti
 relative to a star of BP-RP = 1.5 on the main relation. The estimates are combined with their errors:
 
   - the star's own BP/RP spectrum, externally calibrated with GaiaXPy and carried through the passband;
-  - what stars of its colors, BP-RP and G-RP, usually show: smooth relations fitted to bright stars. White dwarfs and quasars get their own.
+  - what stars of its colors, BP-RP and G-RP, usually show: smooth relations fitted to bright stars. Quasars get their own. White dwarfs, whose
+    spectra have few and weak features in r, get that of a blackbody of their color: most of the red ones in the catalog are blends with a red star,
+    and a relation fitted to them would give a cool white dwarf the refraction of an M dwarf.
 
   python experiments/gaia/chromatic.py                 data/gaia/<field>_chromatic.parquet for both fields, and the relations between color and k
   python experiments/gaia/chromatic.py published       the predicted strength in the bands of DECam against what the Dark Energy Survey measured
@@ -169,6 +171,23 @@ def complete(x):
     return x[x.bp_coefficients.map(lambda v: v is not None and len(v) == 51) & x.rp_coefficients.map(lambda v: v is not None and len(v) == 55)]
 
 
+VEGA = {"Gbp": 3552.01, "Grp": 2554.95, "G": 3228.75}  # zero points in Jy, from the SVO Filter Profile Service
+
+
+def blackbodies(T, bands_k):
+    """BP-RP and G-RP of blackbodies of temperatures T, and their k in each band (temperatures, bands)."""
+    w = np.arange(320.0, 1100.0, 1.0)
+    F = w**-5 / np.expm1(1.43877688e7 / (w * np.asarray(T, float)[:, None]))
+    m = {}
+    for g, zero in VEGA.items():
+        x, t = np.loadtxt(HERE / "passbands" / f"GAIA3.{g}.dat").T
+        t = np.interp(w, x / 10, t, left=0.0, right=0.0)
+        m[g] = -2.5 * np.log10((F * t * w).sum(1) / (t / w).sum() / zero)
+    inside = (w >= WAVE[0]) & (w <= WAVE[-1])
+    k = refraction.chromatic_coordinate(w[inside], F[:, inside], np.array([np.interp(w[inside], WAVE, t) for t in bands_k["T"]]), **bands_k["air"])
+    return m["Gbp"] - m["Grp"], m["G"] - m["Grp"], k
+
+
 KNOTS = {"bp_rp": (0.7, 0.9, 1.2, 1.6, 2.0, 2.4, 2.8), "g_rp": (0.45, 0.6, 0.8, 1.0, 1.15)}
 REDDEST = {"bp_rp": 3.2, "g_rp": 1.3}
 
@@ -193,13 +212,27 @@ def main():
         K = {f: [pd.DataFrame(v, data[f][1].index).reindex(data[f][0].index).to_numpy() for v in kk] for f, kk in K.items()}
         every, k_all, e_all = pd.concat([data[f][0] for f in BANDS]), np.concatenate([K[f][0] for f in BANDS]), np.concatenate([K[f][1] for f in BANDS])
         (s, x), (k, ke), facts[field] = data[field], K[field], {}
+        bb = blackbodies(np.geomspace(2600, 90000, 300)[::-1], dict(T=T, air=AIR[field]))
+        locus = lambda c: np.interp(c, bb[0], bb[1])  # G-RP of a blackbody of this BP-RP
+        for t in (s, every):  # a white dwarf whose RP flux is far too high for its color shares its light with a neighbor or a companion
+            blend = (t.kind == "dwarf") & (t.g_rp - locus(t.bp_rp) > 0.15 + 3 * np.hypot(t.g_rp_err, 0.5 * t.bp_rp_err))
+            t.loc[blend, "kind"] = "blend"
         out = pd.DataFrame(dict(kind=s.kind, bp_rp=s.bp_rp, g_rp=s.g_rp, G=s.phot_g_mean_mag), index=s.index)
         for j, b in enumerate(BANDS[field]):
             usual, prec = np.zeros(len(s)), np.zeros(len(s))  # weighted sum of the estimates, and their weights
             for name in ("star", "dwarf", "quasar"):
-                for c in ("bp_rp", "g_rp") if name == "star" else ("bp_rp",):
+                for c in ("bp_rp", "g_rp") if name != "quasar" else ("bp_rp",):
                     q = (every.kind == name).to_numpy() & ((every[f"{c}_err"] < 0.03).to_numpy() | (name != "star"))
-                    f, extra, n = relation(every[c].to_numpy()[q], k_all[q, j], e_all[q, j], KNOTS[c] if name == "star" else (0.3, 0.9) if name == "dwarf" else (0.6,), reddest=REDDEST[c] if name == "star" else 9.0)
+                    if name == "dwarf":
+                        color = every[c].to_numpy()[q]
+                        r = k_all[q, j] - np.interp(color, bb[c == "g_rp"], bb[2][:, j])
+                        good = e_all[q, j] < (3 if b != "g" else 8)
+                        shift, n = np.median(r[good]), int(good.sum())
+                        f = lambda v, c=c, j=j, shift=shift: np.interp(v, bb[c == "g_rp"], bb[2][:, j]) + shift  # noqa: B008
+                        extra = float(np.hypot(1.4826 * np.median(np.abs(r[good] - shift)), 1.0))
+                        facts[field][f"{b} dwarf {c} shift"] = dict(blackbody=float(shift), n=n)
+                    else:
+                        f, extra, n = relation(every[c].to_numpy()[q], k_all[q, j], e_all[q, j], KNOTS[c] if name == "star" else (0.6,), reddest=REDDEST[c] if name == "star" else 9.0)
                     if name == "star" and c == "bp_rp":
                         zero = float(f(ZERO))
                     m = (s.kind == name).to_numpy() & s[c].notna().to_numpy()
@@ -221,7 +254,7 @@ def main():
                 if "at" in v and "zero" not in v:
                     v["at"], v["zero"] = {a: y - zero for a, y in v["at"].items()}, zero
         out.to_parquet(OUT / f"{field}_chromatic.parquet")
-        facts[field]["counts"] = {n: int((s.kind == n).sum()) for n in ("star", "dwarf", "quasar")} | {"spectra": len(x), "sources": len(s)}
+        facts[field]["counts"] = {n: int((s.kind == n).sum()) for n in ("star", "dwarf", "quasar", "blend")} | {"spectra": len(x), "sources": len(s)}
         print(field, facts[field]["counts"])
         for a, v in facts[field].items():
             if "at" in v:
