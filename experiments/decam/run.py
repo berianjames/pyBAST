@@ -371,13 +371,14 @@ def refraction_test(min_exposures=60, clip=4.0):
         out[band]["tilt"], out[band]["tilt_se"] = t, np.sqrt(np.diag(T))
         print(f"  {band} alone: " + show(t, T))
     # is it the same in all bands? In g, where refraction is strongest, the errors of its prediction for faint red stars leave their mark
-    same = {}
+    same, seen = {}, np.all([np.diag(T) > 1e-3 for _, T in tilts], axis=0)  # i and z have no Gaia star as faint as the last value
+    tilts, nodes = [(t[seen], T[np.ix_(seen, seen)]) for t, T in tilts], nodes[seen]
     for name, some in (("all", tilts), ("r, i, z", tilts[1:])):
         W = [np.linalg.inv(T) for _, T in some]
         mean = np.linalg.solve(sum(W), sum(w @ t for w, (t, _) in zip(W, some, strict=True)))
-        same[name] = dict(chi2=sum((t - mean) @ w @ (t - mean) for w, (t, _) in zip(W, some, strict=True)), dof=(len(some) - 1) * len(nodes), mean=mean, se=np.sqrt(np.diag(np.linalg.inv(sum(W)))))
+        same[name] = dict(chi2=sum((t - mean) @ w @ (t - mean) for w, (t, _) in zip(W, some, strict=True)), dof=(len(some) - 1) * len(nodes), error=nodes, mean=mean, se=np.sqrt(np.diag(np.linalg.inv(sum(W)))))
         print(f"  {name}, against their mean: chi2 = {same[name]['chi2']:.1f} for {same[name]['dof']} degrees of freedom; mean " + show(mean, np.linalg.inv(sum(W))))
-    record.save("decam/refraction", dict(bands=out, without_optics=alone, zenith_east=[z[:, 0].min(), z[:, 0].max()], zenith_north=[z[:, 1].min(), z[:, 1].max()], extra_sd=inst.hyper.extra_sd[0], exposures=len(X), tilt=dict(error=nodes, zero=TILT[TILT_ZERO], shift=tilt, se=np.sqrt(np.diag(inst.cov)[at]), same=same)), [DATA / "stack.pkl"], dict(SETTINGS, min_exposures=min_exposures, clip=clip))
+    record.save("decam/refraction", dict(bands=out, without_optics=alone, zenith_east=[z[:, 0].min(), z[:, 0].max()], zenith_north=[z[:, 1].min(), z[:, 1].max()], extra_sd=inst.hyper.extra_sd[0], exposures=len(X), tilt=dict(error=np.delete(TILT, TILT_ZERO), zero=TILT[TILT_ZERO], shift=tilt, se=np.sqrt(np.diag(inst.cov)[at]), same=same)), [DATA / "stack.pkl"], dict(SETTINGS, min_exposures=min_exposures, clip=clip))
 
 
 def learn_hyper():
