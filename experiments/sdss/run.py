@@ -263,7 +263,7 @@ class ByColor:
         self.n, self.bins = 3 * self.k + self.fixed.n, [i for i in range(self.k + 1) if i != ZERO_BIN]
 
     def which(self, color):
-        return np.clip(np.searchsorted(COLOR_EDGES, np.nan_to_num(color, nan=1.3)) - 1, 0, self.k)
+        return np.clip(np.searchsorted(COLOR_EDGES, color) - 1, 0, self.k)
 
     def __call__(self, im):
         c, X = self.fixed(im)
@@ -282,6 +282,7 @@ def refraction_by_color():
     """How far the air moves stars of each color, against what their spectra predict. All images."""
     F, D, t0 = load(), ByColor(), time.time()
     nominal(F, linear_maps(F))
+    F = [{c: v[np.isfinite(f["color"])] if isinstance(v, np.ndarray) and len(v) == len(f["star"]) and c not in ("shift", "center") else v for c, v in f.items()} for f in F]  # a star without a color has no bin
     h = replace(pickle.load(open(path("instrument.pkl", 0), "rb"))["hyper"]["joint + plate prior"], extra_sd=0.03)
     with Pool(WORKERS) as p:
         th, cov = instrument.shared_terms(F, D, h, D.n, prior=D.prior(), pool=lambda f, x: p.map(f, x, chunksize=20))

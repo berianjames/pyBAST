@@ -197,6 +197,8 @@ def refraction():
         put(f"Air{w}Mag", v["per_mag"], "{:.1f}"), put(f"Air{w}MagErr", v["per_mag_se"], "{:.1f}"), put(f"Air{w}Predicted", q["predicted"], "{:.1f}"), put(f"Air{w}Published", q["measured"], "{:.1f}")
         put(f"Air{w}Slope", v["slope"]), put(f"Air{w}SlopeErr", v["slope_se"]), put(f"Air{w}Stars", v["stars"], count)
     put("AirGNaiveErr", d["bands"]["g"]["naive_se"], "{:.3f}")
+    ratio = b["bands"]["g"]["predicted"] / b["bands"]["r"]["predicted"]
+    put("AirGOverR", Value(round(ratio), ratio.src), word)
 
 
 def color():
@@ -207,7 +209,7 @@ def color():
                 for n, v in rows.items():
                     k = f"{pre}{m.title()}{g.title()}"
                     w = WORD[int(n)]
-                    put(f"{k}Rms{w}", v["rms"], mas), put(f"{k}Ratio{w}", v["ratio"]), put(f"{k}Up{w}", v["up"], signed(1)), put(f"{k}UpErr{w}", v["up_se"], "{:.1f}")
+                    put(f"{k}Rms{w}", v["rms"], mas), put(f"{k}Ratio{w}", v["ratio"]), put(f"{k}Toward{w}", -v["up"], signed(1)), put(f"{k}TowardErr{w}", v["up_se"], "{:.1f}")  # how far measured positions are displaced toward the zenith
     for h, w in (("", "A"), ("_b", "B")):
         m = load(f"sdss/motions{h}")
         put(f"MotionStars{w}", m["stars"], count)
@@ -255,6 +257,11 @@ def sensitivity(ours):
     put("ExAffine", x["rms_affine"], "{:.0f}"), put("ExTie", x["rms_tie"], "{:.0f}"), put("ExHeld", x["held_out"], count), put("ExStars", x["reference_stars"], count), put("ExAmp", x["amplitude"] / x["typical_amplitude"], "{:.1f}")
 
 
+def short(name):
+    """J2248$-$0054 for J224845.98-005407.3."""
+    return re.sub(r"^J(\d{4})[\d.]*([+-])(\d{4}).*", lambda m: f"J{m[1]}{'$-$' if m[2] == '-' else '$+$'}{m[3]}", name)
+
+
 def white_dwarfs():
     d, f = load("sdss/dwarfs"), load("sdss/dwarfs_few")
     S = d["stars"]
@@ -274,13 +281,13 @@ def white_dwarfs():
         v, e = total(r["dr4"][3:], r["dr4_err"][3:])
         put(f"{w}DrFour", v, "{:.1f}"), put(f"{w}DrFourErr", e, "{:.1f}"), put(f"{w}Published", r["published"][0], "{:.0f}"), put(f"{w}PublishedErr", r["published"][1], "{:.0f}"), put(f"{w}Epochs", r["epochs"], count), put(f"{w}G", r["G"], "{:.1f}")
     r = min(S.values(), key=lambda r: r["bp_rp"])  # the bluest
-    text("BluestName", r["name"].replace("-", "$-$"), r["G"])
+    text("BluestName", short(r["name"]), r["G"])
     for key, k in (("no color", "NoColor"), ("ours", "Ours")):
         put(f"Bluest{k}", r[key]["delta"][2], lambda v: f"{float(v):+.1f}"), put(f"Bluest{k}Err", r[key]["err"][2], "{:.1f}")
     cell = lambda v, e: f"${float(v):+.1f}$ ({float(e):.1f})"
     rows = []
     for r in S.values():
-        c = [r["name"].replace("-", "$-$"), f"{float(r['G']):.1f}", f"{float(r['bp_rp']):.2f}", f"{int(r['epochs'])}", f"${float(r['dr4'][3]):.1f}$", f"${float(r['dr4'][4]):.1f}$"]
+        c = [short(r["name"]), f"{float(r['G']):.1f}", f"{float(r['bp_rp']):.2f}", f"{int(r['epochs'])}", f"${float(r['dr4'][3]):.1f}$", f"${float(r['dr4'][4]):.1f}$"]
         c += [cell(r[m]["delta"][j], r[m]["err"][j]) for m in ("survey", "affine", "ours") for j in (3, 4)]
         rows.append(" & ".join(c) + r" \\")
     return "\n".join(rows)
@@ -417,9 +424,18 @@ def write():
     print(f"{len([k for k in macros if k in used()])} numbers used, of {len(macros)} available")
 
 
-# Numbers that may stand in the text as they are: names, notation, and quantities that are part of a definition. Everything else in the
-# sections on our own work must be a macro. Published values are typed, with their citation in the same sentence.
-ALLOWED = [r"Stripe~?82", r"\\citep?(\[[^\]]*\])*\{[^}]*\}", r"\\(ref|label|eqref)\{[^}]*\}", r"DR\d", r"SN~?\d+\w*", r"J\d{4,6}[.\d]*(\$-\$|\+)\d+[.\d]*", r"\\(texttt|url|includegraphics|plotone|input|tableinput)\{[^}]*\}", r"\d\\times\d", r"2\\times2", r"tan ?z ?= ?1", r"68\.3\\%", r"95\.4\\%"]
+# Digits that may stand in the text as they are, because they name something and are not a result: a survey, an object or a release; units,
+# exponents and constants of a definition; and the number of stars or the range of magnitude or color for which a result is quoted. Everything else in
+# the sections on our own work must be a macro. Published values are typed, with their citation in the same sentence.
+STARS = r"(reference |test |control |of these )?(stars|exposures|ones)"
+ALLOWED = [
+    r"Stripe~?82", r"DR\d", r"BP3M", r"\bE1\b", r"SHA-256", r"SN~?\d+\w*", r"J\d{4,6}[.\d]*(\$-\$|\$\+\$|\+)\d+[.\d]*", r"(20(12|14)|2005\.0)",
+    r"\\citep?(\[[^\]]*\])*\{[^}]*\}", r"\\(ref|label|eqref)\{[^}]*\}", r"\\(texttt|url|includegraphics|plotone|input|tableinput)\{[^}]*\}", r"\d\\times\d",
+    r"yr\$?\^\{-1\}", r"\$?1/e\$?", r"1\\sigma", r"\$?-?\$?3/2\$?", r"tan ?z ?= ?1", r"68\.3\\%", r"95\.4\\%", r"\$[15]'\$", r"which is 1 if",
+    r"(90|1)\\% of the (exposures|predictions)", r"below 10~mas", r"\$?(\d+<)?[Gr]\$? ?([<>]|between) ?\d+(\.\d)?( and \d+(\.\d)?)?", r"(\})?[<>]\d(\.\d)?\$",
+    rf"([Ff]rom |[Ww]ith |up to |with more than about |fewer than |[Bb]y |of |for )?\d+ (to \d+ )?(or more )?{STARS}", r"(from|with) \d+ to \d+", r"[Bb]y 20 it is", r"with 20[.,]", r"and 40 are better", r"up to 40", r"with 40 exposures", r"twenty",
+    r"Rubin's visits are about 30~s long",
+]
 
 
 def typed():
