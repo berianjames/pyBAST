@@ -73,3 +73,18 @@ def test_the_shift_can_stay_free_while_the_linear_terms_get_a_prior():
     assert h.plate_sd[0] == inf and 0.6 < h.plate_sd[1] / 0.04 < 1.6
     with pytest.raises(ValueError, match="no finite starting value"):
         fit_hyper(train, H.flat(), robust=False)
+
+
+def test_effective_error_is_the_honest_error_with_the_same_score():
+    rng = np.random.default_rng(0)
+    C = np.array([[4.0, 1.0], [1.0, 9.0]]) * rng.uniform(0.5, 2, (100000, 1, 1))
+    e = np.einsum("nij,nj->ni", np.linalg.cholesky(C), rng.normal(size=(100000, 2)))
+    honest = metrics.effective_error(e, C)
+    assert np.isclose(honest["effective"], honest["size"], rtol=0.01) and honest["bias"] < 0.01 and np.isclose(honest["spread"], 1, atol=0.01)
+    for f in (0.5, 2.0):  # claimed errors half and twice the true ones: both worse, too small much more so
+        x = metrics.effective_error(e, f**2 * C)
+        assert np.isclose(np.log(x["effective"] / x["size"]), (x["spread"] ** 2 + x["bias"] ** 2 - 1) / 2) and np.isclose(x["effective"] / honest["effective"], f * np.exp((f**-2 - 1) / 2), rtol=0.03)
+    shifted = metrics.effective_error(e + [2.0, 0.0], C)
+    assert shifted["bias"] > 0.5 and shifted["effective"] > 1.1 * honest["effective"] and np.isclose(shifted["spread"], 1, atol=0.05)
+    logp = metrics.log_density(e / 1e3, C / 1e6) + np.log(2 * np.pi) + 1  # the same information as the mean log density
+    assert np.isclose(np.exp(-logp / 2), honest["effective"])

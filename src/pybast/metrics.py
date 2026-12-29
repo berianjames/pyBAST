@@ -32,6 +32,29 @@ def log_density(e, C):
     return float(np.mean(-0.5 * np.sum(z * z, -1) - 0.5 * np.log(d) - np.log(2 * np.pi)))
 
 
+def effective_error(e, C):
+    """One number for a set of predicted errors when the truth is known, and the three parts it is made of.
+
+    It is the size of an honest Gaussian error that would have earned the same mean log predictive density, in the units of ``e``. With e (N, p) the
+    differences from the truth and C (N, p, p) their predicted covariances,
+
+      log(effective) = log(size) + (spread^2 + bias^2 - 1) / 2
+
+    size    geometric mean of the predicted errors: how precise the method claims to be
+    bias    length of the mean normalized difference, per axis: do they all err to the same side?
+    spread  scatter of the normalized differences about that mean; spread^2 + bias^2 is the square of the error ratio
+
+    Honest errors have an effective error equal to their size; claiming too little costs far more than claiming too much. Also returns ``score``, log(effective)
+    by source, whose differences between two methods can be averaged or resampled.
+    """
+    e, C = np.asarray(e, float), np.asarray(C, float)
+    z, p = whiten(e, C), e.shape[1]
+    size = 0.5 * np.linalg.slogdet(C)[1] / p
+    bias = float(np.sqrt((z.mean(0) ** 2).mean()))
+    score = size + 0.5 * ((z**2).mean(1) - 1)
+    return dict(effective=float(np.exp(score.mean())), size=float(np.exp(size.mean())), bias=bias, spread=float(np.sqrt((z**2).mean() - bias**2)), score=score)
+
+
 def summary(e, C, S_own=None, bright=0.010):
     """Dictionary of all metrics. ``S_own`` selects bright stars (own error below ``bright`` arcsec) for the rms."""
     e, C = np.asarray(e, float), np.asarray(C, float)
