@@ -2,8 +2,8 @@
 
   python experiments/figures.py [name ...]     all of them by default
     Paper I     distortion fewstar air objects dwarf posterior procedure; in its appendices sims color tracks blind
-    Paper II    brightness dense epochs fields zoom brown rubin
-    not in the papers, kept beside the results: five dwarfs corner corners
+    Paper II    brightness dense epochs fields zoom brown
+    not in the papers, kept beside the results: five dwarfs corner corners rubin
 Writes PDFs to the manuscript's figures folder (PYBAST_FIGURES, default ~/MyPapers/astrometry-paper/figs).
 """
 
@@ -743,7 +743,7 @@ def rubin():
         a.set_xlabel("$r$ (mag)"), a.set_xticks([21, 22, 23]), a.set_xlim(20.9, 23.7), a.grid(axis="y", color=GRID, lw=0.5), a.set_axisbelow(True)
     h, lab = ax[1].get_legend_handles_labels()
     fig.legend(h, lab, loc="upper center", ncol=5, bbox_to_anchor=(0.53, 1.02), handlelength=2.3, columnspacing=1.2, fontsize=7.6)
-    save(fig, "rubin")
+    keep(fig, "stacks", "rubin")
 
 
 HIDDEN = {

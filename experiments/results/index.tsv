@@ -340,11 +340,11 @@ PxFixedBlueErr	0.3	0.32324224336005886	ms	sdss/motions_pooled.json:/methods/fixe
 PxFixedRatio	1.35	1.3512132807198065	ms	sdss/motions_pooled.json:/methods/fixed color/all/parallax/ratio	python experiments/sdss/run.py pool refraction by_color
 PxFixedRed	+7.6	7.571234209188115	ms	sdss/motions_pooled.json:/methods/fixed color/red/parallax/mean	python experiments/sdss/run.py pool refraction by_color
 PxFixedRedErr	0.1	0.0982826167827682	ms	sdss/motions_pooled.json:/methods/fixed color/red/parallax/mean_se	python experiments/sdss/run.py pool refraction by_color
-PxNoColorBlue	-5.8	-5.763843683159555	ms	sdss/motions_pooled.json:/methods/no color/blue/parallax/mean	python experiments/sdss/run.py pool refraction by_color
-PxNoColorBlueErr	0.3	0.3188875452617412	ms	sdss/motions_pooled.json:/methods/no color/blue/parallax/mean_se	python experiments/sdss/run.py pool refraction by_color
+PxNoColorBlue	-5.8	-5.763843683159555	ms, stacks	sdss/motions_pooled.json:/methods/no color/blue/parallax/mean	python experiments/sdss/run.py pool refraction by_color
+PxNoColorBlueErr	0.3	0.3188875452617412	ms, stacks	sdss/motions_pooled.json:/methods/no color/blue/parallax/mean_se	python experiments/sdss/run.py pool refraction by_color
 PxNoColorRatio	1.34	1.3384185897758698	ms	sdss/motions_pooled.json:/methods/no color/all/parallax/ratio	python experiments/sdss/run.py pool refraction by_color
-PxNoColorRed	+7.8	7.801706285809105	ms	sdss/motions_pooled.json:/methods/no color/red/parallax/mean	python experiments/sdss/run.py pool refraction by_color
-PxNoColorRedErr	0.1	0.09428275107955103	ms	sdss/motions_pooled.json:/methods/no color/red/parallax/mean_se	python experiments/sdss/run.py pool refraction by_color
+PxNoColorRed	+7.8	7.801706285809105	ms, stacks	sdss/motions_pooled.json:/methods/no color/red/parallax/mean	python experiments/sdss/run.py pool refraction by_color
+PxNoColorRedErr	0.1	0.09428275107955103	ms, stacks	sdss/motions_pooled.json:/methods/no color/red/parallax/mean_se	python experiments/sdss/run.py pool refraction by_color
 PxOursBlue	+0.4	0.3945801399856691	ms	sdss/motions_pooled.json:/methods/ours/blue/parallax/mean	python experiments/sdss/run.py pool refraction by_color
 PxOursBlueErr	0.3	0.2624780488039041	ms	sdss/motions_pooled.json:/methods/ours/blue/parallax/mean_se	python experiments/sdss/run.py pool refraction by_color
 PxOursBrightRatio	1.04	1.0425020120583532	ms	sdss/motions_pooled.json:/methods/ours/G<18/parallax/ratio	python experiments/sdss/run.py pool refraction by_color
@@ -369,41 +369,6 @@ RingsShortPredicted	69	69.045228386311	stacks	decam/rings.json:/short/predicted;
 RingsWeaker	32	32.163679202433514	ms	decam/rings.json:/E1/strength/z; decam/rings.json:/E1/strength/g	python experiments/decam/rings.py
 RivalRoughTunedWorseMax	23	22.51134616997752	ms	sdss/sensitivity.json:/kernel/rival exp/fit_then_gp tuned/6/rms; sdss/sensitivity.json:/kernel/ours/joint + plate prior/6/rms	python experiments/sdss/sensitivity.py join
 RivalRoughTunedWorseMin	13	12.533350657874799	ms	sdss/sensitivity.json:/kernel/rival exp/fit_then_gp tuned/3/rms; sdss/sensitivity.json:/kernel/ours/joint + plate prior/3/rms	python experiments/sdss/sensitivity.py join
-RubinAffinePmFineBright	0.282	0.2821613030365153	stacks	rubin/stacks.json:/table/20.8-21.8/affine/pm	FIELD=short python experiments/rubin/simulate.py pool
-RubinAffinePmFineSeBright	0.008	0.007999314634248253	stacks	rubin/stacks.json:/table/20.8-21.8/affine/pm_se	FIELD=short python experiments/rubin/simulate.py pool
-RubinFaint	366	366.0	stacks	rubin/stacks.json:/faint	FIELD=short python experiments/rubin/simulate.py pool
-RubinGaia	222	222.0	stacks	rubin/stacks.json:/known	FIELD=short python experiments/rubin/simulate.py pool
-RubinGaiaPerVisit	203	203.125	stacks	rubin/stacks.json:/known_per_visit	FIELD=short python experiments/rubin/simulate.py pool
-RubinJointAllBright	1.03	1.0275910561314345	stacks	rubin/stacks.json:/table/20.8-21.8/joint/all_z	FIELD=short python experiments/rubin/simulate.py pool
-RubinJointAllSeBright	0.01	0.009595905384952457	stacks	rubin/stacks.json:/table/20.8-21.8/joint/all_z_se	FIELD=short python experiments/rubin/simulate.py pool
-RubinJointPmDim	0.93	0.9317549272093165	stacks	rubin/stacks.json:/table/22.8-23.75/joint/pm	FIELD=short python experiments/rubin/simulate.py pool
-RubinJointPmFineBright	0.232	0.23199238181123694	stacks	rubin/stacks.json:/table/20.8-21.8/joint/pm	FIELD=short python experiments/rubin/simulate.py pool
-RubinJointPmFineSeBright	0.003	0.003156928654039326	stacks	rubin/stacks.json:/table/20.8-21.8/joint/pm_se	FIELD=short python experiments/rubin/simulate.py pool
-RubinNights	309	309.0	stacks	rubin/schedule.json:/nights	python experiments/rubin/schedule.py baseline_v5.3.7_10yrs.db
-RubinOffAffine	8.5	8.524490386515044	stacks	rubin/stacks.json:/registration/affine/rms	FIELD=short python experiments/rubin/simulate.py pool
-RubinOffGain	2.7	2.7443681088947023	stacks	rubin/stacks.json:/registration/affine/rms; rubin/stacks.json:/registration/joint/rms	FIELD=short python experiments/rubin/simulate.py pool
-RubinOffJoint	3.1	3.106176011478392	stacks	rubin/stacks.json:/registration/joint/rms	FIELD=short python experiments/rubin/simulate.py pool
-RubinOffRest	50	49.581968206961285	stacks	rubin/stacks.json:/registration/at rest/rms	FIELD=short python experiments/rubin/simulate.py pool
-RubinOffTied	3.3	3.31044311280606	stacks	rubin/stacks.json:/registration/from Gaia stars/rms	FIELD=short python experiments/rubin/simulate.py pool
-RubinPipelineAllBright	3.57	3.571607954230107	stacks	rubin/stacks.json:/table/20.8-21.8/pipeline/all_z	FIELD=short python experiments/rubin/simulate.py pool
-RubinPipelinePxBright	2.06	2.0625780168413037	stacks	rubin/stacks.json:/table/20.8-21.8/pipeline/px	FIELD=short python experiments/rubin/simulate.py pool
-RubinPipelineSlopeBright	+1.71	1.705042032671095	stacks	rubin/stacks.json:/table/20.8-21.8/pipeline/px_slope	FIELD=short python experiments/rubin/simulate.py pool
-RubinPopulationPmDim	0.84	0.840748164947036	stacks	rubin/stacks.json:/table/22.8-23.75/population/pm	FIELD=short python experiments/rubin/simulate.py pool
-RubinPopulationPxBright	0.16	0.15973678650901396	stacks	rubin/stacks.json:/table/20.8-21.8/population/px	FIELD=short python experiments/rubin/simulate.py pool
-RubinQuasars	nine	9.0	stacks	rubin/stacks.json:/quasars	FIELD=short python experiments/rubin/simulate.py pool
-RubinSequentialAllBright	1.08	1.0831232526706525	stacks	rubin/stacks.json:/table/20.8-21.8/sequential/all_z	FIELD=short python experiments/rubin/simulate.py pool
-RubinSequentialAllSeBright	0.01	0.01430207204600456	stacks	rubin/stacks.json:/table/20.8-21.8/sequential/all_z_se	FIELD=short python experiments/rubin/simulate.py pool
-RubinSequentialPxBright	1.03	1.0299877329900178	stacks	rubin/stacks.json:/table/20.8-21.8/sequential/px	FIELD=short python experiments/rubin/simulate.py pool
-RubinSharedJointAllBright	1.08	1.0796866862642112	stacks	rubin/stack_shareds.json:/table/20.8-21.8/joint/all_z	FIELD=short python experiments/rubin/simulate.py pool shared
-RubinSharedJointAllSeBright	0.02	0.01563059885025102	stacks	rubin/stack_shareds.json:/table/20.8-21.8/joint/all_z_se	FIELD=short python experiments/rubin/simulate.py pool shared
-RubinSharedJointPmFineBright	0.244	0.2441476266142687	stacks	rubin/stack_shareds.json:/table/20.8-21.8/joint/pm	FIELD=short python experiments/rubin/simulate.py pool shared
-RubinSharedJointPmFineSeBright	0.006	0.00601633718335699	stacks	rubin/stack_shareds.json:/table/20.8-21.8/joint/pm_se	FIELD=short python experiments/rubin/simulate.py pool shared
-RubinSharedOffJoint	3.1	3.1042478949722963	stacks	rubin/stack_shareds.json:/registration/joint/rms	FIELD=short python experiments/rubin/simulate.py pool shared
-RubinSharedStacks	eight	8.0	stacks	rubin/stack_shareds.json:/stacks	FIELD=short python experiments/rubin/simulate.py pool shared
-RubinSmearRest	0.55	0.5464645491067532	stacks	rubin/stacks.json:/registration/at rest/along; rubin/stacks.json:/registration/at rest/across	FIELD=short python experiments/rubin/simulate.py pool
-RubinStacks	eight	8.0	stacks	rubin/stacks.json:/stacks	FIELD=short python experiments/rubin/simulate.py pool
-RubinVisits	636	636.0	stacks	rubin/stacks.json:/visits	FIELD=short python experiments/rubin/simulate.py pool
-RubinVisitsAll	682	682.0	stacks	rubin/schedule.json:/visits	python experiments/rubin/schedule.py baseline_v5.3.7_10yrs.db
 SdssAcross	13\farcm5	13.5168	ms	sdss/facts.json:/facts/frame_across_scan_arcmin	python experiments/facts.py
 SdssAffineRmsFive	63	63.14528915726689	ms	sdss/pooled.json:/table/no distortion/5/rms	python experiments/sdss/run.py pool refraction by_color
 SdssAlong	9\farcm8	9.8274	ms	sdss/facts.json:/facts/frame_along_scan_arcmin	python experiments/facts.py

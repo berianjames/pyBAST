@@ -4,8 +4,9 @@
 #   experiments/reproduce.sh data           fetch and check the data (about 1 GB of traffic; everything is public, no login)
 #   experiments/reproduce.sh sdss           SDSS Stripe 82 against Gaia DR4         about 60 min on 16 cores
 #   experiments/reproduce.sh decam          DECam, two fields                       about 60 min
+#   experiments/reproduce.sh images         stacks and stars from DECam images      about 20 min, and an hour for 4 GB of public images; after decam
 #   experiments/reproduce.sh simulations    few-star simulations                    about 10 min
-#   experiments/reproduce.sh rubin          ten years of Rubin visits, simulated    about 40 min; after decam. SCHEDULE is the path of Rubin's schedule
+#   experiments/reproduce.sh rubin          ten years of Rubin visits, simulated    about 40 min; after decam. SCHEDULE is the path of Rubin's schedule. In neither paper
 #   experiments/reproduce.sh paper          figures, macros and tables of the manuscripts, and the check that they agree with the results
 #
 # Results go to experiments/results/, each with the command and the commit that made it. WORKERS sets the number of processes. The blind test

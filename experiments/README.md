@@ -8,7 +8,7 @@ public archives → */fetch.py → data/ (not in git) → */run.py → results/*
                                                                               → figures.py → figures
 ```
 
-Run all of it, or one part, with `experiments/reproduce.sh data sdss decam simulations rubin paper`.
+Run all of it, or one part, with `experiments/reproduce.sh data sdss decam images simulations rubin paper`.
 
 ## Tracing a number
 
@@ -43,9 +43,13 @@ into the text. `paper.py` refuses a value that does not come from a result file.
 | `decam/run.py` | refraction star by star in four bands, and the shift with brightness; the stack solution; single exposures; the few-star and color tests | `decam/`, `short/` |
 | `decam/whole.py` | the complete stack as one fit: objects, their population, the shift with brightness and the noise of every star in turns; the same with few Gaia stars, and with simulated positions. For Paper II | `decam/whole*`, `short/whole*` |
 | `decam/hidden.py` | a field with few Gaia stars, or none: the other stars left out, at rest, with a wide prior around zero or around their mean, or drawn from a population learned in the same fit. `pairs` and `population` are for Paper I, `epochs` for Paper II | `decam/hidden*` |
+| `decam/zoom_fetch.py` | single detectors of public DECam images, from NOIRLab's archive | |
+| `decam/zoom.py` | real images from 2013 to 2025 registered in three ways and stacked: a faint star that moves and a quasar that does not. For Paper II | `zoom/` |
+| `decam/pixels.py` | stars, galaxies and quasars measured in the images of eight deep fields, and what holds the frame: Gaia stars, all stars, or galaxies at rest. For Paper II | `pixels/` |
+| `benchmark/` | the brown dwarfs of Lang et al. (2009) with our registration of the same survey, and in later DECam images; see its README. For Paper II | `benchmark/` |
 | `published/ties.py` | published ties of supernovae to images from before the explosion (`published/supernovae.tsv`), and what quoting the scatter does to their errors | `published/` |
 | `dense/` | solutions of a stack (`stacks.py`), noise that epochs share (`noise.py`) | |
-| `rubin/schedule.py`, `simulate.py` | the visits that Rubin's official schedule makes to the second DECam field in ten years, and stacks of them, simulated with the turbulence that Rubin has measured | `rubin/` |
+| `rubin/schedule.py`, `simulate.py` | the visits that Rubin's official schedule makes to the second DECam field in ten years, and stacks of them, simulated with the turbulence that Rubin has measured. A forecast that is in neither paper | `rubin/` |
 | `rubin/dp2.py` | queries for the real visits of Data Preview 2, for someone with an account on the Rubin Science Platform. Not run yet | |
 | `simulations/run.py` | few-star ties in three simulated worlds | `simulations/` |
 | `stripe82/` | **the blind test from DR3 to DR4. Frozen: do not edit.** Its README says how to verify it at commit `1b74732` | `stripe82/` |
