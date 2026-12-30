@@ -96,6 +96,12 @@ class _State:
         quad = r @ r + self.b @ tie.prec0 @ self.b
         self.logz = -0.5 * quad - np.log(np.diag(self.L)).sum() - np.log(np.diag(self.R)).sum() + tie.logprior0 - 0.5 * (2 * n - tie.n_flat) * LOG2PI
 
+    def respond(self, Y):
+        """What b and alpha would be for other offsets of the same stars, the columns of Y (2N, k)."""
+        Yw = solve_triangular(self.L, Y, lower=True, check_finite=False)
+        b = cho_solve((self.R, True), self.Hw.T @ Yw, check_finite=False)
+        return b, solve_triangular(self.L.T, Yw - self.Hw @ b, lower=False, check_finite=False)
+
     def loo(self):
         """Residual of each star from the prediction of all others, and that residual's covariance (own noise included)."""
         n = len(self.bad)
@@ -239,21 +245,31 @@ class Tie:
         d = mu - m
         return m, np.einsum("cm,cmij->mij", w, C + d[..., :, None] * d[..., None, :])
 
+    def _at(self, xy, extra):
+        """New positions, their plate terms (2M, P), and their covariance with the reference stars (2M, 2N) at the typical amplitude."""
+        p = np.asarray(xy, float).reshape(-1, 2)
+        if (0 if extra is None else np.asarray(extra).reshape(len(p), -1).shape[1]) != self.n_extra:
+            raise ValueError(f"this tie was made with {self.n_extra} covariates per star; give the same ones for the new sources")
+        return p, np.kron(_basis(p, self.center, self.hyper, extra)[0], _I2), kernels.cov(p, self.xy, self.hyper)
+
+    def response(self, xy, Y, extra=None):
+        """How predictions depend on the offsets of the reference stars: what would be predicted at new positions if those were Y (N, 2, k), as
+        (C, M, 2, k) for the C solutions that the tie averages over, which count by their ``weights``."""
+        p, Hs, K1 = self._at(xy, extra)
+        Y = np.asarray(Y, float).reshape(2 * self.n, -1)
+        return np.stack([(Hs @ b + s.f**2 * (K1 @ a)).reshape(len(p), 2, -1) for s in self.states for b, a in [s.respond(Y)]])
+
     def predict(self, xy, S=None, full=False, extra=None):
         """Offset u (reference minus measured) at new positions, with its covariance.
 
         Without ``S`` this is the uncertainty of the frame itself. With ``S``, the measurement covariance of the new sources,
         their own noise and the extra scatter are added, giving the uncertainty of each source's reference position.
-        ``full=True`` returns the joint (2M, 2M) covariance of the frame at all points. ``extra`` holds the new sources' covariates, and is
-        required if the tie was given any.
+        ``full=True`` returns the joint (2M, 2M) covariance of all of them, of which each source's own noise is part of its block on the
+        diagonal only. ``extra`` holds the new sources' covariates, and is required if the tie was given any.
         """
-        p = np.asarray(xy, float).reshape(-1, 2)
+        p, Hs, K1 = self._at(xy, extra)
         m, h = len(p), self.hyper
-        if (0 if extra is None else np.asarray(extra).reshape(m, -1).shape[1]) != self.n_extra:
-            raise ValueError(f"this tie was made with {self.n_extra} covariates per star; give the same ones for the new sources")
-        B, _ = _basis(p, self.center, h, extra)
-        Hs = np.kron(B, _I2)
-        K1 = kernels.cov(p, self.xy, h)
+        noise = None if S is None else _as_cov(S, m) * h.err_scale**2 + np.diag(np.square(h.jitter))
         mus, covs = [], []
         for s in self.states:
             K = K1 * s.f**2
@@ -270,11 +286,13 @@ class Tie:
             w = self.weights
             mean = np.einsum("c,cmi->mi", w, mus)
             d = (mus - mean).reshape(len(w), -1)
-            return mean, np.einsum("c,cij->ij", w, np.array(covs)) + (d * w[:, None]).T @ d
+            C = np.einsum("c,cij->ij", w, np.array(covs)) + (d * w[:, None]).T @ d
+            if noise is not None:
+                i = 2 * np.arange(m)[:, None] + np.arange(2)
+                C[i[:, :, None], i[:, None, :]] += noise
+            return mean, C
         mean, C = self._mix(np.repeat(self.weights[:, None], m, 1), mus, np.array(covs))
-        if S is not None:
-            C = C + _as_cov(S, m) * h.err_scale**2 + np.diag(np.square(h.jitter))
-        return mean, C
+        return mean, C if noise is None else C + noise
 
     def leave_one_out(self):
         """Predict every reference star from the others.
@@ -322,11 +340,12 @@ def tie_catalogs(x, y, sx, sy, ref, mjd, hyper, rho=0.0, ra0=None, dec0=None, ce
     """Tie pixel positions to a reference catalogue whose rows are already matched to them.
 
     ``ref`` is a mapping of Gaia-style columns (ra, dec, parallax, pmra, pmdec, their _error and _corr columns); it is moved to
-    ``mjd`` with its full covariance. ``linear`` = (J, t) is an approximate pixel-to-tangent-plane map; by default it is fitted.
+    ``mjd`` with its full covariance. The tangent plane touches the sky at (ra0, dec0), by default in the middle of the reference stars.
+    ``linear`` = (J, t) is an approximate pixel-to-tangent-plane map; by default it is fitted.
     With a finite ``hyper.plate_sd`` give the instrument's nominal map, since the prior describes departures from it.
     """
-    ra0 = float(np.mean(ref["ra"])) if ra0 is None else ra0
-    dec0 = float(np.mean(ref["dec"])) if dec0 is None else dec0
+    middle = geometry.middle(ref["ra"], ref["dec"])
+    ra0, dec0 = middle[0] if ra0 is None else ra0, middle[1] if dec0 is None else dec0
     a, Sa = geometry.at_epoch(ref, mjd, ra0, dec0)
     if linear is None:
         if np.any(np.isfinite(hyper.plate_sd[1:])) or hyper.plate_cov is not None:

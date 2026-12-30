@@ -100,6 +100,18 @@ def test_terms_that_all_exposures_share_are_learned_from_all_stars():
     eq = normal_equations(ra, dec, ex, T0)
     v, V = eq.common_terms(mean, cov)
     assert (np.abs(v - c) < 4 * np.sqrt(np.diag(V))).all() and np.sqrt(np.diag(V)).max() < 0.5
+    # what an exposure leaves over, once its stars have moved and the common terms are taken out
+    J, e = Joint(ra, dec, ex, mean, cov, T0), ex[7]
+    left = e.y - (np.einsum("nij,nj->ni", geometry.motion_design(ra, dec, np.full(n, e.mjd), T0), J.par) + e.common @ v) / 1e3
+    assert np.allclose(J.common, v) and np.allclose(J.residuals(7), left, atol=1e-9)
+    r = np.concatenate([(lambda x: x - np.c_[np.ones(n), pos] @ np.linalg.lstsq(np.c_[np.ones(n), pos], x, rcond=None)[0])(J.residuals(k)) for k in range(300)])
+    assert np.isclose(r.std(), 0.006 * np.sqrt(1 - 3 / n), rtol=0.05)  # noise and nothing else
+    with pytest.raises(ValueError, match="exposures"):
+        Joint.from_equations(eq, mean, cov).residuals(7)
+    # the population learns from the same equations, with the common terms integrated out and not set to zero
+    drawn, mag, color = ~known, rng.uniform(18, 23, n), rng.uniform(0.3, 3.0, n)
+    a, b = (fit_population(q, mean, cov, drawn, mag, color, steps=60, burn=60) for q in (eq, eq.reduced()))
+    assert np.allclose(a.par, b.par) and np.allclose(a.cov, b.cov)
     z = [np.sqrt(np.mean((J.par - phi)[~known][:, 2] ** 2 / J.covariance()[~known][:, 2, 2])) for J in (Joint(ra, dec, ex, mean, cov, T0), Joint.from_equations(normal_equations(ra, dec, bare, T0), mean, cov))]
     assert 0.7 < z[0] < 1.35 and z[1] > 2
 

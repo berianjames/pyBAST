@@ -80,3 +80,71 @@ def test_refraction_and_optics_are_degenerate_at_a_single_hour_angle():
     assert np.sqrt(cov[0, 0]) > 0.9
     again = Instrument(design, TRUE, theta, cov)
     assert again.mean(images[0]).shape == (40, 2)
+
+
+def _part(im, s):
+    return {k: (v[s] if k in ("xy", "k", "S", "u") else v) for k, v in im.items()}
+
+
+def test_the_error_of_the_shared_terms_is_part_of_a_prediction():
+    """An error of theta moves the reference stars and the new ones. What the tie does not absorb of it belongs in the covariance."""
+    rng, h = np.random.default_rng(8), replace(TRUE, amp_spread=0.4)
+    im, A = image(rng, 0), rng.normal(size=(9, 9))
+    ref, target, cov = _part(im, slice(0, 6)), _part(im, slice(6, 14)), A @ A.T * 0.02**2
+    inst = Instrument(design, h, THETA, cov)
+    exact = Instrument(design, h, THETA)
+    T = inst.tie(ref)
+    (m, C), (m0, C0) = inst.predict(T, target), exact.predict(exact.tie(ref), target)
+    assert np.allclose(m, m0) and (np.einsum("nii->n", C - C0) > 0).all()
+    # by hand, for each amplitude of the distortion: how the prediction moves when theta does
+    by_hand, step = np.zeros_like(C), 1e-4
+    for w, s in zip(T.weights, T.states, strict=True):
+        one = replace(h, amp=tuple(a * s.f for a in h.amp), amp_spread=0.0)
+        at = lambda th, one=one: (lambda i: i.predict(i.tie(ref), target)[0])(Instrument(design, one, th))
+        G = np.stack([(at(THETA + step * e) - at(THETA - step * e)) / (2 * step) for e in np.eye(9)], -1)
+        by_hand += w * np.einsum("nap,pq,nbq->nab", G, cov, G)
+    assert np.allclose(C - C0, by_hand, rtol=1e-5, atol=1e-12)
+    with pytest.raises(ValueError, match="Instrument.tie"):
+        inst.predict(Tie(ref["xy"], ref["u"], ref["S"], h), target)
+
+
+def test_predictions_are_honest_when_few_images_taught_the_shared_terms():
+    z, z0 = [], []
+    for seed in range(80):
+        rng = np.random.default_rng([3, seed])
+        theta, cov = shared_terms([image(rng, i, 8) for i in range(4)], design, TRUE, 9, resample=0)
+        for i in range(2):
+            im = image(rng, i, 25)
+            ref, target = _part(im, slice(0, 5)), _part(im, slice(5, None))
+            for inst, out in ((Instrument(design, TRUE, theta, cov), z), (Instrument(design, TRUE, theta), z0)):
+                mu, C = inst.predict(inst.tie(ref), target, target["S"])
+                out.append(metrics.whiten(target["u"] - mu, C))
+    ratio, ignored = (np.sqrt(np.mean(np.concatenate(x) ** 2)) for x in (z, z0))
+    assert 0.92 < ratio < 1.08 and ignored > 1.2
+
+
+def test_images_of_a_single_night_do_not_teach_without_error():
+    """With one group every resampling is the same, which says nothing about the error. The formal one stays."""
+    rng = np.random.default_rng(6)
+    images = [dict(image(rng, i), group="a night") for i in range(12)]
+    theta, cov = shared_terms(images, design, TRUE, 9)
+    same, formal = shared_terms(images, design, TRUE, 9, resample=0)
+    assert np.allclose(theta, same) and np.allclose(cov, formal) and (np.diag(cov) > 0).all()
+
+
+def test_a_term_that_only_its_prior_knows_keeps_the_width_of_the_prior():
+    """A shift that all images share cannot be told from the free shift of each. No resampling moves it, and yet it is not known."""
+    def shifted(im):
+        c, D = design(im)
+        return np.r_[c, 9], np.concatenate([D, np.full((len(D), 2, 1), 1.0)], -1)
+
+    rng = np.random.default_rng(7)
+    images = [image(rng, i) for i in range(24)]
+    prior = np.zeros(10), np.r_[np.full(9, np.inf), 0.05]
+    _, cov = shared_terms(images, shifted, TRUE, 10, prior=prior)
+    assert np.isclose(np.sqrt(cov[9, 9]), 0.05, rtol=0.05)
+    # the terms that the images determine are not affected, and a prior is worth what it says also next to some information
+    free = shared_terms(images, design, TRUE, 9)[1]
+    assert np.allclose(np.diag(cov)[:9], np.diag(free), rtol=1e-3)
+    _, tight = shared_terms(images, design, TRUE, 9, prior=(THETA, np.full(9, 1e-4)))
+    assert np.allclose(np.sqrt(np.diag(tight)), 1e-4, rtol=0.05)

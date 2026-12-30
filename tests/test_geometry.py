@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from astropy import units as u
 from astropy.coordinates import SkyCoord, get_body_barycentric
 from astropy.time import Time
@@ -79,3 +80,11 @@ def test_the_catalogue_says_at_which_epoch_its_positions_hold():
     dr4 = dict(ref, ref_epoch=np.array([2017.5]))
     assert np.isclose(at(dr4, 2017.5), 0.0, atol=1e-6) and np.isclose(at(dr4, 2006.0), -1150.0, atol=1e-3)
     assert np.isclose(g.reference_mjd(dr4)[0], g.MJD_J2017_5)
+
+
+@pytest.mark.parametrize("ra0, dec0", [(0, -1), (200, 60), (37, 89.99), (200, -89.95), (0, 90)])
+def test_the_projection_can_be_undone_anywhere(ra0, dec0):
+    """Also for stars on the far side of a pole that lies in the field, whose right ascension differs by 180 degrees."""
+    xy = np.random.default_rng(1).uniform(-900, 900, (500, 2))
+    ra, dec = g.deproject(xy, ra0, dec0)
+    assert np.allclose(g.project(ra, dec, ra0, dec0), xy, atol=1e-8) and np.abs(dec).max() <= 90

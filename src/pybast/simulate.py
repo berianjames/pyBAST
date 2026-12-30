@@ -11,9 +11,9 @@ from .tie import _basis
 def exposure(n, hyper, rng, size=(800.0, 600.0), centroid=(0.003, 0.03), reference=0.001, plate=None, distortion=None):
     """One exposure of ``n`` stars: returns (xy, u, S, truth, bad).
 
-    ``truth`` is the noise-free offset at each star. Plate terms are drawn from the prior where it is finite and otherwise from
-    ``plate`` (an sd per degree, arcsec). ``distortion`` replaces the Gaussian-process draw with a function of position, to test the
-    tie when its assumed kernel is wrong.
+    ``truth`` is the noise-free offset at each star. Plate terms are drawn from the prior where it is finite, the linear ones together if it
+    is a covariance, and otherwise from ``plate`` (an sd per degree, arcsec). ``distortion`` replaces the Gaussian-process draw with a
+    function of position, to test the tie when its assumed kernel is wrong.
     """
     xy = (rng.random((n, 2)) - 0.5) * np.asarray(size)
     sd = 10 ** rng.uniform(np.log10(centroid[0]), np.log10(centroid[1]), n)
@@ -25,7 +25,11 @@ def exposure(n, hyper, rng, size=(800.0, 600.0), centroid=(0.003, 0.03), referen
             if np.isinf(psd[k]):
                 psd[k] = (plate or (0.2, 0.05, 0.02, 0.01))[deg]
             k += 1
-    truth = B @ (rng.normal(size=(B.shape[1], 2)) * psd[:, None])
+    z = rng.normal(size=(B.shape[1], 2))
+    beta = z * psd[:, None]
+    if hyper.plate_cov is not None and hyper.order > 0:  # in the order of tie._prior: x to east, x to north, y to east, y to north
+        beta[1:3] = (np.linalg.cholesky(np.asarray(hyper.plate_cov, float)) @ z[1:3].ravel()).reshape(2, 2)
+    truth = B @ beta
     if distortion is None:
         f = np.exp(hyper.amp_spread * rng.normal())
         K = kernels.cov(xy, xy, hyper, f)

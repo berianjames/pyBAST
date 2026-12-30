@@ -255,6 +255,7 @@ def first():
 
 RED = 2.0  # g-i of the reddest stars whose refraction the spectra predict well in g
 TILT, TILT_ZERO = np.array([1.0, 3, 6, 12, 25, 50, 100]), 1  # centroid errors (mas) between which the shift with brightness is linear; where it is zero
+TILT_PRIOR = 20.0  # width of the prior on the shift at each of the others (mas at tan z = 1)
 
 
 def brightness(own):
@@ -303,7 +304,7 @@ class Shared:
 
     def prior(self):
         """Wide but proper: some CCDs and bands have few bright stars. In arcsec for the magnitude terms; the color terms are in units of tan z."""
-        return np.zeros(self.n), np.r_[np.full(self.air, INF), np.full(self.air * self.red, 3.0), np.full(self.n_tilt, 20.0), np.tile(np.r_[0.02, 0.02, np.full(3 * self.optics, 0.5)], 16)]
+        return np.zeros(self.n), np.r_[np.full(self.air, INF), np.full(self.air * self.red, 3.0), np.full(self.n_tilt, TILT_PRIOR), np.tile(np.r_[0.02, 0.02, np.full(3 * self.optics, 0.5)], 16)]
 
 
 FREE = ("amp", "scale", "jitter", "amp_spread", "err_scale", "extra_sd")  # the affine is free in every exposure
@@ -405,7 +406,8 @@ def refraction_test(min_exposures=60, clip=4.0):
         out[band]["tilt"], out[band]["tilt_se"] = t, np.sqrt(np.diag(T))
         print(f"  {band} alone: " + show(t, T))
     # is it the same in all bands? In g, where refraction is strongest, the errors of its prediction for faint red stars leave their mark
-    same, seen = {}, np.all([np.diag(T) > 1e-3 for _, T in tilts], axis=0)  # i and z have no Gaia star as faint as the last value
+    # only where the images of every band say more than the prior: in i and z no Gaia star of E1 is as faint as the last value
+    same, seen = {}, np.all([np.diag(T) < (0.9 * TILT_PRIOR) ** 2 for _, T in tilts], axis=0)
     tilts, nodes = [(t[seen], T[np.ix_(seen, seen)]) for t, T in tilts], nodes[seen]
     for name, some in (("all", tilts), ("r, i, z", tilts[1:])):
         W = [np.linalg.inv(T) for _, T in some]

@@ -7,6 +7,8 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
+from .kernels import gradient_amp
+
 INF = float("inf")
 
 
@@ -14,7 +16,7 @@ INF = float("inf")
 class Hyper:
     """Everything the tie assumes about an instrument and its atmosphere. Lengths are arcsec.
 
-    amp, scale, angle, rho, family   the correlated distortion (see kernels.cov)
+    amp, scale, angle, rho, family   the correlated distortion (see kernels.cov; the amplitudes of a curlfree one depend on its scales)
     amp_spread                       natural-log scatter of the amplitude from exposure to exposure
     jitter                           extra scatter per star and axis, added to the quoted errors
     err_scale                        factor on the quoted centroid errors
@@ -54,7 +56,8 @@ class Hyper:
         """Affine plus extra scatter: the distortion's mean variance is moved into the jitter so the total is unchanged."""
         g = np.exp(self.amp_spread**2)  # rms over the log-normal spread of amplitudes
         j = tuple(float(np.hypot(a * g, s)) for a, s in zip(self.amp, self.jitter, strict=True))
-        return replace(self, amp=(1e-9, 1e-9), amp_spread=0.0, jitter=j)
+        none = (1e-9, 1e-9)
+        return replace(self, amp=gradient_amp(none, self.scale) if self.family == "curlfree" else none, amp_spread=0.0, jitter=j)
 
 
 # --- packing to an unconstrained vector -------------------------------------------------------------------------------
@@ -72,6 +75,8 @@ def _finite(h, name):
 
 
 def _count(h, name):
+    if name == "amp" and h.family == "curlfree":
+        return 1  # the geometric mean of the two, which follow from it and the scales
     return len(_finite(h, name)) if name in _PARTIAL else _LOG.get(name, 1)
 
 
@@ -82,6 +87,8 @@ def _pack(h, free):
             v += list(np.log(_finite(h, name)))
         elif name in ("angle", "rho"):
             v.append(np.arctanh(h.rho) if name == "rho" else h.angle)
+        elif name == "amp" and h.family == "curlfree":
+            v.append(0.5 * np.log(h.amp[0] * h.amp[1]))
         else:
             v += list(np.log(np.maximum(np.atleast_1d(getattr(h, name)), 1e-6)))
     return np.array(v, float)
@@ -100,6 +107,8 @@ def _unpack(v, h, free):
             x = np.exp(v[i:i + n])
             kw[name] = float(x[0]) if n == 1 else tuple(float(q) for q in x)
         i += n
+    if h.family == "curlfree":  # one amplitude, given the scales
+        kw["amp"] = gradient_amp(np.broadcast_to(kw.get("amp", h.amp), 2), kw.get("scale", h.scale))
     return replace(h, **kw)
 
 
@@ -213,6 +222,8 @@ def fit_hyper(exposures, start=None, free=("amp", "scale", "jitter", "amp_spread
 
     With "plate_cov" in ``free`` the full covariance of the linear terms is learned as well, by expectation maximization once the other
     hyperparameters are known. It is drawn toward equal and uncorrelated terms with the weight of four exposures.
+
+    A ``curlfree`` distortion has a single amplitude, of which the two along its axes follow from the scales (see kernels.gradient_amp).
     """
     from concurrent.futures import ProcessPoolExecutor
 
@@ -222,6 +233,8 @@ def fit_hyper(exposures, start=None, free=("amp", "scale", "jitter", "amp_spread
     if "extra_sd" in free and not (start and len(_finite(start, "extra_sd"))):
         raise ValueError("extra_sd is free but has no finite starting value")
     h = start or Hyper(plate_sd=(0.1, 0.03), amp_spread=0.4, p_out=0.02 if robust else 0.0)
+    if h.family == "curlfree":
+        h = replace(h, amp=gradient_amp(h.amp, h.scale))
     full, free = "plate_cov" in free and h.order > 0, tuple(k for k in free if k != "plate_cov")
     if full:
         h = replace(h, plate_cov=None)  # the others are learned with equal and uncorrelated terms

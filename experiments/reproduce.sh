@@ -52,7 +52,12 @@ for part in "$@"; do
     images)
       # the public images: about 3 GB. First the figure with a star and a quasar, then the eight fields, then the brown dwarfs
       $py experiments/decam/zoom_fetch.py E1 11 g 5 && $py experiments/decam/zoom.py measure tie stack
-      for f in E1 X2 S1 C1 E2 X1 S2 C2; do $py experiments/decam/zoom_fetch.py $f 28 i 4 && $py experiments/gaia/chromatic.py $f; FIELD=$f WORKERS=$W $py experiments/decam/pixels.py measure learn; done
+      # (E1 has the refraction of its stars from the part sdss)
+      for f in E1 X2 S1 C1 E2 X1 S2 C2; do
+        $py experiments/decam/zoom_fetch.py $f 28 i 4
+        [ $f = E1 ] || $py experiments/gaia/chromatic.py $f
+        FIELD=$f WORKERS=$W $py experiments/decam/pixels.py measure learn
+      done
       for f in E1 X2 S1 C1 E2 X1 S2 C2; do FIELD=$f WORKERS=$W $py experiments/decam/pixels.py solve; done
       $py experiments/decam/pixels.py pool
       $py experiments/benchmark/fetch.py && WORKERS=$W $py experiments/benchmark/decam.py fetch solve && WORKERS=$W $py experiments/benchmark/run.py prepare solve score ;;

@@ -29,7 +29,7 @@ class Instrument:
 
     design   function that takes an image and returns (which of the shared terms it involves, their values (N, 2, p) for its stars)
     hyper    Hyper, the statistics of what differs from image to image
-    theta    the shared terms; cov their covariance
+    theta    the shared terms; cov their covariance, None if they are to be taken as exact
 
     An image is a dict with xy (N, 2), u (N, 2), S (N, 2, 2), optionally center and extra as for Tie, group (images that share their errors, a
     night say), and whatever ``design`` needs.
@@ -49,11 +49,22 @@ class Instrument:
         return np.sqrt(np.einsum("nap,pq,naq->na", D, self.cov[np.ix_(c, c)], D))
 
     def tie(self, image, **kw):
-        return Tie(image["xy"], image["u"] - self.mean(image), image["S"], self.hyper, center=image.get("center"), extra=image.get("extra"), **kw)
+        """A tie of what the shared terms leave over. By itself it knows nothing of their error, which :meth:`predict` adds."""
+        t = Tie(image["xy"], image["u"] - self.mean(image), image["S"], self.hyper, center=image.get("center"), extra=image.get("extra"), **kw)
+        t.shared = self.design(image)
+        return t
 
     def predict(self, tie, image, S=None):
-        """Offsets of the stars of ``image`` (whose u is not needed) and their covariance, given a tie of the same exposure."""
+        """Offsets of the stars of ``image`` (whose u is not needed) and their covariance, given a tie of the same exposure made by :meth:`tie`.
+
+        If the shared terms are off, so are the reference stars and the new ones. What the tie does not take up of that is part of the covariance."""
         mu, C = tie.predict(image["xy"], S, extra=image.get("extra"))
+        if self.cov is not None:
+            if not hasattr(tie, "shared"):
+                raise ValueError("the error of the shared terms depends on the reference stars too: make the tie with Instrument.tie")
+            every = lambda c, D: D @ np.eye(len(self.theta))[c]
+            G = every(*self.design(image)) - tie.response(image["xy"], every(*tie.shared), extra=image.get("extra"))
+            C = C + np.einsum("s,snap,pq,snbq->nab", tie.weights, G, self.cov, G, optimize=True)
         return mu + self.mean(image), C
 
 
@@ -74,7 +85,8 @@ def shared_terms(images, design, hyper, n_terms, theta=None, prior=None, pool=ma
 
     Which stars are bad is judged after taking out the terms ``theta``. Without them a first solution serves for that, since a large distortion
     would make good stars look bad. prior = (mean, sd) of the terms, sd = inf where there is none. The covariance comes from resampling the
-    images' groups, which also counts errors that are common to a group; without groups it is the formal one.
+    images' groups, which also counts errors that are common to a group, and from the width of the prior, as far as the images do not replace it.
+    Without groups, or with all images in one, it is the formal one.
     """
     if theta is None:
         theta = shared_terms(images, design, hyper, n_terms, np.zeros(n_terms), prior, pool, resample=0)[0]
@@ -88,12 +100,14 @@ def shared_terms(images, design, hyper, n_terms, theta=None, prior=None, pool=ma
         v[g[k]][c] += b
     A = M.sum(0) + np.diag(P0)
     out, cov = np.linalg.solve(A, v.sum(0) + P0 * mean), np.linalg.inv(A)
-    if resample and len(g) < len(images):
+    if resample and 1 < len(g) < len(images):
         rng, draws = np.random.default_rng(seed), []
         for _ in range(resample):
             w = np.bincount(rng.integers(0, len(g), len(g)), minlength=len(g)).astype(float)
             draws.append(np.linalg.lstsq(np.tensordot(w, M, 1) + np.diag(P0), w @ v + P0 * mean, rcond=None)[0])
-        cov = np.cov(np.array(draws).T).reshape(n_terms, n_terms)
+        # the draws differ by what the images say. What the prior says is the same in all of them; its error is the second part, and the formal covariance
+        # is the sum of the two if the images scatter as they should
+        cov = np.cov(np.array(draws).T).reshape(n_terms, n_terms) + (cov * P0) @ cov
     return out, cov
 
 

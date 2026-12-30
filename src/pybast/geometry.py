@@ -25,8 +25,15 @@ def deproject(xy, ra0, dec0):
     a0, d0 = np.radians(ra0), np.radians(dec0)
     den = np.cos(d0) - eta * np.sin(d0)
     ra = a0 + np.arctan2(xi, den)
-    dec = np.arctan2((np.sin(d0) + eta * np.cos(d0)) * np.cos(ra - a0), den)
+    dec = np.arctan2(np.sin(d0) + eta * np.cos(d0), np.hypot(xi, den))  # den is negative beyond a pole
     return np.degrees(ra) % 360.0, np.degrees(dec)
+
+
+def middle(ra, dec):
+    """(ra, dec) in degrees of the mean direction of these stars, also where right ascension begins again at 0 and at a pole."""
+    a, d = np.radians(np.asarray(ra, float)), np.radians(np.asarray(dec, float))
+    x, y, z = np.mean(np.cos(d) * np.cos(a)), np.mean(np.cos(d) * np.sin(a)), np.mean(np.sin(d))
+    return float(np.degrees(np.arctan2(y, x)) % 360.0), float(np.degrees(np.arctan2(z, np.hypot(x, y))))
 
 
 def parallax_factors(ra, dec, mjd):

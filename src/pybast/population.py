@@ -107,7 +107,7 @@ def object_priors(ref, galaxy=None, quasar=None, max_ruwe=1.4, at_rest=AT_REST, 
 
 def _eliminate(eq, mean, cov, drawn):
     """All unknowns but the parallaxes and motions of the drawn objects integrated out: their information matrix and vector, and what is needed to get the
-    others back."""
+    others back. For equations of the objects alone; terms that all exposures have in common are to be integrated out before."""
     L, h, q = eq.info.copy(), eq.rhs.copy(), eq.q
     P = np.zeros((eq.n, 5, 5))
     P[~drawn] = np.linalg.inv(cov[~drawn])
@@ -146,6 +146,8 @@ def fit_population(equations, mean, cov, drawn, mag, color, measured=None, steps
     where the images say little about single stars.
     """
     rng = np.random.default_rng(seed)
+    if equations.p:
+        equations = equations.reduced()
     S, s, (C, W, w, ik, idx) = _eliminate(equations, np.asarray(mean, float), np.asarray(cov, float), drawn)
     n = int(drawn.sum())
     obs, Cobs, mk, ck = measured if measured is not None else (np.zeros((0, 3)), np.zeros((0, 3, 3)), np.zeros(0), np.zeros(0))

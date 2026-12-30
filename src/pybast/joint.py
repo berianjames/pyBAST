@@ -170,6 +170,8 @@ class Joint:
     prior_mean  (S, 5) and prior_cov (S, 5, 5), mas and mas/yr about the nominal positions
     group_sd    standard deviation (mas) of the offset each star may have in each group of exposures: errors that do not average
                 down within a season, such as detector effects under a fixed pointing. One number, or one per star; 0 for none.
+
+    ``par`` (S, 5) holds the solution and ``common`` the terms that all exposures have in common, if there are any.
     """
 
     def __init__(self, ra, dec, exposures, prior_mean, prior_cov, mjd0=MJD_J2016, threads=8, group_sd=0.0):
@@ -185,8 +187,6 @@ class Joint:
         return self
 
     def _solve(self, eq, prior_mean, prior_cov):
-        if eq.p:
-            eq = eq.reduced()
         s, q = self.n, self.q = eq.n, eq.q
         self.A, self._cols = eq.A, eq.cols
         P, i = np.linalg.inv(np.asarray(prior_cov, float)), np.arange(s)[:, None] * q + np.arange(5)
@@ -198,16 +198,21 @@ class Joint:
         par = cho_solve(self._c, rhs, check_finite=False)
         if np.abs(big @ par - rhs).max() > 1e-6 * max(np.abs(rhs).max(), 1e-30):
             raise np.linalg.LinAlgError("the joint system was not solved accurately; check for stars with no prior and few exposures")
-        self._all = par
-        self.par = par.reshape(s, q)[:, :5]
+        self._all, self.common = par, par[q * s :]
+        self.par = par[: q * s].reshape(s, q)[:, :5]
 
     def covariance(self):
         """(S, 5, 5) posterior covariance of each star."""
         s, q = self.n, self.q
-        Li = solve_triangular(self._c[0], np.eye(q * s), lower=True, check_finite=False).reshape(q * s, s, q)[:, :, :5]
+        Li = solve_triangular(self._c[0], np.eye(len(self._all), q * s), lower=True, check_finite=False).reshape(-1, s, q)[:, :, :5]
         return np.einsum("ksi,ksj->sij", Li, Li)
 
     def residuals(self, k):
-        """Measured minus fitted star positions in exposure k (arcsec): plate terms plus distortion plus noise."""
+        """Measured minus fitted star positions in exposure k (arcsec): plate terms plus distortion plus noise. The common terms are part of the fit."""
+        if self.exposures is None:
+            raise ValueError("a solution from equations does not have the exposures, and so no residuals")
         e = self.exposures[k]
-        return np.asarray(e.y) - np.einsum("nij,nj->ni", self.A[k], self._all[self._cols[k]].reshape(len(e.star), -1)) / 1e3
+        fit = np.einsum("nij,nj->ni", self.A[k], self._all[self._cols[k]].reshape(len(e.star), -1))
+        if e.common is not None:
+            fit = fit + np.asarray(e.common, float) @ self.common
+        return np.asarray(e.y) - fit / 1e3

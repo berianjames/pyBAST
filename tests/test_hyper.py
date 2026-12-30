@@ -72,3 +72,23 @@ def test_a_description_of_the_linear_terms_is_not_drawn_toward_equal_ones():
     h = fit_hyper(ex, start, free=("plate_sd", "plate_cov"), robust=False).hyper
     prior, own = (np.sqrt(np.diag(A @ np.array(C) @ A.T)) for C in (h.plate_cov, plate_covariance(ex, h)))
     assert np.allclose(own, true, rtol=0.4) and (prior[2:] > 1.8 * own[2:]).all()
+
+
+def test_a_curlfree_field_stays_one_while_it_is_learned():
+    """The gradient of a potential has one amplitude, given its two scales. Learned as two, they need not belong to a gradient."""
+    from pybast import Tie, kernels
+
+    true = Hyper(amp=kernels.gradient_amp((0.02, 0.02), (320.0, 160.0)), scale=(320.0, 160.0), jitter=(0.002, 0.002), family="curlfree")
+    rng, ex = np.random.default_rng(12), []
+    for _ in range(40):
+        p = rng.uniform(-300, 300, (30, 2))
+        V = kernels.cov(p, p, true) + np.eye(60) * (0.002**2 + 0.003**2)
+        ex.append((p, (np.linalg.cholesky(V) @ rng.normal(size=60)).reshape(30, 2) + rng.normal(0, 0.1, 2), np.full(30, 0.003**2)))
+    start = replace(true, amp=(0.01, 0.03), scale=(200.0, 200.0), jitter=(0.004, 0.004))  # a guess that is no gradient is made one
+    h = fit_hyper(ex, start, free=("amp", "scale", "jitter"), robust=False).hyper
+    assert np.isclose(h.amp[0] * h.scale[0], h.amp[1] * h.scale[1], rtol=1e-9)
+    assert np.allclose(h.scale, true.scale, rtol=0.25) and np.allclose(h.amp, true.amp, rtol=0.25)
+    only = fit_hyper(ex[:10], replace(true, scale=(250.0, 250.0)), free=("scale",), robust=False).hyper
+    assert np.isclose(only.amp[0] * only.scale[0], only.amp[1] * only.scale[1], rtol=1e-9)
+    plain = h.without_distortion()  # and what is left without a distortion can still be used
+    assert np.isfinite(Tie(*ex[0], plain).logz) and np.allclose(np.square(plain.jitter), np.square(h.amp) + np.square(h.jitter))

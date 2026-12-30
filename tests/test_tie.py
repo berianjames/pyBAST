@@ -40,6 +40,8 @@ def dense(xy, u, S, h, p, center):
 @pytest.mark.parametrize("family", ["matern32", "curlfree"])
 def test_matches_dense_conditioning(family):
     h = replace(H, family=family)
+    if family == "curlfree":
+        h = replace(h, amp=kernels.gradient_amp(h.amp, h.scale))
     xy, u, S = stars()
     p = np.random.default_rng(5).uniform(-300, 300, (4, 2))
     T = Tie(xy, u, S, h, center=(0, 0))
@@ -48,6 +50,18 @@ def test_matches_dense_conditioning(family):
     assert np.allclose(m, md, atol=1e-10) and np.allclose(C, Cd, atol=1e-10) and np.isclose(T.logz, lz)
     _, Cb = T.predict(p)
     assert np.allclose(Cb[2], Cd[4:6, 4:6], atol=1e-10)
+
+
+def test_the_joint_covariance_counts_the_noise_of_new_sources():
+    """With their measurement errors given, the blocks on its diagonal are the covariances of the single sources; the rest is that of the frame."""
+    h = replace(H, amp_spread=0.4, p_out=0.05, err_scale=1.3)
+    xy, u, S = stars()
+    p, Sp = np.random.default_rng(5).uniform(-300, 300, (4, 2)), np.array([1.0, 4.0, 9.0, 16.0]) * 1e-6
+    T = Tie(xy, u, S, h, center=(0, 0))
+    (m, C), (mj, J), frame = T.predict(p, Sp), T.predict(p, Sp, full=True), T.predict(p, full=True)[1]
+    assert np.allclose(m, mj) and all(np.allclose(J[2 * i : 2 * i + 2, 2 * i : 2 * i + 2], C[i]) for i in range(4))
+    noise = np.repeat(Sp * 1.3**2, 2) + np.tile(np.square(h.jitter), 4)
+    assert np.allclose(J - frame, np.diag(noise), atol=1e-15)
 
 
 def test_flat_prior_is_the_wide_limit():
@@ -116,6 +130,22 @@ def test_rotation_scale_and_parity_are_recovered():
     r, d, _ = T.to_sky([512.0], [1800.0])
     r0, d0 = geometry.deproject(np.array([[512.0, 1800.0]]) @ J0.T + [3.0, -7.0], 150.0, 2.0)
     assert np.allclose(T.J, J0, atol=1e-6) and abs(r[0] - r0[0]) < 1e-8 and abs(d[0] - d0[0]) < 1e-8
+
+
+@pytest.mark.parametrize("ra0, dec0", [(0.0, -1.0), (180.0, 30.0), (37.0, 89.99)])
+def test_a_field_may_lie_anywhere_on_the_sky(ra0, dec0):
+    """Across right ascension 0 the mean of the right ascensions points to the far side of the sky, and at a pole it means nothing."""
+    rng = np.random.default_rng(8)
+    x, y = rng.uniform(-500, 500, (2, 30))
+    sky = lambda x, y: geometry.deproject(np.c_[0.4 * x, 0.4 * y], ra0, dec0)
+    ra, dec = sky(x, y)
+    ref = dict(ra=ra, dec=dec, parallax=np.zeros(30), pmra=np.zeros(30), pmdec=np.zeros(30), **{k + "_error": np.full(30, 1e-3) for k in ("ra", "dec", "parallax", "pmra", "pmdec")})
+    T = tie_catalogs(x, y, 0.001, 0.001, ref, geometry.MJD_J2016, QUIET)
+    r, d, _ = T.to_sky([100.0, -400.0], [-200.0, 350.0])
+    r0, d0 = sky(np.array([100.0, -400.0]), np.array([-200.0, 350.0]))
+    assert np.allclose(geometry.project(r, d, r0, d0), 0, atol=2e-3)
+    a, b = geometry.middle(ra, dec)
+    assert np.hypot(*geometry.project(a, b, ra0, dec0)) < 60
 
 
 def test_centroid_errors_scale_as_the_square():
@@ -262,6 +292,20 @@ def test_full_prior_covariance_of_the_linear_terms():
     m, F = t.predict(q)
     assert np.allclose(m, mu) and np.allclose(F, np.stack([cov[2 * i : 2 * i + 2, 2 * i : 2 * i + 2] for i in range(4)]))
     assert np.isclose(t.logz, -0.5 * u.ravel() @ np.linalg.solve(V, u.ravel()) - 0.5 * np.linalg.slogdet(V)[1] - 7 * np.log(2 * np.pi))
+
+
+def test_simulated_exposures_have_the_covariance_of_the_linear_terms():
+    """Otherwise a tie with that prior is tested on images from another camera."""
+    A = np.array([[40.0, 0, 0, 0], [0, 60, 0, 0], [0, -50, 15, 0], [35, 0, 0, 10]]) * 1e-3  # mostly a rotation, and a change of scale
+    C, h = A @ A.T, Hyper(amp=(1e-9, 1e-9), jitter=(1e-9, 1e-9), plate_sd=(0.1, 0.05))
+    full, rng, seen = replace(h, plate_cov=tuple(map(tuple, C))), np.random.default_rng(2), []
+    for _ in range(3000):
+        xy, _, _, truth, _ = simulate.exposure(6, full, rng)
+        seen.append(np.linalg.lstsq(np.c_[np.ones(6), xy / h.plate_scale], truth, rcond=None)[0][1:].ravel())
+    s = np.sqrt(np.diag(C))
+    assert np.allclose(np.cov(np.array(seen).T) / np.outer(s, s), C / np.outer(s, s), atol=0.08)
+    a, b = (simulate.exposure(6, k, np.random.default_rng(4))[3] for k in (h, replace(h, plate_cov=tuple(map(tuple, 0.05**2 * np.eye(4))))))
+    assert np.allclose(a, b)  # the same as plate_sd when the terms are equal and independent
 
 
 def test_a_covariance_of_linear_terms_needs_linear_terms():
