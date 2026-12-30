@@ -2,7 +2,7 @@ path under data/	bytes	sha256	made by
 decam4/counts.json	551	cbc02412ab4d7da4b9770d8efb514354b565d854aea9ab8f258263721c59d915	experiments/decam/fetch.py, check.py
 decam4/detections.parquet	27566898	040aa1ebf3fc92134da84d5d9bbf36e48032883a53cfcd64ebcca82ec01ec2b0	experiments/decam/fetch.py
 decam4/exposures.parquet	176169	e1ee404a5f2f69f82f67ceab35afe105ccee3e8e0ee71a8350281b7015bf1df1	experiments/decam/fetch.py
-decam4/facts.json	3543	bd8ee4b62d1b5eb1e1deaa7133fb9960159e258a30995603e951214a0abdba71	experiments/decam/fetch.py, check.py
+decam4/facts.json	4068	536d6e2c53575a70af01865a5ce7204590300e73e35c57c90a2bd3a9902136f5	experiments/decam/fetch.py, check.py
 decam4/neighbors.parquet	14603	a4ac22ee3ed76886554434a1f0d0bae4dd25514c85d2fd3040d097a1c0698257	experiments/decam/isolate.py
 decam4/queries.jsonl	22326	fa0433bcf239132ecfc9e182be0041150e8d8e5cddf98ba4797c71d2a23518ac	experiments/decam/fetch.py, check.py
 decam4/raw/chips-8c98656c.csv.gz	604200	8057486cc20691dc5abda3de9aa71ddb4a5a8c39b2db34ce6c246a6e864e3bd0	experiments/decam/fetch.py: reply of Astro Data Lab
@@ -38,9 +38,16 @@ gaia/chromatic.json	20746	1568c20fee018b435c088abfd1d37066a47f9f7714029e00283225
 gaia/decam_chromatic.parquet	113564	93e35aa3b15aeb361fe232e905aa2e62941b73911e8d3951bd9e8a287a57b0dc	experiments/gaia/chromatic.py
 gaia/decam_sources.parquet	127011	4c44fd73f9a646f31fed2f69539398110581aab2dde64d33f92545419c830307	experiments/gaia/dr4.py: ESA's public bulk files of Gaia DR4
 gaia/decam_spectra.parquet	743198	98496814ae3a942bb1d7c99c71940c7a63845159f576033aeec52c6fe3f3a5c9	experiments/gaia/dr4.py: ESA's public bulk files of Gaia DR4
+gaia/rubin_chromatic.parquet	163171	a61387e5c81ad7349dba398f178acb1e07af0e344bea00ab40024d14bc70998b	experiments/gaia/chromatic.py
+gaia/rubin_color.json	4885	efcf1c3342996ae3a21dc581bb37678b6334fd31f014cb161098bae7b4c1aa01	experiments/gaia/chromatic.py
+gaia/rubin_sources.parquet	151365	9d906c526e2b00155f4f6f3f49508baf6d971c6da237bca809e06c27bfc343fd	experiments/gaia/chromatic.py
 gaia/sdss_chromatic.parquet	15179274	82244b2eb447224eb84524a92e5e5a8fb5e9486be745676a906f1258f4949116	experiments/gaia/chromatic.py
 gaia/sdss_sources.parquet	15836780	2d9414b81a380a0567c10964484a1a8347cd9644e0a000641c1a2697f9c66010	experiments/gaia/dr4.py: ESA's public bulk files of Gaia DR4
 gaia/sdss_spectra.parquet	81641931	8b1c70500ed9061fa19bdd0c7a00936a5d98980d41afd4de3413b3bb1fd8126d	experiments/gaia/dr4.py: ESA's public bulk files of Gaia DR4
+gaia/short_chromatic.parquet	134989	571fbb933e8fb2e4b2bb94eeb33b58b96d9e52feb54bcf85bc929cdd243633a5	experiments/gaia/chromatic.py
+gaia/short_sources.parquet	151365	9d906c526e2b00155f4f6f3f49508baf6d971c6da237bca809e06c27bfc343fd	experiments/gaia/chromatic.py
+rings.npz	25744	74dcff98500afb6be8c5f3a095905e06dddf1ff4d0ea37474a0243ead098486d	experiments/decam/rings.py
+rubin/visits.parquet	59632	aabeee60c86c4d41ac54a18f8ca53978dcbce0c43c930adc3eb549d4ab52043f	experiments/rubin/schedule.py: from the official schedule of Rubin
 sdss/cuts.json	1047	bc64f9ab9fa680f416c857e6f04b846526a0cef0ef8a2ea60dc2be81b5807523	experiments/sdss/fetch.py, check.py
 sdss/detections.parquet	113512842	e4613ccfb9bca18cc927b1b232bc809cb6cfa2884914dc5050f2fe960347092a	experiments/sdss/fetch.py
 sdss/dr3_slice.parquet	2335399	03475a1c9719f234c1e68679d8f566388beac7e562021c80648ecd44209dde0b	experiments/sdss/fetch.py
@@ -518,6 +525,42 @@ sdss/raw/objects_7202a.csv.gz	410711	4b47aac8aee0959d50d1908b0723c34e7d0f51cd781
 sdss/raw/objects_7202b.csv.gz	419760	7d6435c4c16aed5cd244ee6f9bb0919acfa7c338518576b5a5603b61df5e1a28	experiments/sdss/fetch.py: reply of the SDSS Stripe 82 database
 sdss/raw/segment.csv.gz	4515	c5706991a2e41b40015715b40ac9b7921f18f7ada85dcae47b2bf2eff68015b1	experiments/sdss/fetch.py: reply of the SDSS Stripe 82 database
 sdss/reference.parquet	6348530	0277bf85b7e35772d99b23f57e4082fb97e231f8647aa6c99b338fe150a64282	experiments/sdss/fetch.py
+short/counts.json	549	9c8821bb822f69fb4fdea9d5e08547ea7d2583d9565ff05b1208d33a839cefdf	experiments/decam/fetch.py, check.py
+short/detections.parquet	19776652	8f75fed216b4dde955181d90e5df3bb8450a3cc7b008cbf75ec6c4fa53f861fa	experiments/decam/fetch.py
+short/exposures.parquet	136097	9e4b60e295e81c10def0272c82510ea58741cda18fef36d704acd39f8c45b09d	experiments/decam/fetch.py
+short/facts.json	4070	eb234dbebb797a75a9ac0681e32c860f4310120bb1b48940ce95a875b3020b73	experiments/decam/fetch.py, check.py
+short/neighbors.parquet	14600	61732d7603641a66e498f350f597e2501ed1775e0cdc3fa1fa92876cf346edc5	experiments/decam/isolate.py
+short/queries.jsonl	20747	29f44952a09f3d000c5430006b99987a5ea97efe546daa13b7193741889d504d	experiments/decam/fetch.py, check.py
+short/raw/chips-886de620.csv.gz	509102	556181a073ab4dbfbcd051dbbae816bdaf7be977bd093776c5c124ca2ff5b9c5	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/des-19886692.csv.gz	821476	5c1802d4de53e9d58f548f78b78292df3876fdaec2cc80b41f376dc72f99dca7	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_000-1b4ef7b9.csv.gz	710361	bc44ba21e94d15898d4694e41a2607e6afd8ed9ff4108cee658779e9c2071c92	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_001-3fece35d.csv.gz	685932	80d15ac9aea9ee30142d29772b66f538cd67b1463e4be43436e8b5b128238547	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_002-ecf5efc4.csv.gz	1373932	86a1d3c27350557234063dc1bbc9b107042ef35a7ec9e51dd7cbc4791c67643d	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_003-716908c6.csv.gz	1653417	8ca8a97b4fb8c3a4ff95fa34332fc593dc75e0b66f16f89e91927e11a9f96733	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_004-e9bbf014.csv.gz	1453479	0b5b51e63c1238e6c9b776e215e9e48dba388b6c96e397142108ce67941148a4	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_005-09d2d4c9.csv.gz	408894	ca2b677ec399953b422843aaf0334147d8ce06145675465697f96a400e40bc41	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_006-4ac96b6c.csv.gz	1393771	548a7154baf53c791b885692c13d41125fd7148979a60a12eaec64f5ffff48df	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_007-94690a9c.csv.gz	1482777	5c9993d1ffc8a693295bcf777458ebfbc957d5415b4ed3b36236767be4afc0eb	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_008-f5918387.csv.gz	1770248	f6af9a96eff6884cc21dfb30ef6d4cd5d57ddd0654588a0f6971226f00889187	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_009-67ba33f9.csv.gz	1447694	ea61a4dd649eb1f4462db282d605e289bab66d4c218547c9ef9f9a80f85a8203	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_010-8e8fb032.csv.gz	1045529	9bd83de48c2a9c0006ceda404de0e08a5260ef2805022b98aeadf973811befbb	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_011-a7261901.csv.gz	500569	02b7d9a9384b37ba8b1d317280483119af0b3138a5c344c34a4b40d9e473f124	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_012-f837c29d.csv.gz	661855	018c0443798a3c7edd1eba05b97411cd828be7d8e50b31b7ac089960bb889f41	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_013-0328d10d.csv.gz	816647	bacda6d41dd96f6f123da541f1748d4a0e0d4af2320ac866ad1c04640ed39650	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_014-b1b054df.csv.gz	662892	a218d8f945229d757ad9fd40b8a3a88815b4d58a21429a7b07ff83c4c9815660	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_015-11b39421.csv.gz	401322	ccaba00e743b697d838952422410efdfc9eac907dba29c1390b44d1676c4a4df	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_016-0d052b9b.csv.gz	412681	b9e93f582f42e50d2900ced151c45f7216e94cb4cbac489439948da039678708	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_017-6e12a9b9.csv.gz	976758	975f4ab8ff3f0b40e35cb31ce537ce4d93e1483db10580cd6f80eff528fb2eb0	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_018-1f25062d.csv.gz	1383548	7a026c6b0a3060d440535e337f5062c2cc2d9e465d538441fd4767298a82dbcc	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_019-0fb2e70e.csv.gz	1538594	40afdd46d5c934b14c539110fa8adcb4fc39f3f0c2eeff3a0f20548cf19de19c	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_020-a46f2123.csv.gz	1529125	7e8e061e587db97cd3c8a115805905f06e62c1813e7280a02a438460ae22639a	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_021-d9ef24a2.csv.gz	1761340	983ccf7c48c4d32f4cfb1b09c5a955eb58760a21a0a490579e36f151fb5a124e	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_022-9b2435a4.csv.gz	1240682	6df2b70de7dd99b54b72c72729c910a46452de6ecc699842b62ef84fad964357	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_023-3b441dbd.csv.gz	843683	061b298a7f8d9f23f37ac4c246d8ea5f2d686ab09f90d8f63e60edc414f8762c	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/meas_024-6d7d7447.csv.gz	464632	8430ac3fe4886567ddc89a52c29a8a8fa27ba5a5070c022d17df1c38433f88af	experiments/decam/fetch.py: reply of Astro Data Lab
+short/raw/objects-7d2d6b4e.csv.gz	519514	dc85feae2faee921d3a44de48d97eed37b6994af6b0331eb5b6e2a8038ec01f6	experiments/decam/fetch.py: reply of Astro Data Lab
+short/reference.parquet	115783	699649aefa29f7cf47ad95d1fa4d2077167fec59acb2c4a96fbb44ce770cb25e	experiments/decam/fetch.py
+short/stars.parquet	50739	2a413e38ec9f64d66cf93dc8c8c00cf6fef4aca725e30041022073eaadf8cb10	experiments/decam/fetch.py
 stripe82/detections.parquet	79877144	5f5373032489128a951b8ef5e238776f5834f8374ebe2c1cd897cca21e25ea11	experiments/stripe82/fetch.py, run.py, unseal.py (frozen; Gaia DR3)
 stripe82/dr4.parquet	1036245	ddd5c62f6c229d9b02d878ab838a478ccd5ba8fd91d20297dd1638e15b081a74	experiments/stripe82/fetch.py, run.py, unseal.py (frozen; Gaia DR3)
 stripe82/dr4_b.parquet	1190671	e04ae0c192b1814d72b4cef7ff5e11bca51c7796d16f17380c7b27ed898deee9	experiments/stripe82/fetch.py, run.py, unseal.py (frozen; Gaia DR3)
