@@ -545,6 +545,8 @@ def short_exposures():
     # the turbulence: variance of both axes together, averaged over exposures (mas^2), and what the measurements of Rubin and DES imply for this exposure time
     h = load("short/motions")["turbulence"]
     put("ShortVariance", h["variance"], lambda v: f"{10 * round(v / 10):d}")
+    for band, q in load("short/refraction")["bands"].items():  # the strength of the refraction in each band, relative to the prediction
+        put(f"ShortAir{band.upper()}", q["slope"]), put(f"ShortAir{band.upper()}Err", q["slope_se"])
     r = load("decam/rings")
     for f, w in (("E1", ""), ("short", "Short")):
         put(f"Rings{w}Rms", r[f]["rms"], "{:.0f}"), put(f"Rings{w}Largest", r[f]["largest"], "{:.0f}"), put(f"Rings{w}Predicted", 100 * r[f]["predicted"] / r[f]["own"], "{:.0f}")
