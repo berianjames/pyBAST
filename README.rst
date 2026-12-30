@@ -34,7 +34,7 @@ Or from the command line::
     pybast stars.csv targets.csv --mjd 57023.1 --out tied.csv
 
 ``pybast.fit_hyper`` learns the hyperparameters from many exposures, ``pybast.motion.fit_motion`` turns ties at several epochs into
-a position, parallax and proper motion, and ``pybast.joint.Joint`` solves for every star and exposure of a dense stack at once.
+a position, parallax and proper motion, and ``pybast.joint.Joint`` solves for every star, galaxy and exposure of a dense stack at once.
 
 What all images of an instrument share can be learned too, and is then a prior for the next image: the fixed distortion, the color terms of the
 optics, and the refraction by the air, which ``pybast.refraction`` predicts from the spectrum of a star:
@@ -60,7 +60,7 @@ How well it works
 DR4 as the reference, and compares them with other ways of making a tie.
 
 - On stars that a tie has not used, the ratio of actual to predicted error is 0.99 to 1.02 for 3 to 40 reference stars in SDSS images, and
-  0.99 to 1.05 in DECam images. That is on average: with five stars, single exposures range from about 0.8 to 1.3, since a few stars cannot
+  0.99 to 1.09 in DECam images. That is on average: with five stars, 90% of the SDSS images lie between 0.79 and 1.31, since a few stars cannot
   tell how turbulent their exposure was.
 - Fitting an affine first and running a Gaussian process on the residuals gives a ratio of 2.0 with five stars. Tuned separately for each number
   of stars, with a suitable kernel, that recipe is honest too.
@@ -69,10 +69,14 @@ DR4 as the reference, and compares them with other ways of making a tie.
 - Parallaxes of 24,923 stars from SDSS alone have a ratio of 1.01 against DR4. With color terms that do not follow the hour angle, those of red
   stars are wrong by +7.6 mas on average.
 - Reference stars without a Gaia motion are worth using if they are drawn from a population that is learned in the same fit
-  (``pybast.population``). Between two dates 4.3 years apart, DECam then measures the displacement of a star to 11 mas with five Gaia stars in
-  the field, against 26 mas if the others are left out. If they are assumed to be at rest, the frame follows them by 8 mas/yr.
-- A stack of 1715 DECam images of one field, solved as one problem, gives the proper motions of bright stars to 0.4 mas/yr. With only five Gaia
-  stars it is 0.9 mas/yr if the others are drawn from the learned population, and 4.7 if they are left out.
+  (``pybast.population``). Between two dates 4.3 years apart, DECam then measures the displacement of a star to 9.8 mas with five Gaia stars in
+  the field, against 24.9 mas if the others are left out. If they are assumed to be at rest, the frame follows them by 9 mas/yr.
+- A stack of 1715 DECam images of one field, solved as one problem, gives the proper motions of bright stars to 0.34 mas/yr. With only five Gaia
+  stars it is 0.81 mas/yr if the others are drawn from the learned population, and 5.5 if they are left out.
+- Galaxies can hold the frame of a stack in place of Gaia stars. In 362 DECam images of eight fields, with 3092 galaxies at rest, withheld stars
+  agree with DR4 to 0.48 mas/yr without a single Gaia star in the solution, to 0.44 with all of them, and to 0.77 with five Gaia stars alone.
+- For the 19 brown dwarfs and candidates that Lang et al. (2009) measured in SDSS Stripe 82, motions from the same survey with this registration
+  are off by 6.2 mas/yr against later DECam images, and the original ones by 13.2. Part of that is due to additional images of the survey.
 - The proper motions of ten fast white dwarfs agree with DR4 to 1.3 mas/yr, against 4.3 for the coordinates that SDSS gives. Their
   parallaxes, with errors of 3 to 15 mas from SDSS alone, agree as well.
 
