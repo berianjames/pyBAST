@@ -44,6 +44,7 @@ SCALE, WORKERS = 0.263, 8  # arcsec per pixel
 BRIGHT, FAINT = 16.0, 20.8  # G of the stars that are measured
 FIRST = 2013.7  # the date at which the stars would stay if they did not move
 SHOWN = 11.0  # arcsec: half the width of the pictures in the figure
+WIDER = 1.1  # objects at least so much wider than a star are galaxies
 WIDTH, NODES = 150.0, 7  # arcsec: width of the stacks; the distortion is evaluated on so many points across
 EARLY, LATE = 2017.5, 2021.5  # the difference images: exposures after LATE minus those before EARLY
 GOOD, FLOOR = 5.0, 5.0  # stars this many errors from the tie are left out; mas added to every centroid error
@@ -400,6 +401,17 @@ def pictures(S, H, path, search, good, single, middle):
                 search=dict(trial=search["trial"], snr=np.round(search["snr"], 1), best=[search["trial"][ij[1]], search["trial"][ij[0]]]), still={v: good[[f"dx_{v}", f"dy_{v}"]].round(1).to_numpy() for v in WAYS})
 
 
+def _size(v, i, j, sigma):
+    """Width of the object at pixel (i, j), as the sigma of a Gaussian with the same second moment within a Gaussian window of width sigma."""
+    b = 9
+    y, x = np.mgrid[-b : b + 1, -b : b + 1]
+    q, c = v[i - b : i + b + 1, j - b : j + b + 1], _center(v, i, j, sigma)
+    r2 = (x - c[0]) ** 2 + (y - c[1]) ** 2
+    w = np.exp(-r2 / (2 * sigma**2)) * q
+    m = (w * r2).sum() / w.sum() / 2
+    return float(np.sqrt(max(m, 0) * sigma**2 / max(sigma**2 - m, 1e-3)))
+
+
 def _flux(v, i, j, sigma):
     b = 9
     y, x = np.mgrid[-b : b + 1, -b : b + 1]
@@ -447,23 +459,27 @@ def stack():
     peak = lambda z, s, box: float(z[at(s)[0] - box : at(s)[0] + box + 1, at(s)[1] - box : at(s)[1] + box + 1].max())
     path = np.array([track(m) for m in np.linspace(mjd.min(), mjd.max(), 60)])
     star = dict(single=peak(Z["star_single"], track(mjd[one]), 2), moving=peak(Z["star_moving"], track(MIDDLE, par), 2), **{k: max(peak(Z[f"star_{k}"], s, 1) for s in path) for k in WAYS})
-    # objects that do not move: not in Gaia, or a quasar
+    # objects that do not move: galaxies, which are not in Gaia and wider than its stars, and the quasar
     g = catalog().reset_index()
     g = g[~(g.classprob_dsc_combmod_quasar > 0.9)]
     late, early = date > LATE, date < EARLY
     wide = np.quantile(each, 0.85)
     use, widen = each <= wide, np.sqrt(np.maximum(wide**2 - each**2, 0))
-    still, H = [], {}
+    still, points, H = [], [], {}
     for name, c in C.items():
         for how in WAYS:
             H[f"{name}_{how}"] = _coadd(R, (name, how), use & early, widen), _coadd(R, (name, how), use & late, widen)
         z, b = Z[f"{name}_ours"], 14
         yy, xx = np.nonzero((z == maximum_filter(z, 13)) & (z > 25))
-        stars = places(g, MIDDLE) - c
+        stars, flat = places(g, MIDDLE) - c, S[f"{name}_ours"] - _spread(S[f"{name}_ours"])[0]
+        for s, mag in zip(stars, g.phot_g_mean_mag, strict=True):
+            i, j = at(s)
+            if b < i < n - b and b < j < n - b and 17 < mag < 20.5 and np.sort(np.hypot(*(stars - s).T))[1] > 6:
+                points.append(_size(flat, i, j, sigma))
         for i, j in zip(yy, xx, strict=True):
             s = (np.array([j, i]) - (n - 1) / 2) * SCALE
             if b < i < n - b and b < j < n - b and np.hypot(*(stars - s).T).min() > 5 and (name != "star" or np.hypot(*(s - path).T).min() > 5):
-                row = dict(field=name, x=s[0], y=s[1], signal=float(z[i, j]))
+                row = dict(field=name, x=s[0], y=s[1], signal=float(z[i, j]), size=_size(flat, i, j, sigma))
                 for how in WAYS:
                     row[f"gain_{how}"] = float(Z[f"{name}_{how}"][i - 1 : i + 2, j - 1 : j + 2].max() / z[i, j])
                     a, d = H[f"{name}_{how}"]
@@ -472,7 +488,11 @@ def stack():
                     row[f"ratio_{how}"] = _flux(d, i, j, wide) / _flux(a, i, j, wide)
                 still.append(row)
     still = pd.DataFrame(still)
+    still["size"] /= np.median(points)
     still.to_parquet(DATA / "still.parquet", index=False)
+    is_quasar = (still.field == "quasar") & (np.hypot(still.x, still.y) < 0.7)
+    print(f"{len(points)} stars with a width of {np.median(points):.2f} pixels and a scatter of {np.std(points) / np.median(points):.3f} of it; {len(still)} other objects, {(still['size'] > WIDER).sum()} of them wider")
+    still = still[(still["size"] > WIDER) | is_quasar]
     years = float(date[use & late].mean() - date[use & early].mean())
     # the quasar in the difference: the largest residual within its image, against its own peak and against the noise
     i, j = at((0, 0))
@@ -484,15 +504,15 @@ def stack():
         cut = q[i - 6 : i + 7, j - 6 : j + 7] - m
         top = a[i - 1 : i + 2, j - 1 : j + 2].max() - _spread(a)[0]
         rest[how] = dict(up=float(cut.max() / top), down=float(-cut.min() / top), up_noise=float(cut.max() / s), down_noise=float(-cut.min() / s))
-    quasar = still[(still.field == "quasar") & (np.hypot(still.x, still.y) < 0.7)].iloc[0]
+    quasar = still[is_quasar].iloc[0]
     good = still[(still.signal > 60) & (np.hypot(still.dx_ours, still.dy_ours) < 300)]
     others = good[good.index != quasar.name].ratio_ours
     mean = lambda v: dict(mean=float(np.average(v, weights=np.minimum(good.signal, 300) ** 2)), se=float(1.2533 * 1.4826 * np.median(np.abs(v - np.median(v))) / np.sqrt(len(v))), median=float(np.median(v)))
     out = dict(exposures=len(R), first=float(date.min()), last=float(date.max()), seeing=float(2.3548 * sigma * SCALE), star=star, path=float(np.hypot(*(path[-1] - path[0]))),
                still=len(still), faintest=float(still.signal.min()), relative={k: dict(median=float(still[f"gain_{k}"].median()), se=float(1.2533 * still[f"gain_{k}"].std() / np.sqrt(len(still)))) for k in ("rest", "affine")},
-               halves=dict(early=int((use & early).sum()), late=int((use & late).sum()), years=years, objects=len(good), shift={k: dict(ra=mean(good[f"dx_{k}"]), dec=mean(good[f"dy_{k}"])) for k in WAYS}), quasar=rest,
-               brighter=dict(quasar=float(quasar.ratio_ours), others=float(others.median()), scatter=float(1.4826 * np.median(np.abs(others - others.median()))), signal=float(quasar.signal)),
-               single=dict(date=float(date[one]), exptime=float(x.loc[ties[one]["file"]].exptime)), exptime=float(x.exptime.sum()), fit=D["fit"], images=images, truth=dict(parallax=TRUTH[2], motion=TRUTH[3:], G=float(_t.phot_g_mean_mag)),
+               halves=dict(until=EARLY, since=LATE, early=int((use & early).sum()), late=int((use & late).sum()), years=years, objects=len(good), shift={k: dict(ra=mean(good[f"dx_{k}"]), dec=mean(good[f"dy_{k}"])) for k in WAYS}), quasar=rest,
+               brighter=dict(quasar=float(quasar.ratio_ours), others=float(others.median()), scatter=float(1.4826 * np.median(np.abs(others - others.median()))), signal=float(quasar.signal), G=float(catalog().loc[QUASAR].phot_g_mean_mag)),
+               single=dict(date=float(date[one]), exptime=float(x.loc[ties[one]["file"]].exptime)), exptime=dict(min=float(x.exptime.min()), median=float(x.exptime.median()), max=float(x.exptime.max()), sum=float(x.exptime.sum())), fit=D["fit"], images=images, truth=dict(parallax=TRUTH[2], motion=TRUTH[3:], G=float(_t.phot_g_mean_mag)),
                stars=float(np.median([o["stars"] for o in ties])), left=np.median([o["left"] for o in ties], axis=0), hyper=dict(amp=D["hyper"].amp, scale=D["hyper"].scale))
     print(f"{out['exposures']} exposures, {out['first']:.1f} to {out['last']:.1f}, in which the star moves {out['path']:.1f} arcsec; signal-to-noise ratio of the star: " + ", ".join(f"{k} {v:.1f}" for k, v in star.items()))
     print(f"{len(still)} objects at rest: signal against that with our registration: " + ", ".join(f"{k} {v['median']:.4f} ± {v['se']:.4f}" for k, v in out["relative"].items()))

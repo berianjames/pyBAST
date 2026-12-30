@@ -78,6 +78,11 @@ def up(v):
     return Value(math.ceil(v), v.src)
 
 
+def tenth_log(v):
+    """The common logarithm."""
+    return Value(math.log10(v), v.src)
+
+
 def root(v):
     return v**0.5
 
@@ -554,6 +559,35 @@ def short_exposures():
     put("RingsWeaker", 100 * (1 - r["E1"]["strength"]["z"] / r["E1"]["strength"]["g"]), "{:.0f}")
 
 
+def zoom():
+    """Real DECam images of a star that moves and of a quasar that does not, stacked in different ways."""
+    d = load("zoom/stacks")
+    put("ZoomExposures", d["exposures"], count), text("ZoomFirst", str(int(d["first"])), d["first"]), text("ZoomLast", str(int(d["last"])), d["last"]), put("ZoomYears", d["last"] - d["first"], "{:.0f}"), put("ZoomPath", d["path"], "{:.1f}")
+    put("ZoomSeeing", d["seeing"], "{:.1f}"), put("ZoomStars", d["stars"], "{:.0f}")
+    for k in ("min", "median", "max"):
+        put(f"ZoomExp{k.title()}", d["exptime"][k], "{:.0f}")
+    q, m = d["truth"], d["images"]
+    speed = root(q["motion"][0] ** 2 + q["motion"][1] ** 2)
+    put("ZoomStarG", q["G"], "{:.1f}"), put("ZoomStarPm", speed, "{:.0f}"), put("ZoomStarSpeed", speed / 10, "{:.0f}"), put("ZoomStarPc", 1000 / q["parallax"], "{:.0f}"), put("ZoomTrueRa", q["motion"][0], signed(1)), put("ZoomTrueDec", q["motion"][1], signed(1))
+    put("ZoomSingleSnr", d["star"]["single"], "{:.0f}"), put("ZoomStillSnr", m["start"], "{:.0f}"), put("ZoomMovingSnr", m["snr"], "{:.0f}"), put("ZoomDeeper", 2.5 * tenth_log(m["snr"] / m["start"]), "{:.1f}")
+    for k, w in (("rest", "Rest"), ("affine", "Affine"), ("ours", "Ours")):
+        v = m["ways"][k]
+        for a, n in ((0, "Ra"), (1, "Dec")):
+            put(f"Zoom{w}{n}", v["motion"][a], signed(1)), put(f"Zoom{w}{n}Err", v["errors"][a], "{:.1f}")
+        put(f"Zoom{w}Snr", v["snr"], "{:.0f}"), put(f"Zoom{w}Off", root((v["motion"][0] - q["motion"][0]) ** 2 + (v["motion"][1] - q["motion"][1]) ** 2), "{:.0f}")
+        put(f"Zoom{w}Sigma", root(((v["motion"][0] - q["motion"][0]) / v["errors"][0]) ** 2 + ((v["motion"][1] - q["motion"][1]) / v["errors"][1]) ** 2), "{:.1f}")
+        s = d["halves"]["shift"][k]
+        for a, n in (("ra", "Ra"), ("dec", "Dec")):
+            put(f"ZoomShift{w}{n}", s[a]["median"], signed(0)), put(f"ZoomShift{w}{n}Err", s[a]["se"], "{:.0f}")
+        put(f"ZoomQuasar{w}Up", 100 * d["quasar"][k]["up"], "{:.0f}"), put(f"ZoomQuasar{w}Down", 100 * d["quasar"][k]["down"], "{:.0f}")
+    s = d["halves"]["shift"]["rest"]
+    put("ZoomRestDrift", root(s["ra"]["median"] ** 2 + s["dec"]["median"] ** 2), "{:.0f}")
+    put("ZoomStillN", d["still"], count), put("ZoomShiftN", d["halves"]["objects"], count), put("ZoomStillLoss", 100 * (1 - d["relative"]["rest"]["median"]), "{:.1f}"), put("ZoomStillLossErr", 100 * d["relative"]["rest"]["se"], "{:.1f}")
+    put("ZoomHalfYears", d["halves"]["years"], "{:.0f}"), text("ZoomEarlyEnd", str(int(d["halves"]["until"])), d["halves"]["until"]), text("ZoomLateStart", str(int(d["halves"]["since"])), d["halves"]["since"]), put("ZoomEarlyN", d["halves"]["early"], count), put("ZoomLateN", d["halves"]["late"], count)
+    b = d["brighter"]
+    put("ZoomQuasarG", b["G"], "{:.1f}"), put("ZoomQuasarBrighter", 100 * (b["quasar"] / b["others"] - 1), "{:.0f}"), put("ZoomOthersScatter", 100 * b["scatter"], "{:.0f}")
+
+
 SOLVED = {"affine": "Affine", "pipeline": "Pipeline", "sequential": "Sequential", "joint": "Joint", "population": "Population"}
 
 
@@ -654,7 +688,7 @@ def everything():
     traditional(), blind()
     d = decam()
     object_rows = objects()
-    epochs(), whole(), short_exposures(), rubin()
+    epochs(), whole(), short_exposures(), zoom(), rubin()
     put("FrozenManyExcess", max(v["ratio"] - q[MAIN][n]["ratio"] for q in [*T, s, d] for n, v in q["fit_then_gp"].items() if int(n) >= 20))
     return {"table_fewstar.tex": few_star_table(s, d), "table_dwarfs.tex": dwarf_rows, "table_objects.tex": object_rows, "table_supernovae.tex": published()}
 

@@ -33,11 +33,10 @@ from pybast import Hyper, Tie, fit_hyper, geometry
 
 DATA, GAIA = ROOT / "data" / "benchmark", ROOT / "data" / "gaia"
 LITERATURE = Path(__file__).with_name("ultracool.tsv")
-STEP, NROW, PIXEL = 1361, 1489, 0.396  # rows from one frame to the next, rows of a frame, arcsec
-ROWS = 1500  # stars at most so many rows before and after the source
+PIXEL = 0.396  # arcsec
 EPOCH = 53000.0  # MJD of the positions of Lang et al.
 COADD = 53450.0  # Lang et al. used the runs of the first co-addition, which ends before the supernova survey began in the fall of 2005
-MIN_STARS, FLOOR, WORKERS = 25, 0.004, int(os.environ.get("WORKERS", 10))
+MIN_STARS, WORKERS = 20, int(os.environ.get("WORKERS", 10))
 INF = float("inf")
 START = Hyper(amp=(0.016, 0.021), scale=(150.0, 300.0), jitter=(0.006, 0.006), err_scale=1.1, amp_spread=0.33, plate_sd=(INF, 0.05), p_out=0.01, sig_out=0.2)
 WAYS = "survey", "affine", "ours"
@@ -49,23 +48,23 @@ def reference(i):
     return {c: g[c].to_numpy(float) for c in g.columns if g[c].dtype.kind == "f"}
 
 
-def frame(d, stars, g, ra0, dec0):
-    """One image: the source, and the Gaia stars around it, in arcsec from the source. None if there are too few stars."""
-    q = stars[(stars.run == d.run) & (stars.camcol == d.camcol)]
-    row = q.rowc_z + STEP * (q.field - d.field)
-    # frames overlap by 128 rows; each star is taken from the frame in which it is farther from the edge
-    q = q[(np.abs(row - d.rowc_z) < ROWS) & q.rowc_z.between((NROW - STEP) / 2, (NROW + STEP) / 2)]
+def frame(d, g, ra0, dec0):
+    """One image: the source, and the Gaia stars around it, in arcsec from the source. None if there are too few stars, or if the image is not here."""
+    f = DATA / "raw" / "stars" / f"{int(d.run):06d}_{int(d.camcol)}_{int(d.field):04d}.parquet"
+    if not f.exists():
+        return None
+    q = pd.read_parquet(f)
     if len(q) < MIN_STARS:
         return None
     pos, Sa = geometry.at_epoch(g, d.mjd_z, ra0, dec0)
-    seen = geometry.project(q.ra, q.dec, ra0, dec0)
+    seen = geometry.project(q.ra.to_numpy(), q.dec.to_numpy(), ra0, dec0)
     dist, m = cKDTree(pos).query(seen, distance_upper_bound=1.0)
     ok = np.isfinite(dist)
-    ok &= ~pd.Series(m).duplicated(keep=False).to_numpy() | ~ok
+    ok &= ~pd.Series(np.where(ok, m, -np.arange(len(m)) - 1)).duplicated(keep=False).to_numpy()
     q, m, seen = q[ok], m[ok], seen[ok]
     if len(q) < MIN_STARS:
         return None
-    x = np.c_[q.colc_z - d.colc_z, q.rowc_z + STEP * (q.field - d.field) - d.rowc_z]
+    x = np.c_[q.colc_z - d.colc_z, q.rowc_z - d.rowc_z]
     err = np.c_[q.colcErr_z, q.rowcErr_z]
     # from pixels to arcsec by the affine map of this image, which is free again in every tie; the source is at the origin
     w = 1 / np.hypot(np.sqrt((err**2).mean(1)) * PIXEL, 0.02)
@@ -82,18 +81,15 @@ def frame(d, stars, g, ra0, dec0):
 def prepare():
     out = []
     for i, q in enumerate(fetch.sources().itertuples(index=False)):
-        files = [DATA / "raw" / f"{k}_{q.name}.csv" for k in ("source", "stars1", "stars2")]
-        if not all(f.exists() for f in files):
+        path = DATA / "raw" / f"source_{q.name}.csv"
+        if not path.exists():
             print(f"{q.name}: not here yet")
             continue
-        s, stars = pd.read_csv(files[0]), pd.concat([pd.read_csv(f) for f in files[1:]])
-        # the detections of the source: very red, and within 1.2 arcsec of the path that Lang et al. found
-        yr = (s.mjd_z - EPOCH) / 365.25
-        off = geometry.project(s.ra, s.dec, q.ra, q.dec) - np.c_[q.pmra * yr, q.pmdec * yr]
-        s = s[(np.hypot(*off.T) < 1.2) & (s.psfMag_i - s.psfMag_z > 1.0) & (s.rowcErr_z > 0) & (s.rowcErr_z < 0.6) & (s.colcErr_z < 0.6)]
-        s = s.sort_values("psfMagErr_z").drop_duplicates(["run", "field"]).drop_duplicates("run")
-        g = reference(i)
-        f = [v for d in s.itertuples(index=False) if (v := frame(d, stars, g, q.ra, q.dec)) is not None]
+        s, g = fetch.on_track(pd.read_csv(path), q), reference(i)
+        f = [v for d in s.itertuples(index=False) if (v := frame(d, g, q.ra, q.dec)) is not None]
+        if not f:
+            print(f"{q.name}: no images yet")
+            continue
         for v in f:
             v.update(name=q.name, i=i)
         out += f
@@ -180,7 +176,7 @@ def score():
     for k, v in out.items():
         if isinstance(v, dict) and "rms" in v:
             print(f"  {k:16s} own error {v['error']:5.1f}   rms {v['rms']:5.1f}   from the median {v['median']:5.1f}   error ratio {v['ratio']:.2f}   mean offset {v['offset'][0]:+.1f} ± {v['offset_se'][0]:.1f}, {v['offset'][1]:+.1f} ± {v['offset_se'][1]:.1f}")
-    record.save("benchmark/motions", dict(score=out, sources=everything), [DATA / "frames.pkl", LITERATURE, fetch.TABLE], dict(coadd=COADD, rows=ROWS))
+    record.save("benchmark/motions", dict(score=out, sources=everything), [DATA / "frames.pkl", LITERATURE, fetch.TABLE], dict(coadd=COADD, min_stars=MIN_STARS))
 
 
 if __name__ == "__main__":
