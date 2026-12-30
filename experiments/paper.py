@@ -45,6 +45,11 @@ def put(name, value, fmt="{:.2f}"):
     macros[name] = re.sub(r"(?<=\d),(?=\d)", "{,}", text).replace("-", "-" if callable(fmt) else "$-$"), value
 
 
+def prefixed(pre):
+    """put, for one of several data sets that go through the same code."""
+    return lambda name, *a: put(pre + name, *a)
+
+
 def text(name, words, source):
     """A word instead of a number, such as the name of a kernel; source is a value of the same file."""
     macros[name] = words, source
@@ -147,17 +152,8 @@ def simulations():
     for k, n, f in (("query", "Query", word), ("exposures", "Exposures", count), ("exposures_beyond_40", "ExposuresBeyond", count), ("training", "Training", count), ("fewest", "Fewest", count), ("most", "Most", count), ("shift_mas", "Shift", "{:.0f}"), ("linear_mas", "Linear", "{:.0f}"), ("amplitude_mas", "Amp", "{:.0f}"), ("amplitude_factor", "AmpFactor", "{:.1f}"), ("jitter_mas", "Jitter", "{:.0f}"), ("bad_percent", "Bad", "{:.0f}"), ("bad_arcsec", "BadSize", arcsec), ("width", "Width", "{:.0f}"), ("height", "Height", "{:.0f}"), ("centroid_lo", "CentroidLo", "{:.0f}"), ("centroid_hi", "CentroidHi", "{:.0f}")):
         put(f"SimSet{n}", s[k], f)
     x = load("simulations/reach")
-    put("SimSetReachLo", min(x["screen"], x["kernel"]), "{:.0f}"), put("SimSetReachHi", max(x["screen"], x["kernel"]), "{:.0f}"), put("RubinReach", x["rubin"], "{:.0f}")
+    put("SimSetReachLo", min(x["screen"], x["kernel"]), "{:.0f}"), put("SimSetReachHi", max(x["screen"], x["kernel"]), "{:.0f}")
     put("SimBadTunedPercent", up(100 * max(abs(v["ratio"] - 1) for n, v in T[2]["fit_then_gp tuned"].items() if int(n) >= 4)), "{:.0f}")
-    r = load("simulations/rubin")
-    q = r["made"]["settings"]
-    put("RubinYears", q["years"], word), put("RubinSize", q["size_arcmin"], "{:.0f}"), put("RubinAmp", q["amplitude_mas"], "{:.0f}")
-    put("RubinVisits", r["visits"], count), put("RubinStacks", r["stacks"], word), put("RubinGaia", r["n_gaia"], "{:.0f}"), put("RubinFaint", r["n_faint"], "{:.0f}")
-    for row, w in zip(r["table"].values(), ("Bright", "Mid", "Faint"), strict=True):
-        for m, v in row.items():
-            k = m.title()
-            put(f"Rubin{k}Pm{w}", v["pm"], "{:.3f}"), put(f"Rubin{k}PmSe{w}", v["pm_se"], "{:.3f}"), put(f"Rubin{k}Ratio{w}", v["ratio"]), put(f"Rubin{k}All{w}", v["ratio_all"])
-            put(f"Rubin{k}Over{w}", 100 * (v["over_joint"] - 1), "{:.0f}"), put(f"Rubin{k}OverSe{w}", 100 * v["over_joint_se"], "{:.0f}")
     return T
 
 
@@ -381,29 +377,34 @@ def decam():
     put("DecamLooseLeft", x["left_out"], word)
     for n, v in x["table"][MAIN].items():
         put(f"DecamLoosePlateRatio{WORD[int(n)]}", v["ratio"])
-    s = load("decam/single")
-    put("SingleStars", s["stars"], count), put("SingleDetections", s["detections"], count), put("SingleKnown", s["known"], "{:.0f}"), put("SingleAll", s["all"], "{:.0f}")
+    stack("decam", "")
+    return d["table"]
+
+
+def stack(folder, pre):
+    """One exposure at full density, and the motions from the stack, for a DECam field."""
+    s = load(f"{folder}/single")
+    put(f"{pre}SingleStars", s["stars"], count), put(f"{pre}SingleDetections", s["detections"], count), put(f"{pre}SingleKnown", s["known"], "{:.0f}"), put(f"{pre}SingleAll", s["all"], "{:.0f}")
     spread = {"Bright": [], "Faint": []}
     for g, w in (("15-18", "Bright"), ("18-19", "Mid"), ("19-20", "Faint"), ("20-21.5", "Faintest")):
         for truth, t in (("own track", ""), ("DR4", "Gaia"), ("DR4, displaced star left out", "GaiaClean")):
             v = s[f"{truth} {g}"]
-            put(f"Single{t}N{w}", v["stars"], count)
+            put(f"{pre}Single{t}N{w}", v["stars"], count)
             for m, k in {"plain": "Plain", "plain all": "PlainAll", "tied": "Tied", "joint": "Joint"}.items():
-                put(f"Single{t}{k}Rms{w}", v[m]["rms"], "{:.1f}"), put(f"Single{t}{k}Ratio{w}", v[m]["ratio"]), put(f"Single{t}{k}RatioSe{w}", v[m]["ratio_se"])
-                put(f"Single{t}{k}Gain{w}", 100 * (1 - v[m]["relative"]), "{:.0f}"), put(f"Single{t}{k}GainSe{w}", 100 * v[m]["relative_se"], "{:.0f}")
+                put(f"{pre}Single{t}{k}Rms{w}", v[m]["rms"], "{:.1f}"), put(f"{pre}Single{t}{k}Ratio{w}", v[m]["ratio"]), put(f"{pre}Single{t}{k}RatioSe{w}", v[m]["ratio_se"])
+                put(f"{pre}Single{t}{k}Gain{w}", 100 * (1 - v[m]["relative"]), "{:.0f}"), put(f"{pre}Single{t}{k}GainSe{w}", 100 * v[m]["relative_se"], "{:.0f}")
                 if truth == "own track":
                     spread["Bright" if w in ("Bright", "Mid") else "Faint"].append(v[m]["ratio"])
     for w, r in spread.items():
-        put(f"SingleRatioMin{w}", min(r)), put(f"SingleRatioMax{w}", max(r))
-    m = load("decam/motions")
+        put(f"{pre}SingleRatioMin{w}", min(r)), put(f"{pre}SingleRatioMax{w}", max(r))
+    m = load(f"{folder}/motions")
     for k, v in m["methods"].items():
         w = k.title()
-        put(f"Stack{w}Ratio", v["ratio"]), put(f"Stack{w}RatioSe", v["ratio_se"]), put(f"Stack{w}Rms", v["rms"]), put(f"Stack{w}Relative", v["relative"]), put(f"Stack{w}RelativeSe", v["relative_se"])
+        put(f"{pre}Stack{w}Ratio", v["ratio"]), put(f"{pre}Stack{w}RatioSe", v["ratio_se"]), put(f"{pre}Stack{w}Rms", v["rms"]), put(f"{pre}Stack{w}Relative", v["relative"]), put(f"{pre}Stack{w}RelativeSe", v["relative_se"])
     for k in ("stars", "gaia", "exposures", "withheld", "seasons", "blocks", "nights"):
-        put("Stack" + k.title(), m[k], count)
-    put("StackKnown", m["gaia"] - m["withheld"], count)
-    put("StackYears", m["years"], "{:.0f}"), put("StackMotions", m["n"], count), put("StackBeyond", m["beyond5"], word), put("NoiseFrac", 100 * m["noise"]["frac"], "{:.0f}"), put("NoiseFloor", m["noise"]["floor"], "{:.1f}")
-    return d["table"]
+        put(f"{pre}Stack" + k.title(), m[k], count)
+    put(f"{pre}StackKnown", m["gaia"] - m["withheld"], count)
+    put(f"{pre}StackYears", m["years"], "{:.0f}"), put(f"{pre}StackMotions", m["n"], count), put(f"{pre}StackBeyond", m["beyond5"], word), put(f"{pre}NoiseFrac", 100 * m["noise"]["frac"], "{:.0f}"), put(f"{pre}NoiseFloor", m["noise"]["floor"], "{:.1f}")
 
 
 KNOWN = {"0": "Zero", "1": "One", "3": "Three", "5": "Five", "10": "Ten", "20": "Twenty", "40": "Forty"}  # stars with a Gaia motion
@@ -463,9 +464,10 @@ def epochs():
 BRIGHTNESS = {"G 15-19": "Bright", "G 19-20": "Mid", "G 20-21.5": "Dim", "r 21-22": "TwentyOne", "r 22-23": "TwentyTwo", "r 23-24.5": "TwentyThree"}
 
 
-def whole():
-    """The complete DECam stack as one fit, the shift with brightness that it reveals, and the same with DR4 hidden from most stars."""
-    d, k, m = load("decam/whole"), load("decam/whole_known"), load("decam/whole_simulated")
+def whole(folder="decam", pre=""):
+    """A complete DECam stack as one fit, the shift with brightness that it reveals, and the same with DR4 hidden from most stars."""
+    d, k, m = load(f"{folder}/whole"), load(f"{folder}/whole_known"), load(f"{folder}/whole_simulated")
+    put = prefixed(pre)
     for q, f in (("known", count), ("quasars", word), ("drawn", count), ("exposures", count), ("detections", count), ("occasions", count)):
         put("Whole" + q.title(), d[q], f)
     last = d["rounds"][-1]
@@ -475,16 +477,19 @@ def whole():
             v = d["methods"][how][g]
             put(f"Whole{w}{x}Rms", v["rms"]), put(f"Whole{w}{x}RmsSe", v["rms_se"]), put(f"Whole{w}{x}Ratio", v["ratio"]), put(f"Whole{w}{x}RatioSe", v["ratio_se"]), put(f"Whole{w}{x}N", v["n"], count)
         for g, x in (("20-22", "Mid"), ("22-23", "Faint"), ("23-24", "Faintest")):
-            put(f"Whole{w}Err{x}", d["methods"][how]["faint"][g]["error"], "{:.1f}")
+            if g in d["methods"][how]["faint"]:
+                put(f"Whole{w}Err{x}", d["methods"][how]["faint"][g]["error"], "{:.1f}")
     q = last["population"]
     put("WholeFainter", 100 * (1 - math.e ** q["slope"][0]), "{:.0f}"), put("WholeRedder", math.e ** q["slope"][1], "{:.1f}"), put("WholeHalf", 100 * d["inside"]["half"], "{:.0f}"), put("WholeInner", 100 * d["inside"]["inner"], "{:.0f}"), put("WholeInsideN", d["inside"]["n"], count)
     # false parallaxes, by what is done about the shift with brightness
     for how, w in (("left out", "Out"), ("from Gaia stars", "Gaia"), ("from all stars", "All")):
         for g, x in BRIGHTNESS.items():
+            if g not in d["parallax"][how]:
+                continue
             v = d["parallax"][how][g]
             put(f"WholePx{w}{x}", v["mean"], signed(1, plus=True)), put(f"WholePx{w}{x}Err", v["mean_se"], "{:.1f}")
-        put(f"WholePx{w}Largest", max(abs(d["parallax"][how][g]["mean"]) for g in BRIGHTNESS), "{:.1f}")
-        beyond = [d["parallax"][how][g]["mean"] for g in BRIGHTNESS if g.startswith("r")]
+        put(f"WholePx{w}Largest", max(abs(v["mean"]) for v in d["parallax"][how].values()), "{:.1f}")
+        beyond = [v["mean"] for g, v in d["parallax"][how].items() if g.startswith("r")]
         put(f"WholePx{w}Min", min(beyond), signed(1)), put(f"WholePx{w}Max", max(beyond), signed(1))
     put("WholePxOutPc", 1000 / d["parallax"]["left out"]["r 22-23"]["mean"], lambda v: f"{round(float(v), -1):.0f}")
     t = d["tilt"]
@@ -510,12 +515,58 @@ def whole():
     # with five Gaia stars: how many times smaller the errors become with the learned population
     put("WkGainFive", k["withheld"]["left out"]["5"]["rms"] / k["withheld"]["learned"]["5"]["rms"], "{:.1f}"), put("WkGainOne", k["withheld"]["left out"]["1"]["rms"] / k["withheld"]["learned"]["1"]["rms"], "{:.1f}")
     # are the quasars at rest?
-    q = load("decam/whole_quasars")
+    q = load(f"{folder}/whole_quasars")
+    put("QsoN", q["n"], word)
     put("QsoRatio", q["ratio"], "{:.1f}")
     for i, w in enumerate(("Ra", "Dec")):
         put(f"QsoMean{w}", q["mean"][i], signed(1, plus=True)), put(f"QsoMean{w}Err", q["mean_err"][i], "{:.1f}"), put(f"QsoOff{w}", q["frame_off"][i], signed(1, plus=True))
-    r = [v["ratio"] for g in ("20-22", "22-23", "23-24") for v in m[g]["learned"].values()]
+    r = [v["ratio"] for g in ("20-22", "22-23", "23-24") if g in m for v in m[g]["learned"].values()]
     put("WsFaintRatioMin", min(r)), put("WsFaintRatioMax", max(r))
+
+
+def short_exposures():
+    """The DES calibration field with exposures as short as those of Rubin, and the rings of the two detectors that both fields fall on."""
+    x = load("short/facts")["facts"]
+    text("ShortFirst", month(x["first_date_utc"]), x["exposures"]), text("ShortLast", month(x["last_date_utc"]), x["exposures"])
+    for k, n, f in (("exposures", "Exposures", count), ("nights", "Nights", count), ("detector_images", "Images", count)):
+        put(f"Short{n}", x[k], f)
+    for k, n, f in (("exposure_time_s", "Exp", "{:.0f}"), ("airmass", "Airmass", "{:.1f}")):
+        put(f"Short{n}Min", x[k]["min"], f), put(f"Short{n}Median", x[k]["median"], f), put(f"Short{n}Max", x[k]["max"], f)
+    stack("short", "Short"), whole("short", "Short")
+    # the turbulence: variance of both axes together, averaged over exposures (mas^2), and what the measurements of Rubin and DES imply for this exposure time
+    h = load("short/motions")["turbulence"]
+    put("ShortVariance", h["variance"], lambda v: f"{10 * round(v / 10):d}"), put("ShortVarianceStack", load("decam/motions")["turbulence"]["variance"], "{:.0f}")
+    r = load("decam/rings")
+    for f, w in (("E1", ""), ("short", "Short")):
+        put(f"Rings{w}Rms", r[f]["rms"], "{:.0f}"), put(f"Rings{w}Largest", r[f]["largest"], "{:.0f}"), put(f"Rings{w}Predicted", 100 * r[f]["predicted"] / r[f]["own"], "{:.0f}")
+        put(f"Rings{w}NoiseBefore", 100 * r[f]["noise"]["frac"], "{:.0f}")
+    put("RingsWeaker", 100 * (1 - r["E1"]["strength"]["z"] / r["E1"]["strength"]["g"]), "{:.0f}")
+
+
+SOLVED = {"affine": "Affine", "pipeline": "Pipeline", "sequential": "Sequential", "joint": "Joint", "population": "Population"}
+
+
+def rubin():
+    """Ten years of visits of Rubin to the field with short exposures: the official schedule, and the simulated stacks."""
+    s = load("rubin/schedule")
+    put("RubinVisitsAll", s["visits"], count), put("RubinNights", s["nights"], count), put("RubinYears", s["years"], "{:.0f}"), put("RubinSeeing", s["fwhm"] * 1.0, "{:.1f}"), put("RubinAirmass", s["airmass"]["median"], "{:.1f}"), put("RubinAirmassHigh", s["airmass"]["p95"], "{:.1f}")
+    for name, pre in (("rubin/stacks", "Rubin"), ("rubin/stack_shareds", "RubinShared")):
+        d = load(name)
+        for k, n, f in (("stacks", "Stacks", word), ("visits", "Visits", count), ("known", "Gaia", "{:.0f}"), ("quasars", "Quasars", word), ("faint", "Faint", "{:.0f}"), ("known_per_visit", "GaiaPerVisit", "{:.0f}"), ("stars_per_visit", "StarsPerVisit", "{:.0f}")):
+            put(pre + n, d[k], f)
+        for m, w in (("at rest", "Rest"), ("affine", "Affine"), ("from Gaia stars", "Tied"), ("joint", "Joint")):
+            v = d["registration"][m]
+            put(f"{pre}Off{w}", v["rms"], "{:.1f}")
+            put(f"{pre}Smear{w}", 100 * (v["along"] ** 2 - v["across"] ** 2) / (2 * (SEEING / 2.3548) ** 2 + v["along"] ** 2 + v["across"] ** 2), "{:.2f}")
+        put(f"{pre}OffGain", d["registration"]["affine"]["rms"] / d["registration"]["joint"]["rms"], "{:.1f}")
+        for g, w in (("20.8-21.8", "Bright"), ("21.8-22.8", "Mid"), ("22.8-23.75", "Dim"), ("all", "")):
+            for m, k in SOLVED.items():
+                v = d["table"][g][m]
+                put(f"{pre}{k}Pm{w}", v["pm"]), put(f"{pre}{k}PmSe{w}", v["pm_se"]), put(f"{pre}{k}Px{w}", v["px"]), put(f"{pre}{k}PxSe{w}", v["px_se"])
+                put(f"{pre}{k}PmRatio{w}", v["pm_z"]), put(f"{pre}{k}PxRatio{w}", v["px_z"]), put(f"{pre}{k}All{w}", v["all_z"]), put(f"{pre}{k}AllSe{w}", v["all_z_se"])
+                put(f"{pre}{k}PmOver{w}", v["pm_over"], "{:.1f}"), put(f"{pre}{k}PxOver{w}", v["px_over"], "{:.1f}"), put(f"{pre}{k}Slope{w}", v["px_slope"], signed(2, plus=True)), put(f"{pre}{k}SlopeSe{w}", v["px_slope_se"])
+            t = d["table"][g]
+            put(f"{pre}GainPm{w}", t["affine"]["pm"] / t["population"]["pm"], "{:.1f}"), put(f"{pre}GainPx{w}", t["affine"]["px"] / t["population"]["px"], "{:.1f}"), put(f"{pre}PipelineGainPx{w}", t["pipeline"]["px"] / t["population"]["px"], "{:.1f}")
 
 
 def traditional():
@@ -592,7 +643,7 @@ def everything():
     traditional(), blind()
     d = decam()
     object_rows = objects()
-    epochs(), whole()
+    epochs(), whole(), short_exposures(), rubin()
     put("FrozenManyExcess", max(v["ratio"] - q[MAIN][n]["ratio"] for q in [*T, s, d] for n, v in q["fit_then_gp"].items() if int(n) >= 20))
     return {"table_fewstar.tex": few_star_table(s, d), "table_dwarfs.tex": dwarf_rows, "table_objects.tex": object_rows, "table_supernovae.tex": published()}
 

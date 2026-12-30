@@ -10,12 +10,14 @@ import record
 
 DATA, OUT = record.ROOT / "data", record.RESULTS / "manifest.tsv"
 MADE = {  # first match wins
-    "gaia/*_chromatic.parquet": "experiments/gaia/chromatic.py", "gaia/chromatic.json": "experiments/gaia/chromatic.py", "gaia/*": "experiments/gaia/dr4.py: ESA's public bulk files of Gaia DR4",
+    "gaia/*_chromatic.parquet": "experiments/gaia/chromatic.py", "gaia/rubin_*": "experiments/gaia/chromatic.py", "gaia/short_*": "experiments/gaia/chromatic.py", "gaia/chromatic.json": "experiments/gaia/chromatic.py", "gaia/*": "experiments/gaia/dr4.py: ESA's public bulk files of Gaia DR4",
     "sdss/raw/**/*": "experiments/sdss/fetch.py: reply of the SDSS Stripe 82 database", "sdss/*.parquet": "experiments/sdss/fetch.py", "sdss/*.json": "experiments/sdss/fetch.py, check.py",
     "decam4/raw/**/*": "experiments/decam/fetch.py: reply of Astro Data Lab", "decam4/neighbors.parquet": "experiments/decam/isolate.py", "decam4/*.parquet": "experiments/decam/fetch.py", "decam4/*.json*": "experiments/decam/fetch.py, check.py",
+    "short/raw/**/*": "experiments/decam/fetch.py: reply of Astro Data Lab", "short/neighbors.parquet": "experiments/decam/isolate.py", "short/*.parquet": "experiments/decam/fetch.py", "short/*.json*": "experiments/decam/fetch.py, check.py",
+    "rings.npz": "experiments/decam/rings.py", "rubin/visits.parquet": "experiments/rubin/schedule.py: from the official schedule of Rubin",
     "stripe82/*.parquet": "experiments/stripe82/fetch.py, run.py, unseal.py (frozen; Gaia DR3)",
 }
-SKIP = ("motions", "check_fits", "check.json")  # intermediate results of run.py, and reports
+SKIP = ("motions", "check_fits", "check.json", "residuals")  # intermediate results of run.py, and reports
 
 
 def files():

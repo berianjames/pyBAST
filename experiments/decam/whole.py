@@ -129,7 +129,7 @@ def groups(d, faint):
     out = {"withheld": np.flatnonzero(d["target"] & (d["G"] < BRIGHT)), "withheld, all": np.flatnonzero(d["target"])}
     if faint:
         out |= {f"{lo}-{hi}": np.flatnonzero(d["used"] & ~d["gaia"] & (d["r"] >= lo) & (d["r"] < hi)) for lo, hi in FAINT}
-    return out
+    return {g: k for g, k in out.items() if len(k)}
 
 
 def wide_prior(d, known):
@@ -143,6 +143,8 @@ def parallaxes(d, par, cov):
     out, sd = {}, np.sqrt(cov[:, 2, 2])
     none = d["used"] & ~d["gaia"] & ~d["quasar"] & (sd < 4.5)
     for name, k, x, truth in [(f"G {lo}-{hi}", d["target"] & (d["G"] >= lo) & (d["G"] < hi), d["dr4"], True) for lo, hi in ((15, 19), (19, 20), (20, 21.5))] + [(f"r {lo}-{hi}", none & (d["r"] >= lo) & (d["r"] < hi), np.zeros_like(d["dr4"]), False) for lo, hi in ((21, 22), (22, 23), (23, 24.5))]:
+        if not k.any():  # the short exposures do not go as deep
+            continue
         v = cov[k, 2, 2] + (d["motion_cov"][k, 2, 2] if truth else 1.0)  # the last: how much the parallaxes of such stars differ
         e, w = par[k, 2] - x[k, 2], 1 / v
         out[name] = dict(mean=np.average(e, weights=w), mean_se=w.sum() ** -0.5, n=int(k.sum()), mag=np.mean(d["r"][k])) | (dict(ratio=np.sqrt(np.mean(e**2 / v))) if truth else {})
@@ -197,7 +199,7 @@ def turns():
     for how in ("wide", "learned"):
         p_, c_ = (par, cov) if how == "learned" else solve(d, ex, eq, None, known, how)[:2]
         sd = np.sqrt((c_[:, 3, 3] + c_[:, 4, 4]) / 2)
-        out[how] = dict({g: score(motions(d, p_, c_, k, how)) for g, k in G.items()}, faint={f"{lo}-{hi}": dict(error=np.median(sd[k]), n=int(k.sum())) for lo, hi in FAINT for k in [d["used"] & ~d["gaia"] & (d["r"] >= lo) & (d["r"] < hi)]})
+        out[how] = dict({g: score(motions(d, p_, c_, k, how)) for g, k in G.items()}, faint={f"{lo}-{hi}": dict(error=np.median(sd[k]), n=int(k.sum())) for lo, hi in FAINT for k in [d["used"] & ~d["gaia"] & (d["r"] >= lo) & (d["r"] < hi)] if k.any()})
         print(f"{how:8s} " + "  ".join(f"{g}: {v['rms']:.2f}±{v['rms_se']:.2f} mas/yr, ratio {v['ratio']:.2f}±{v['ratio_se']:.2f}" for g, v in out[how].items() if g != "faint") + "  predicted errors " + str({g: round(float(v["error"]), 2) for g, v in out[how]["faint"].items()}))
     # the population against the motions of DR4 that it was not told
     from scipy.stats import f as F

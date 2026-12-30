@@ -112,8 +112,9 @@ src/pybast/            the package
 tests/                 unit and calibration tests
 experiments/gaia/      Gaia DR4 sources and spectra, refraction of each star
 experiments/sdss/      SDSS Stripe 82 against DR4
-experiments/decam/     dense DECam stack against DR4
-experiments/dense/     stack solutions, simulated Rubin stacks
+experiments/decam/     dense DECam stacks against DR4, two fields
+experiments/dense/     stack solutions
+experiments/rubin/     ten years of Rubin visits, simulated
 experiments/simulations/  few-star simulations
 experiments/stripe82/  the blind test from DR3 to DR4 (frozen)
 experiments/baselines/ rival methods on the same data
@@ -130,4 +131,5 @@ Found the hard way; see the history in `experiments/stripe82/unseal.py`.
 
 - **Constant offset.** A star's positions in one survey can all be off by the same amount: a faint neighbour, an asymmetric image, a colour effect. The scatter between epochs cannot show it. It does not affect a motion measured within the survey, but it does affect one measured between the survey and Gaia. `fit_motion(..., groups=<one label for the survey>, group_sd=<mas>)` allows for it, and returns the offset it finds. Learn `group_sd` by comparing mean positions with Gaia for other stars. SDSS: 1.5 mas plus 13% of the single-epoch error, in quadrature, and about 34 mas for 3% of stars.
 - **Blocks and seasons.** Exposures taken one after another share part of a star's error (DECam: about a quarter of it), and a star wanders from season to season (DECam: 1.4 mas). `experiments/dense/noise.py` learns these from Gaia stars tied by the others, and then sets each star's own noise from its own scatter.
+- **Rings.** The two detectors have rings of 7 mas (rms) in the silicon. They displace a star by a constant while the field returns to the same pixels. When the pointing drifts over the years they look like proper motion, and small dithers turn them into noise that exposures share. Both DECam fields fall on the same detectors, so each helps to map the rings for the other (`experiments/decam/rings.py`).
 - **Static maps.** Never fit a flexible static map to a few reference stars that always fall on the same pixels. It passes through them and swings between them. Use the average of many exposures' own maps, or many stars.

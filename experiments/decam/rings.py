@@ -21,8 +21,9 @@ import pandas as pd
 from scipy.optimize import minimize
 from scipy.sparse import coo_matrix
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / x) for x in ("dense", "")]
 import record
+from noise import learn_noise
 
 DATA = record.ROOT / "data"
 OUT, FOLDERS = DATA / "rings.npz", {"E1": "decam4", "short": "short"}
@@ -103,6 +104,12 @@ def gain(T, rings):
     return out
 
 
+def shared_noise(field):
+    """What the exposures of a block and of a season have in common for a known star while the rings are still in its positions; see dense/noise.py."""
+    T = pd.read_parquet(DATA / FOLDERS[field] / "residuals.parquet")
+    return vars(learn_noise({s: (g[["ra", "dec"]].to_numpy(), *(g[c].to_numpy() for c in ("var", "block", "season", "mjd"))) for s, g in T[~T["all"]].groupby("star")})[0])
+
+
 def residuals(field):
     """Residuals of the Gaia stars (see ``first`` in run.py), as displacements on the detector: x runs along -Dec, y along +RA."""
     T = pd.read_parquet(DATA / FOLDERS[field] / "residuals.parquet")
@@ -119,7 +126,7 @@ def main():
         best, _ = fit(own)
         seen = np.array([np.diag(information(pd.concat([own, all_other]).query("ccd == @c"), rings["centers"][i], rings["strength"])[0]) > 1 for i, c in enumerate(CCDS)])
         out[field] = dict(predicted=gain(own, alone), own=gain(own, best), detections=len(own) + len(all_other), stars=int(own.star.nunique() + all_other.star.nunique()), rms=np.sqrt(np.mean(rings["radial"][seen] ** 2)), largest=np.abs(rings["radial"][seen]).max(),
-                          strength=dict(zip(BANDS, rings["strength"], strict=True)), strength_se=dict(zip(BANDS, se, strict=True)), centers=rings["centers"])
+                          strength=dict(zip(BANDS, rings["strength"], strict=True)), strength_se=dict(zip(BANDS, se, strict=True)), centers=rings["centers"], noise=shared_noise(field))
         keep |= {f"{field}_{k}": v for k, v in rings.items()}
         v = out[field]
         print(f"{field}: rings of {v['rms']:.1f} mas (rms), at most {v['largest']:.0f}; centers {rings['centers'].round(0).tolist()}; strength in g, r, i, z {rings['strength'].round(2)} ± {se.round(2)}; those of the other field alone lower chi2 by {v['predicted']:.0f}, those learned here by {v['own']:.0f}")

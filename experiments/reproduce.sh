@@ -3,8 +3,9 @@
 #
 #   experiments/reproduce.sh data           fetch and check the data (about 1 GB of traffic; everything is public, no login)
 #   experiments/reproduce.sh sdss           SDSS Stripe 82 against Gaia DR4         about 60 min on 16 cores
-#   experiments/reproduce.sh decam          DECam                                   about 30 min
-#   experiments/reproduce.sh simulations    few-star simulations and Rubin stacks   about 30 min
+#   experiments/reproduce.sh decam          DECam, two fields                       about 60 min
+#   experiments/reproduce.sh simulations    few-star simulations                    about 10 min
+#   experiments/reproduce.sh rubin          ten years of Rubin visits, simulated    about 40 min; after decam. SCHEDULE is the path of Rubin's schedule
 #   experiments/reproduce.sh paper          figures, macros and tables of the manuscripts, and the check that they agree with the results
 #
 # Results go to experiments/results/, each with the command and the commit that made it. WORKERS sets the number of processes. The blind test
@@ -26,7 +27,9 @@ for part in "$@"; do
     data)
       $py experiments/gaia/dr4.py sources && $py experiments/gaia/dr4.py spectra
       $py experiments/sdss/fetch.py frames objects build dwarfs && $py experiments/sdss/check.py
-      $py experiments/decam/fetch.py all && $py experiments/decam/isolate.py && $py experiments/decam/check.py ;;
+      $py experiments/decam/fetch.py all && $py experiments/decam/isolate.py && $py experiments/decam/check.py
+      $py experiments/gaia/chromatic.py short
+      FIELD=short $py experiments/decam/fetch.py all && FIELD=short $py experiments/decam/isolate.py && FIELD=short $py experiments/decam/check.py facts ;;
     sdss)
       $py experiments/gaia/chromatic.py && $py experiments/gaia/chromatic.py published && $py experiments/facts.py
       $py experiments/sdss/run.py prepare
@@ -37,15 +40,23 @@ for part in "$@"; do
       WORKERS=$W $py experiments/sdss/example.py distortion five
       WORKERS=$W $py experiments/sdss/sensitivity.py && $py experiments/sdss/sensitivity.py join ;;
     decam)
+      for f in E1 short; do FIELD=$f WORKERS=$W $py experiments/decam/run.py first; done
+      $py experiments/decam/rings.py
       $py experiments/decam/run.py prepare
       WORKERS=$W $py experiments/decam/run.py refraction learn solve single few loose width color
       WORKERS=$W $py experiments/decam/whole.py turns known simulated quasars
-      WORKERS=$W $py experiments/decam/hidden.py pairs epochs population ;;
+      WORKERS=$W $py experiments/decam/hidden.py pairs epochs population
+      FIELD=short WORKERS=$W $py experiments/decam/run.py prepare refraction learn solve single
+      FIELD=short WORKERS=$W $py experiments/decam/whole.py turns known simulated quasars ;;
     simulations)
       $py experiments/simulations/run.py reach
       WORKERS=$W $py experiments/simulations/run.py
-      for seed in 1 2 3 4; do WORKERS=$W $py experiments/dense/simulate_rubin.py 150 $seed; done
-      $py experiments/dense/simulate_rubin.py pool 150 ;;
+      ;;
+    rubin)
+      [ -n "$SCHEDULE" ] && $py experiments/rubin/schedule.py "$SCHEDULE"  # the file is named in experiments/results/rubin/schedule.json
+      $py experiments/gaia/chromatic.py rubin
+      for seed in 1 2 3 4 5 6 7 8; do WORKERS=$W $py experiments/rubin/simulate.py $seed; WORKERS=$W $py experiments/rubin/simulate.py $seed shared; done
+      $py experiments/rubin/simulate.py pool && $py experiments/rubin/simulate.py pool shared ;;
     paper)
       $py experiments/blind.py && $py experiments/published/ties.py
       $py experiments/timing.py && $py experiments/manifest.py write

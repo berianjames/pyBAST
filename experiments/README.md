@@ -8,7 +8,7 @@ public archives → */fetch.py → data/ (not in git) → */run.py → results/*
                                                                               → figures.py → figures
 ```
 
-Run all of it, or one part, with `experiments/reproduce.sh data sdss decam simulations paper`.
+Run all of it, or one part, with `experiments/reproduce.sh data sdss decam simulations rubin paper`.
 
 ## Tracing a number
 
@@ -37,12 +37,16 @@ into the text. `paper.py` refuses a value that does not come from a result file.
 | `sdss/posterior.py` | parallax, position and motion of the ten white dwarfs by Markov chain Monte Carlo, against DR4 | `sdss/dwarfs_posterior`, `dwarf_corner.pdf`, `dwarfs_corners.pdf` |
 | `sdss/traditional.py` | the same posteriors with an ordinary affine fit in place of our tie, and one Gaussian error per image | `sdss/dwarfs_traditional`, `dwarfs_corners_traditional.pdf` |
 | `sdss/example.py` | two single images in detail, for figures | `sdss/example_*` |
-| `decam/fetch.py`, `isolate.py`, `check.py` | the DECam stack: pixel positions, clean stars | `decam/facts` |
-| `decam/run.py` | refraction star by star in four bands, and the shift with brightness; the stack solution; single exposures; the few-star and color tests | `decam/` |
-| `decam/whole.py` | the complete stack as one fit: objects, their population, the shift with brightness and the noise of every star in turns; the same with few Gaia stars, and with simulated positions. For Paper II | `decam/whole*` |
+| `decam/fields.py` | the two DECam fields: E1, and one with exposures as short as Rubin's. `FIELD=short` before any script of this folder picks the second | |
+| `decam/fetch.py`, `isolate.py`, `check.py` | a DECam field: pixel positions, clean stars | `decam/facts`, `short/facts` |
+| `decam/rings.py` | the rings of the two detectors, learned from both fields | `decam/rings` |
+| `decam/run.py` | refraction star by star in four bands, and the shift with brightness; the stack solution; single exposures; the few-star and color tests | `decam/`, `short/` |
+| `decam/whole.py` | the complete stack as one fit: objects, their population, the shift with brightness and the noise of every star in turns; the same with few Gaia stars, and with simulated positions. For Paper II | `decam/whole*`, `short/whole*` |
 | `decam/hidden.py` | a field with few Gaia stars, or none: the other stars left out, at rest, with a wide prior around zero or around their mean, or drawn from a population learned in the same fit. `pairs` and `population` are for Paper I, `epochs` for Paper II | `decam/hidden*` |
 | `published/ties.py` | published ties of supernovae to images from before the explosion (`published/supernovae.tsv`), and what quoting the scatter does to their errors | `published/` |
-| `dense/` | solutions of a stack (`stacks.py`), noise that epochs share (`noise.py`), simulated Rubin stacks (`simulate_rubin.py`) | `simulations/rubin*` |
+| `dense/` | solutions of a stack (`stacks.py`), noise that epochs share (`noise.py`) | |
+| `rubin/schedule.py`, `simulate.py` | the visits that Rubin's official schedule makes to the second DECam field in ten years, and stacks of them, simulated with the turbulence that Rubin has measured | `rubin/` |
+| `rubin/dp2.py` | queries for the real visits of Data Preview 2, for someone with an account on the Rubin Science Platform. Not run yet | |
 | `simulations/run.py` | few-star ties in three simulated worlds | `simulations/` |
 | `stripe82/` | **the blind test from DR3 to DR4. Frozen: do not edit.** Its README says how to verify it at commit `1b74732` | `stripe82/` |
 | `blind.py` | summarizes the blind test for the paper | `stripe82/summary` |

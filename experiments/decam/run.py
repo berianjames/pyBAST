@@ -460,6 +460,12 @@ def solve(family=FAMILY):
     report(d, res, N)
 
 
+def turbulence(h):
+    """Size of the distortion: mean over exposures of its variance, both axes together (mas^2); of its amplitude along each axis (mas) and its scales (arcsec)."""
+    f = np.exp(2 * h.amp_spread**2)
+    return dict(variance=1e6 * f * (h.amp[0] ** 2 + h.amp[1] ** 2), amplitude=[1e3 * a * f**0.5 for a in h.amp], scale=list(h.scale))
+
+
 def report(d, res, noise):
     """Proper motions of withheld Gaia stars against DR4, on the same stars for every method."""
     G, w, out = d["G"], d["withheld"], {}
@@ -485,7 +491,7 @@ def report(d, res, noise):
         faint[lo] = dict(n=int(g.sum()), **{m: float(np.nanmedian(np.sqrt(c[g][:, 3, 3]))) for m, (_, c) in res.items()})
     print("stars Gaia does not have, median quoted proper-motion error (mas/yr):", {k: {a: round(b, 2) for a, b in v.items()} for k, v in faint.items()})
     per = [np.median([len(e["star"]) for e in ex]), np.median([d["known"][e["star"]].sum() for e in ex])]
-    record.save(f"{RESULTS}/motions", dict(methods=out, n=int(ok.sum()), beyond5=int((~ok).sum()), stars=len(G), gaia=int(d["gaia"].sum()), withheld=int(w.sum()), exposures=len(ex), by_band={b: sum(e["band"] == b for e in ex) for b in BANDS}, nights=len({e["night"] for e in ex}), stars_per_exposure=per[0], known_per_exposure=per[1], seasons=len({e["group"] for e in ex}), blocks=len({e["block"] for e in ex}), years=(max(t) - min(t)) / 365.25, faint=faint, noise=vars(noise)), [DATA / "stack.pkl", DATA / "hyper.pkl"], SETTINGS)
+    record.save(f"{RESULTS}/motions", dict(methods=out, n=int(ok.sum()), beyond5=int((~ok).sum()), stars=len(G), gaia=int(d["gaia"].sum()), withheld=int(w.sum()), exposures=len(ex), by_band={b: sum(e["band"] == b for e in ex) for b in BANDS}, nights=len({e["night"] for e in ex}), stars_per_exposure=per[0], known_per_exposure=per[1], seasons=len({e["group"] for e in ex}), blocks=len({e["block"] for e in ex}), years=(max(t) - min(t)) / 365.25, faint=faint, noise=vars(noise), turbulence=turbulence(pickle.load(open(DATA / "hyper.pkl", "rb"))[FAMILY])), [DATA / "stack.pkl", DATA / "hyper.pkl"], SETTINGS)
 
 
 def stored_report():

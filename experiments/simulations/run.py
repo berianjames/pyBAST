@@ -34,7 +34,7 @@ import record
 
 WORKERS = int(os.environ.get("WORKERS", 14))
 SIZE, CENTROID = (800.0, 600.0), (0.003, 0.03)  # arcsec
-SCREEN, RUBIN = dict(inner=500.0, outer=1500.0), dict(inner=600.0, outer=3000.0)  # scales of the phase screens here and in experiments/dense/simulate_rubin.py
+SCREEN = dict(inner=500.0, outer=1500.0)  # scales of the phase screens
 TRUE = Hyper(amp=(0.02, 0.02), scale=(300.0, 300.0), jitter=(0.004, 0.004), amp_spread=0.5, plate_sd=(0.10, 0.04))
 NS = (3, 4, 5, 6, 8, 12, 20, 40, 100, 300)
 QUERY, EXPOSURES, EXPOSURES_BEYOND_40, TRAINING = 10, 600, 150, 120
@@ -66,9 +66,9 @@ def reach(field, draws=400, seed=0):
 def reaches():
     x = np.linspace(0, 1500, 15001)
     k = (1 + np.sqrt(3) * x / TRUE.scale[0]) * np.exp(-np.sqrt(3) * x / TRUE.scale[0])
-    out = dict(kernel=float(x[np.argmax(k < np.exp(-1))] / 60), screen=reach(lambda rng: simulate.turbulence(1.0, rng, **SCREEN)), rubin=reach(lambda rng: simulate.turbulence(1.0, rng, **RUBIN)))
+    out = dict(kernel=float(x[np.argmax(k < np.exp(-1))] / 60), screen=reach(lambda rng: simulate.turbulence(1.0, rng, **SCREEN)))
     print("correlation falls to 1/e at (arcmin):", out)
-    record.save("simulations/reach", out, settings=dict(screen=SCREEN, rubin=RUBIN, kernel_scale=TRUE.scale[0]))
+    record.save("simulations/reach", out, settings=dict(screen=SCREEN, kernel_scale=TRUE.scale[0]))
 
 
 def one(args):
