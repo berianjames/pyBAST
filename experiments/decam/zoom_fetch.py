@@ -3,6 +3,7 @@
   python experiments/decam/zoom_fetch.py E1 11 g 5      field, detector, band, nights in a year: data/zoom/<field>_<exposure>_<band>_<detector>.fits.fz and a list of them
 """
 
+import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -55,7 +56,7 @@ def fetch(job):
             try:
                 r = requests.get(f"{API}retrieve/{k.md5sum}/", params={"hdus": f"0,{h}"}, timeout=170)
                 r.raise_for_status()
-                part = f.with_suffix(".part")
+                part = f.with_suffix(f".{os.getpid()}.part")
                 part.write_bytes(r.content)
                 if fits.open(part)[1].header.get("CCDNUM") == ccd:
                     part.rename(f)

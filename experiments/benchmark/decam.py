@@ -80,6 +80,8 @@ def fetch():
         jobs += [(k, short(q.name), BAND, int(k.ccd)) for k in p.itertuples()]
         print(q.name, len(p), "images", p.groupby("year").size().to_dict() if len(p) else "", flush=True)
     t = time.time()
+    if "backward" in sys.argv[1:]:  # a second process may start from the other end
+        jobs = jobs[::-1]
     with ThreadPoolExecutor(3) as p:
         R = list(p.map(zoom_fetch.fetch, jobs))
     print({v: R.count(v) for v in sorted(set(R))}, f"{time.time() - t:.0f} s")
@@ -164,4 +166,5 @@ def solve():
 
 if __name__ == "__main__":
     for step in sys.argv[1:]:
-        dict(fetch=fetch, solve=solve)[step]()
+        if step != "backward":
+            dict(fetch=fetch, solve=solve)[step]()

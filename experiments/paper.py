@@ -609,6 +609,10 @@ def image_fields():
             n = {"0": "Zero", "5": "Five", "20": "Twenty", "all": "Every"}[K]
             put(f"Pix{w}Rms{n}", v["rms"]), put(f"Pix{w}Rms{n}Se", v["rms_se"]), put(f"Pix{w}Ratio{n}", v["ratio"]), put(f"Pix{w}Ratio{n}Se", v["ratio_se"])
     put("PixBothRatioZeroExcess", 100 * abs(d["table"]["stars and galaxies"]["0"]["ratio"] - 1), "{:.0f}")
+    for k, w in (("galaxies", "Galaxy"), ("faint", "Faint")):  # weighted means over the fields
+        q = d["air"][k]
+        total = sum(1 / v[1] ** 2 for v in q)
+        put(f"PixAir{w}", sum(v[0] / v[1] ** 2 for v in q) / total, signed(1)), put(f"PixAir{w}Err", total**-0.5, "{:.1f}")
     for N, v in d["table"]["galaxies in part"].items():
         n = {"10": "Ten", "30": "Thirty", "100": "Hundred"}[N]
         put(f"PixSomeRms{n}", v["rms"]), put(f"PixSomeRms{n}Se", v["rms_se"]), put(f"PixSomeRatio{n}", v["ratio"]), put(f"PixSomeRatio{n}Se", v["ratio_se"])
