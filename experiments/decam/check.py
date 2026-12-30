@@ -506,6 +506,16 @@ def suspects(d, x, g, s, Q, k2, f2):
 
 # ---------------------------------------------------------------- the data set in numbers
 
+def pointing(d, x):
+    """Where a season finds the field on the two main detectors, in pixels from the mean place of each star there: the median over detector images. x runs
+    along declination, y along right ascension. A season is named after the year in which it begins (the field is not observed in March and April)."""
+    d = d[["exposure", "star", "x", "y"]].merge(x.loc[x.ccd.isin(MAIN), ["exposure", "ccd", "mjd"]], on="exposure")
+    d[["x", "y"]] -= d.groupby(["ccd", "star"])[["x", "y"]].transform("mean")
+    q = d.groupby("exposure").agg(x=("x", "median"), y=("y", "median"), mjd=("mjd", "first"))
+    season = np.floor(2000 + (q.mjd - 51544.5) / 365.25 - 0.3).astype(int)
+    return {str(k): {"x": round(float(v.x), 1), "y": round(float(v.y), 1), "images": int(n)} for (k, v), n in zip(q.groupby(season)[["x", "y"]].median().iterrows(), q.groupby(season).size(), strict=True)}
+
+
 def facts(d, x, g, s):
     """What the data set is, for the paper. A key that ends in _by_band holds one value per band."""
     p, n = x.drop_duplicates("parent"), pd.read_parquet(OUT / "neighbors.parquet")
@@ -525,7 +535,7 @@ def facts(d, x, g, s):
         "gaia_reference_epoch": float(g.ref_epoch.unique().item()),
         "exposures": len(p), "exposures_by_band": bands(len),
         "detector_images": len(x), "detector_images_by_band": bands(len, x),
-        "exposures_with_both_main_detectors": len(both_main(x)),
+        "exposures_with_both_main_detectors": len(both_main(x)), "pointing_by_season_pixels": pointing(d, x),
         "nights": int(p.night.nunique()), "nights_by_band": bands(lambda q: int(q.night.nunique())),
         "first_date_utc": at(p.mjd.min()), "last_date_utc": at(p.mjd.max()), "span_years": round((p.mjd.max() - p.mjd.min()) / 365.25, 2),
         "exposure_time_s": span(p.exptime), "exposure_time_s_by_band": bands(lambda q: span(q.exptime)),

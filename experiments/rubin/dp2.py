@@ -2,7 +2,7 @@
 
 E1 lies in the ELAIS-S1 deep field, which Data Preview 2 observed in 799 visits on 62 nights within 192 days (between April 2025 and January 2026). The field with short
 exposures is close to the ecliptic, which its wide survey follows, and may be in it. DECam observed both between 2012 and 2019, so that the two cameras
-together span 13 years.
+together span more than twelve years.
 
 The catalogs are proprietary until December 2028. Holders of Rubin data rights may use them and publish results, but the tables must not be passed on: they
 belong in data/, which is not part of the repository. The queries have been checked against the published table descriptions (sdm-schemas.lsst.io/dp2.html,

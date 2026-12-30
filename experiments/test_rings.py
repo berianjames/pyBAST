@@ -45,3 +45,20 @@ def test_shift_is_along_the_radius():
     r = dict(centers=np.array([[0.0, 0.0], [0.0, 0.0]]), radial=np.full((2, len(rings.NODES)), 5.0), strength=np.array([1.0, 1.0, 1.0, 0.5]))
     assert np.allclose(rings.shift([[300.0, 400.0]], 28, "g", r), [[3.0, 4.0]])
     assert np.allclose(rings.shift([[300.0, 400.0]], 35, "z", r), [[1.5, 2.0]])
+
+
+def test_a_drift_of_the_pointing_is_measured_by_season():
+    import check
+
+    rng = np.random.default_rng(5)
+    place = {(ccd, s): rng.uniform([300, 300], [1700, 3700]) for ccd in (28, 35) for s in range(40)}
+    images, seen = [], []
+    for year, dx, dy in ((2014, 0.0, 0.0), (2015, 40.0, -10.0), (2016, -20.0, 5.0)):
+        for k in range(12):
+            for ccd in (28, 35):
+                e = f"{year}-{k}-{ccd}"
+                images.append(dict(exposure=e, ccd=ccd, mjd=51544.5 + 365.25 * (year + 0.45 + 0.05 * k - 2000)))  # the season runs into the next year
+                seen += [dict(exposure=e, star=s, x=place[ccd, s][0] + dx + rng.normal(0, 0.1), y=place[ccd, s][1] + dy + rng.normal(0, 0.1)) for s in rng.permutation(40)[:30]]
+    found = check.pointing(pd.DataFrame(seen), pd.DataFrame(images))
+    assert list(found) == ["2014", "2015", "2016"] and all(v["images"] == 24 for v in found.values())
+    assert abs(found["2015"]["x"] - found["2016"]["x"] - 60) < 2 and abs(found["2015"]["y"] - found["2016"]["y"] + 15) < 2

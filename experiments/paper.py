@@ -537,6 +537,10 @@ def short_exposures():
         put(f"Short{n}", x[k], f)
     for k, n, f in (("exposure_time_s", "Exp", "{:.0f}"), ("airmass", "Airmass", "{:.1f}")):
         put(f"Short{n}Min", x[k]["min"], f), put(f"Short{n}Median", x[k]["median"], f), put(f"Short{n}Max", x[k]["max"], f)
+    # how far the pointing drifted in declination: the seasons with the field farthest to one side and to the other, among those with enough images
+    at = {k: v["x"] for k, v in x["pointing_by_season_pixels"].items() if v["images"] >= 20}
+    a, b = sorted((max(at, key=at.get), min(at, key=at.get)))
+    put("ShortDrift", abs(at[a] - at[b]), "{:.0f}"), text("ShortDriftFrom", a, at[a]), text("ShortDriftTo", b, at[b])
     stack("short", "Short"), whole("short", "Short")
     # the turbulence: variance of both axes together, averaged over exposures (mas^2), and what the measurements of Rubin and DES imply for this exposure time
     h = load("short/motions")["turbulence"]
@@ -561,7 +565,7 @@ def rubin():
             put(pre + n, d[k], f)
         for m, w in (("at rest", "Rest"), ("affine", "Affine"), ("from Gaia stars", "Tied"), ("joint", "Joint")):
             v = d["registration"][m]
-            put(f"{pre}Off{w}", v["rms"], "{:.1f}")
+            put(f"{pre}Off{w}", v["rms"], mas)
             put(f"{pre}Smear{w}", 100 * (v["along"] ** 2 - v["across"] ** 2) / (2 * (SEEING / 2.3548) ** 2 + v["along"] ** 2 + v["across"] ** 2), "{:.2f}")
         put(f"{pre}OffGain", d["registration"]["affine"]["rms"] / d["registration"]["joint"]["rms"], "{:.1f}")
         for g, w in (("20.8-21.8", "Bright"), ("21.8-22.8", "Mid"), ("22.8-23.75", "Dim"), ("all", "")):
@@ -569,7 +573,7 @@ def rubin():
                 v = d["table"][g][m]
                 put(f"{pre}{k}Pm{w}", v["pm"]), put(f"{pre}{k}PmSe{w}", v["pm_se"]), put(f"{pre}{k}Px{w}", v["px"]), put(f"{pre}{k}PxSe{w}", v["px_se"])
                 put(f"{pre}{k}PmRatio{w}", v["pm_z"]), put(f"{pre}{k}PxRatio{w}", v["px_z"]), put(f"{pre}{k}All{w}", v["all_z"]), put(f"{pre}{k}AllSe{w}", v["all_z_se"])
-                put(f"{pre}{k}PmOver{w}", v["pm_over"], "{:.1f}"), put(f"{pre}{k}PxOver{w}", v["px_over"], "{:.1f}"), put(f"{pre}{k}Slope{w}", v["px_slope"], signed(2, plus=True)), put(f"{pre}{k}SlopeSe{w}", v["px_slope_se"])
+                put(f"{pre}{k}PmOver{w}", v["pm_over"], "{:.1f}"), put(f"{pre}{k}PxOver{w}", v["px_over"], "{:.1f}"), put(f"{pre}{k}Slope{w}", v["px_slope"], signed(2, plus=True)), put(f"{pre}{k}SlopeSize{w}", abs(v["px_slope"]), "{:.1f}"), put(f"{pre}{k}SlopeSe{w}", v["px_slope_se"])
             t = d["table"][g]
             put(f"{pre}GainPm{w}", t["affine"]["pm"] / t["population"]["pm"], "{:.1f}"), put(f"{pre}GainPx{w}", t["affine"]["px"] / t["population"]["px"], "{:.1f}"), put(f"{pre}PipelineGainPx{w}", t["pipeline"]["px"] / t["population"]["px"], "{:.1f}")
 
@@ -706,9 +710,9 @@ ALLOWED = [
     r"Stripe~?82", r"DR\d", r"BP3M", r"\bE1\b", r"SHA-256", r"SN~?\d+\w*", r"J\d{4,6}[.\d]*(\$-\$|\$\+\$|\+)\d+[.\d]*", r"(20(12|14)|2005\.0)",
     r"\\citep?(\[[^\]]*\])*\{[^}]*\}", r"\\(ref|label|eqref)\{[^}]*\}", r"\\(texttt|url|includegraphics|plotone|input|tableinput)\{[^}]*\}", r"\d\\times\d",
     r"yr\$?\^\{-1\}", r"\$?1/e\$?", r"1\\sigma", r"\$?-?\$?3/2\$?", r"tan ?z ?= ?1", r"68\.3\\%", r"95\.4\\%", r"\$[15]'\$", r"which is 1 if",
-    r"(90|1)\\% of the (exposures|predictions|SDSS images)", r"\\chi\^2", r"\$-0\.2<g-i<1\.8\$", r"95\\% ranges?", r"68\\% and 95\\% of the posterior", r"68\\% interval", r"below 10~mas", r"\$?(\d+<)?[Gr]\$? ?([<>]|between) ?\d+(\.\d)?( and \d+(\.\d)?)?", r"(\})?[<>]\d(\.\d)?\$",
+    r"(90|1)\\% of the (exposures|predictions|SDSS images)", r"\\chi\^2", r"\$-0\.2<g-i<1\.8\$", r"95\\% ranges?", r"68\\% and 95\\% of the posterior", r"68\\% interval", r"below 10~mas", r"\$?(\d+(\.\d)?<)?[Gr]\$? ?([<>]|between) ?\d+(\.\d)?( and \d+(\.\d)?)?", r"(\})?[<>]\d(\.\d)?\$",
     rf"([Ff]rom |[Ww]ith |up to |with more than about |fewer than |[Bb]y |of |for )?\d+ (to \d+ )?(or more )?{STARS}", r"(from|with) \d+ to \d+", r"[Bb]y 20 it is", r"with 20[.,]", r"and 40 are better", r"up to 40", r"with 40 exposures", r"twenty",
-    r"Rubin's visits are about 30~s long",
+    r"Rubin's visits last about 30~s", r"Data Preview~2", r"4~m telescope", r"R\.A\.~\$345\^\\circ\$, decl\.~\$0\^\\circ\$", r"clean to \$r=[\d.]+\$",
     # the tests with hidden motions: numbers of Gaia stars and of occasions, and the priors that define the treatments
     r"([Ff]rom|or|by|and|to|[Ww]ith|takes|but|about|of|are) (40|20|17|10)( Gaia stars| occasions| images| stars)?\b", r"\$0(\.5)?\\pm\d+\$", r"100 times the covariance", r"(90|1)\\% of the images", r"68\\% (bands|region)", r"the model at \d\.\d",
     r"step \(\d\)", r"\\sqrt\{[13]/N\}", r"It should be 1,", r"0\\farcs7",
