@@ -273,6 +273,7 @@ def sensitivity(ours):
             r = [v["ratio"] for v in q["ours"][k].values()]
             worse = [100 * (q["ours"][k][n]["rms"] / base[n]["rms"] - 1) for n in base]
             put(f"Kernel{w}Min", min(r)), put(f"Kernel{w}Max", max(r)), put(f"Kernel{w}Worse", max(worse), "{:.0f}"), put(f"Kernel{w}Agree", up(max(abs(v) for v in worse)), "{:.0f}")
+            put(f"Kernel{w}Few", up(max(abs(v) for v, n in zip(worse, base, strict=True) if int(n) <= 5)), "{:.0f}")
     for shape, w in (("M32", "Smooth"), ("exp", "Rough")):
         for m, k in (("fit_then_gp chosen", "Chosen"), ("fit_then_gp tuned", "Tuned")):
             r = q[f"rival {shape}"].get(m)
@@ -552,6 +553,8 @@ def short_exposures():
     put("ShortVariance", h["variance"], lambda v: f"{10 * round(v / 10):d}")
     for band, q in load("short/refraction")["bands"].items():  # the strength of the refraction in each band, relative to the prediction
         put(f"ShortAir{band.upper()}", q["slope"]), put(f"ShortAir{band.upper()}Err", q["slope_se"])
+    k = load("short/kernels")  # by how much a curl-free kernel describes the known stars better, in summed log density
+    put("ShortKernelGain", k["gain"], count), put("ShortKernelGainErr", k["gain_se"], "{:.0f}")
     r = load("decam/rings")
     for f, w in (("E1", ""), ("short", "Short")):
         put(f"Rings{w}Rms", r[f]["rms"], "{:.0f}"), put(f"Rings{w}Largest", r[f]["largest"], "{:.0f}"), put(f"Rings{w}Predicted", 100 * r[f]["predicted"] / r[f]["own"], "{:.0f}")

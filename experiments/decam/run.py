@@ -23,6 +23,7 @@ experiments/results/short/.
   python experiments/decam/run.py few loose    the few-star test of experiments/fewstar.py, on this telescope
   python experiments/decam/run.py width        the same with one common width for all linear plate terms
   python experiments/decam/run.py color        four ways to treat color, band by band
+  python experiments/decam/run.py kernels      which kernel describes the distortion better: for the short exposures
 """
 
 import json
@@ -417,6 +418,35 @@ def refraction_test(min_exposures=60, clip=4.0):
     record.save(f"{RESULTS}/refraction", dict(bands=out, without_optics=alone, zenith_east=[z[:, 0].min(), z[:, 0].max()], zenith_north=[z[:, 1].min(), z[:, 1].max()], extra_sd=inst.hyper.extra_sd[0], exposures=len(X), tilt=dict(error=np.delete(TILT, TILT_ZERO), zero=TILT[TILT_ZERO], shift=tilt, se=np.sqrt(np.diag(inst.cov)[at]), same=same)), [DATA / "stack.pkl"], dict(SETTINGS, min_exposures=min_exposures, clip=clip))
 
 
+def _density(args):
+    """Every star of an exposure given all others: log density of its position, chi2, and squared error (mas^2), both axes together."""
+    im, inst = args
+    r, _, C = inst.tie(im).leave_one_out()
+    q = np.einsum("ni,nij,nj->n", r, np.linalg.inv(C), r)
+    good = -0.5 * (q + np.log(np.linalg.det(C)))
+    bad = -0.5 * ((r**2).sum(1) / 0.1**2 + 4 * np.log(0.1))  # a wide alternative, so that blunders do not decide
+    return np.c_[np.logaddexp(np.log(0.97) + good, np.log(0.03) + bad), q, 1e6 * (r**2).sum(1)]
+
+
+def kernels():
+    """Is the distortion better described by the kernel of E1 or by a curl-free one? The known Gaia stars, each predicted from the others in its exposure, with
+    everything learned anew for either kernel. Nothing is said about the withheld stars."""
+    X, out, density = known_images(load(corrected=False)), {}, {}
+    night = np.unique([x["group"] for x in X], return_inverse=True)[1]
+    for family in ("matern32", "curlfree"):
+        inst = learn_instrument(X, Shared("bands"), replace(START, family=family))
+        with Pool(WORKERS) as p:
+            R = p.map(_density, [(x, inst) for x in X], chunksize=16)
+        a, density[family] = np.concatenate(R), np.bincount(night, [r[:, 0].sum() for r in R])
+        ok = a[:, 1] < 25
+        out[family] = dict(density=density[family].sum(), rms=np.sqrt(a[ok, 2].mean() / 2), ratio=np.sqrt(a[ok, 1].mean() / 2), amp=inst.hyper.amp, scale=inst.hyper.scale)
+        print(family, out[family], flush=True)
+    gain = density["curlfree"] - density["matern32"]
+    out |= dict(gain=gain.sum(), gain_se=gain.std() * len(gain) ** 0.5, nights=len(gain), exposures=len(X), positions=len(a))
+    print(f"log density with the curl-free kernel, minus that with the other: {out['gain']:.0f} ± {out['gain_se']:.0f}")
+    record.save(f"{RESULTS}/kernels", out, [DATA / "stack.pkl"], SETTINGS)
+
+
 def learn_hyper():
     d, t0, out = load(corrected=False), time.time(), {}
     inst = learn_instrument(known_images(d), Shared("bands"))
@@ -652,6 +682,6 @@ def single():
 
 
 if __name__ == "__main__":
-    steps = dict(first=first, prepare=prepare, refraction=refraction_test, learn=learn_hyper, solve=solve, few=few, loose=loose, width=width, single=single, color=color, report=stored_report)
+    steps = dict(first=first, prepare=prepare, refraction=refraction_test, learn=learn_hyper, solve=solve, few=few, loose=loose, width=width, single=single, color=color, kernels=kernels, report=stored_report)
     for step in sys.argv[1:]:
         steps[step]()

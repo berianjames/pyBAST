@@ -47,7 +47,7 @@ for part in "$@"; do
       WORKERS=$W $py experiments/decam/run.py refraction learn solve single few loose width color
       WORKERS=$W $py experiments/decam/whole.py turns known simulated quasars
       WORKERS=$W $py experiments/decam/hidden.py pairs epochs population
-      FIELD=short WORKERS=$W $py experiments/decam/run.py prepare refraction learn solve single
+      FIELD=short WORKERS=$W $py experiments/decam/run.py prepare refraction learn solve single kernels
       FIELD=short WORKERS=$W $py experiments/decam/whole.py turns known simulated quasars ;;
     images)
       # the public images: about 3 GB. First the figure with a star and a quasar, then the eight fields, then the brown dwarfs

@@ -17,7 +17,7 @@ NAME = os.environ.get("FIELD", "E1")
 _FIELDS = {
     # data: folder under data/; results: folder under experiments/results/; gaia: prefix of the files in data/gaia/; box: ra_min, ra_max, dec_min, dec_max
     # (deg) of the stars; exptime: s; faintest: limit in DES r of stars that are not in Gaia; turbulence: first guess of its size (arcsec); family: kernel of
-    # the distortion. In short exposures turbulence dominates, and a curl-free kernel describes the known stars far better (log density +2003 +- 103)
+    # the distortion. In short exposures turbulence dominates, and a curl-free kernel describes the known stars far better (``run.py kernels``)
     "E1": dict(data="decam4", results="decam", gaia="decam", box=(7.655, 8.095, -43.175, -42.840), exptime=(59, 301), faintest=23.75, turbulence=0.006, family="matern32"),
     "short": dict(data="short", results="short", gaia="short", box=(344.841, 345.163, -0.1665, 0.1685), exptime=(14, 31), faintest=22.75, turbulence=0.018, family="curlfree"),
 }
