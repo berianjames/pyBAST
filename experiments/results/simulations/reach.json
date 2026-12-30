@@ -1,7 +1,7 @@
 {
  "made": {
   "command": "python experiments/simulations/run.py reach",
-  "commit": "26112a2deb1e",
+  "commit": "33d5da23a9a2",
   "clean": true,
   "versions": {
    "python": "3.12.15",
@@ -13,15 +13,10 @@
     "inner": 500.0,
     "outer": 1500.0
    },
-   "rubin": {
-    "inner": 600.0,
-    "outer": 3000.0
-   },
    "kernel_scale": 300.0
   },
   "inputs": {}
  },
  "kernel": 6.196666666666667,
- "screen": 4.567744511561878,
- "rubin": 6.344594120275556
+ "screen": 4.567744511561878
 }
