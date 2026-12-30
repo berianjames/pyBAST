@@ -14,6 +14,8 @@ MADE = {  # first match wins
     "sdss/raw/**/*": "experiments/sdss/fetch.py: reply of the SDSS Stripe 82 database", "sdss/*.parquet": "experiments/sdss/fetch.py", "sdss/*.json": "experiments/sdss/fetch.py, check.py",
     "decam4/raw/**/*": "experiments/decam/fetch.py: reply of Astro Data Lab", "decam4/neighbors.parquet": "experiments/decam/isolate.py", "decam4/*.parquet": "experiments/decam/fetch.py", "decam4/*.json*": "experiments/decam/fetch.py, check.py",
     "short/raw/**/*": "experiments/decam/fetch.py: reply of Astro Data Lab", "short/neighbors.parquet": "experiments/decam/isolate.py", "short/*.parquet": "experiments/decam/fetch.py", "short/*.json*": "experiments/decam/fetch.py, check.py",
+    "zoom/*.fits.fz": "experiments/decam/zoom_fetch.py or experiments/benchmark/decam.py: single detectors of DECam images from NOIRLab's archive", "zoom/*.csv": "the same: lists of the exposures", "zoom/*.parquet": "experiments/decam/zoom.py", "pixels/*.parquet": "experiments/decam/pixels.py",
+    "benchmark/raw/stars/*": "experiments/benchmark/fetch.py: from the object lists in the Data Archive Server of SDSS", "benchmark/raw/source_*": "experiments/benchmark/fetch.py: reply of the SDSS Stripe 82 database", "benchmark/ultracool/*.csv": "the UltracoolSheet 2.1.0, doi:10.5281/zenodo.15802304",
     "rings.npz": "experiments/decam/rings.py", "rubin/visits.parquet": "experiments/rubin/schedule.py: from the official schedule of Rubin",
     "stripe82/*.parquet": "experiments/stripe82/fetch.py, run.py, unseal.py (frozen; Gaia DR3)",
 }

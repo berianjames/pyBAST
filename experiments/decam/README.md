@@ -256,3 +256,18 @@ The field rises in August and sets in January, so anything that grows with hour 
 ## If better centroids are needed
 
 The images would allow windowed or PSF-fitted centroids, which should lower the uncorrelated scatter and remove the brightness-dependent shift. Not started. At about 10 MB per CCD (an assumed figure, not checked), both CCDs of all 857 exposures come to about 17 GB; 100 exposures come to about 2 GB, the limit for a data set. Weight and mask images would add to that.
+
+## From the images
+
+Three scripts start from public DECam images in NOIRLab's archive instead of a catalog. `zoom_fetch.py` downloads one detector of many exposures. No login is needed.
+
+`zoom.py` shows what registration changes in a stack. On detector 11 of field E1, in g, there is a red dwarf that moves by 0.32 arcsec per year and a quasar that does not. The 65 exposures from 2013 to 2025 are registered with stars taken to be at rest, with affine ties to DR4, and with our model. The star is followed with a fit to all images at once.
+
+`pixels.py` measures every isolated object on detector 28 of the eight shallow supernova fields, in i, on up to four nights a year: Gaia stars, fainter stars, quasars, and about 350 galaxies in each field. Stars and galaxies are told apart by their size in the stack, where stars scatter by about 1%. It then compares what holds the frame: Gaia stars, all stars and quasars, or galaxies at rest.
+
+- `measure` finds the objects in the stack and measures them in each image, in a Gaussian window.
+- `learn` finds the statistics of the distortion and the noise of each object, and saves the equations of the images.
+- `solve` gives the motions of the withheld Gaia stars for each choice. Run `learn` for all fields first: errors of the detector imitate small motions while the pointing drifts over the years, and their size is learned from the Gaia stars of all fields together that are not withheld.
+- `pool` puts the fields together.
+
+The windowed centroids do not shift with brightness as those of the catalog do: galaxies and faint stars have no spurious parallax.

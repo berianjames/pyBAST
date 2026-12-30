@@ -582,7 +582,7 @@ def zoom():
         put(f"ZoomQuasar{w}Up", 100 * d["quasar"][k]["up"], "{:.0f}"), put(f"ZoomQuasar{w}Down", 100 * d["quasar"][k]["down"], "{:.0f}")
     s = d["halves"]["shift"]["rest"]
     put("ZoomRestDrift", root(s["ra"]["median"] ** 2 + s["dec"]["median"] ** 2), "{:.0f}")
-    put("ZoomStillN", d["still"], count), put("ZoomShiftN", d["halves"]["objects"], count), put("ZoomStillLoss", 100 * (1 - d["relative"]["rest"]["median"]), "{:.1f}"), put("ZoomStillLossErr", 100 * d["relative"]["rest"]["se"], "{:.1f}")
+    put("ZoomStillN", d["still"], count), put("ZoomShiftN", d["halves"]["objects"], count), put("ZoomGalaxiesN", d["halves"]["objects"] - 1, count), put("ZoomStillLoss", 100 * (1 - d["relative"]["rest"]["median"]), "{:.1f}"), put("ZoomStillLossErr", 100 * d["relative"]["rest"]["se"], "{:.1f}")
     put("ZoomHalfYears", d["halves"]["years"], "{:.0f}"), text("ZoomEarlyEnd", str(int(d["halves"]["until"])), d["halves"]["until"]), text("ZoomLateStart", str(int(d["halves"]["since"])), d["halves"]["since"]), put("ZoomEarlyN", d["halves"]["early"], count), put("ZoomLateN", d["halves"]["late"], count)
     p = load("zoom/images")
     put("ZoomWide", 2 * p["half"], "{:.0f}"), put("ZoomTrialMax", p["search"]["trial"][-1], "{:.0f}")
@@ -609,6 +609,9 @@ def image_fields():
             n = {"0": "Zero", "5": "Five", "20": "Twenty", "all": "Every"}[K]
             put(f"Pix{w}Rms{n}", v["rms"]), put(f"Pix{w}Rms{n}Se", v["rms_se"]), put(f"Pix{w}Ratio{n}", v["ratio"]), put(f"Pix{w}Ratio{n}Se", v["ratio_se"])
     put("PixBothRatioZeroExcess", 100 * abs(d["table"]["stars and galaxies"]["0"]["ratio"] - 1), "{:.0f}")
+    for N, v in d["table"]["galaxies in part"].items():
+        n = {"10": "Ten", "30": "Thirty", "100": "Hundred"}[N]
+        put(f"PixSomeRms{n}", v["rms"]), put(f"PixSomeRms{n}Se", v["rms_se"]), put(f"PixSomeRatio{n}", v["ratio"]), put(f"PixSomeRatio{n}Se", v["ratio_se"])
     e = d["table"]["all stars"]["0"]["each"]
     put("PixStarsRatioZeroMin", min(v[1] for v in e.values()), "{:.1f}"), put("PixStarsRatioZeroMax", max(v[1] for v in e.values()), "{:.1f}")
     for k, w in (("faint", "Faint"), ("galaxies", "Galaxy")):

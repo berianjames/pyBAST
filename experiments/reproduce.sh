@@ -48,6 +48,13 @@ for part in "$@"; do
       WORKERS=$W $py experiments/decam/hidden.py pairs epochs population
       FIELD=short WORKERS=$W $py experiments/decam/run.py prepare refraction learn solve single
       FIELD=short WORKERS=$W $py experiments/decam/whole.py turns known simulated quasars ;;
+    images)
+      # the public images: about 3 GB. First the figure with a star and a quasar, then the eight fields, then the brown dwarfs
+      $py experiments/decam/zoom_fetch.py E1 11 g 5 && $py experiments/decam/zoom.py measure tie stack
+      for f in E1 X2 S1 C1 E2 X1 S2 C2; do $py experiments/decam/zoom_fetch.py $f 28 i 4 && $py experiments/gaia/chromatic.py $f; FIELD=$f WORKERS=$W $py experiments/decam/pixels.py measure learn; done
+      for f in E1 X2 S1 C1 E2 X1 S2 C2; do FIELD=$f WORKERS=$W $py experiments/decam/pixels.py solve; done
+      $py experiments/decam/pixels.py pool
+      $py experiments/benchmark/fetch.py && WORKERS=$W $py experiments/benchmark/decam.py fetch solve && WORKERS=$W $py experiments/benchmark/run.py prepare solve score ;;
     simulations)
       $py experiments/simulations/run.py reach
       WORKERS=$W $py experiments/simulations/run.py

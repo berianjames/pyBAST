@@ -56,8 +56,9 @@ POINT, WIDE_OBJECT = (0.94, 1.06), 1.15  # size relative to that of a star: poin
 COLOR, AIR = (4.0, 3.0), 10.0  # mas at tan z = 1: scatter of the refraction of faint stars and of galaxies about their mean; prior on that mean
 TEST = 19.5  # G: every other Gaia star brighter than this is withheld from everything
 KS, DRAWS, STEPS, BURN = (0, 5, 20, "all"), 6, 320, 200
+FEWER = 10, 30, 100  # galaxies known to be at rest, while the others may move
 FREE, REST = np.diag(np.square([300.0, 300.0, 10.0, 1e3, 1e3])), np.diag(np.square([300.0, 300.0, *AT_REST]))
-SETTINGS = dict(ccd=CCD, band=BAND, bright=BRIGHT, faint=FAINT, deep=DEEP, seen=SEEN, share=SHARE, point=POINT, wide=WIDE_OBJECT, test=TEST, draws=DRAWS, steps=STEPS, burn=BURN, color_faint=COLOR[0], color_galaxy=COLOR[1], air=AIR)
+SETTINGS = dict(ccd=CCD, band=BAND, bright=BRIGHT, faint=FAINT, deep=DEEP, seen=SEEN, share=SHARE, point=POINT, wide=WIDE_OBJECT, test=TEST, draws=DRAWS, steps=STEPS, burn=BURN, color_faint=COLOR[0], color_galaxy=COLOR[1], air=AIR, fewer=FEWER)
 
 
 def center():
@@ -381,26 +382,30 @@ def loosened(cov, s):
     return cov
 
 
-HOLDS = "Gaia stars", "all stars", "stars and galaxies", "galaxies"
+HOLDS, SOME = ("Gaia stars", "all stars", "stars and galaxies", "galaxies"), "galaxies in part"
 
 
 def _solve(a):
-    """The motions of the withheld stars, if K Gaia stars have a known motion and the frame is held by these objects."""
+    """The motions of the withheld stars, if K Gaia stars have a known motion and the frame is held by these objects. For galaxies in part, K is the number
+    of galaxies that are known to be at rest, and no star has a known motion."""
     how, K, seed, extra = a
     d, q, Q, _ = kept()
     kind, n = d["t"].kind.to_numpy(), len(d["t"])
     every = np.flatnonzero(d["known"] & ~d["test"] & (d["G"] < FAINT))
-    known = np.zeros(n, bool)
-    known[every if K == "all" else np.random.default_rng([K, seed]).permutation(every)[:K]] = True
+    known, still = np.zeros(n, bool), (kind == "galaxy") | (kind == "quasar")
+    if how == SOME:
+        still[np.random.default_rng([K, seed]).permutation(np.flatnonzero(kind == "galaxy"))[K:]] = False
+    else:
+        known[every if K == "all" else np.random.default_rng([K, seed]).permutation(every)[:K]] = True
     if how == "Gaia stars":
         members = known | d["test"]
         eq = equations(d, q, members).reduced()
     else:
-        members, eq = Q[how]
+        members, eq = Q["stars and galaxies" if how == SOME else how]
     mean, cov = np.where(known[:, None], d["motion"], 0.0), np.where(known[:, None, None], d["cov"], FREE)
-    cov[(kind == "galaxy") | (kind == "quasar")] = REST
+    cov[still] = REST
     mean, cov, i = mean[members], loosened(cov[members], extra), np.flatnonzero(members)
-    if how in ("all stars", "stars and galaxies"):
+    if how in ("all stars", "stars and galaxies", SOME):
         drawn = ((kind == "gaia") & ~known | (kind == "faint"))[members]
         mag = d["t"].mag.to_numpy()[members]
         k = np.flatnonzero(known[members])
@@ -457,7 +462,7 @@ def solve():
     counts = {k: int((kind == k).sum()) for k in ("gaia", "faint", "galaxy", "quasar")}
     s, s_error, n, stars = imitated()
     print(f"{FIELD}: motions that errors of the detector imitate: {s:.2f} ± {s_error:.2f} mas/yr per axis, from {stars} stars in {n} fields")
-    jobs = [("galaxies", 0, 0)] + [(how, K, s) for how in HOLDS[:3] for K in KS for s in range(1 if K in (0, "all") else DRAWS) if not (how == "Gaia stars" and K == 0) and not (how == "all stars" and K == 0 and counts["quasar"] == 0)]
+    jobs = [("galaxies", 0, 0)] + [(SOME, k, s) for k in FEWER for s in range(DRAWS)] + [(how, K, s) for how in HOLDS[:3] for K in KS for s in range(1 if K in (0, "all") else DRAWS) if not (how == "Gaia stars" and K == 0) and not (how == "all stars" and K == 0 and counts["quasar"] == 0)]
     with Pool(WORKERS) as p:
         R = p.map(_solve, [(*j, s) for j in jobs], chunksize=1)
     T = pd.DataFrame([x for r in R for x in r], columns=["how", "K", "seed", "star", "east", "north", "c00", "c01", "c11"])
