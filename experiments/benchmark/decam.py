@@ -35,6 +35,7 @@ from pybast import Hyper, Tie, fit_hyper, geometry, refraction
 LAYOUT = {int(k): v for k, v in json.loads(Path(__file__).with_name("decam_layout.json").read_text()).items()}
 BAND, PER_YEAR, MARGIN, SHORTEST = "z", 5, (0.140, 0.066), 60.0  # half the size of a detector less a border, in degrees along RA and Dec
 WORKERS, SCALE, INF = 8, 0.263, float("inf")
+LEAST = 4  # images of a source
 
 
 def short(name):
@@ -150,7 +151,7 @@ def solve():
     out = {}
     for q in t.itertuples(index=False):
         k = [j for j, v in enumerate(V) if v["name"] == q.name]
-        if len(k) < 5:
+        if len(k) < LEAST:
             print(q.name, len(k), "images")
             continue
         mjd = np.array([V[j]["mjd"] for j in k])

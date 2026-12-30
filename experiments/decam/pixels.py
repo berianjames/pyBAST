@@ -455,8 +455,8 @@ def solve():
     d, q, _, eq = kept()
     kind, h, N, size = d["t"].kind.to_numpy(), q["h"], q["noise"], q["size"]
     counts = {k: int((kind == k).sum()) for k in ("gaia", "faint", "galaxy", "quasar")}
-    s, e, n, stars = imitated()
-    print(f"{FIELD}: motions that errors of the detector imitate: {s:.2f} ± {e:.2f} mas/yr per axis, from {stars} stars in {n} fields")
+    s, s_error, n, stars = imitated()
+    print(f"{FIELD}: motions that errors of the detector imitate: {s:.2f} ± {s_error:.2f} mas/yr per axis, from {stars} stars in {n} fields")
     jobs = [("galaxies", 0, 0)] + [(how, K, s) for how in HOLDS[:3] for K in KS for s in range(1 if K in (0, "all") else DRAWS) if not (how == "Gaia stars" and K == 0) and not (how == "all stars" and K == 0 and counts["quasar"] == 0)]
     with Pool(WORKERS) as p:
         R = p.map(_solve, [(*j, s) for j in jobs], chunksize=1)
@@ -479,7 +479,7 @@ def solve():
     rest = dict(galaxies=int(k.sum()), moving=int((~good).sum()), mean=(w * v[good][:, 3:]).sum(0) / w.sum(0), scatter=w.sum(0) ** -0.5, ratio=float(np.sqrt(np.mean((v[good][:, 3:] / e[good][:, 3:]) ** 2))), error=float(np.median(e[:, 3:])),
                 parallax=float(np.average(v[good][:, 2], weights=1 / e[good][:, 2] ** 2)), parallax_error=float((1 / e[good][:, 2] ** 2).sum() ** -0.5))
     np.savez_compressed(DATA / f"{FIELD}_galaxies.npz", par=v, err=e, mag=d["t"].mag[k], size=d["t"]["size"][k])
-    out = dict(field=FIELD, images=len(d["ex"]), first=float(2000 + (d["ex"][0]["mjd"] - 51544.5) / 365.25), last=float(2000 + (d["ex"][-1]["mjd"] - 51544.5) / 365.25), objects=counts, withheld=int(d["test"].sum()), distortion=dict(amp=h.amp, scale=h.scale, jitter=h.jitter, err_scale=h.err_scale), common=N.frac, noise=size, imitated=dict(motion=s, error=e, stars=stars, fields=n), at_rest=rest, faint=faint, air=dict(galaxies=[air[0], Vair[0, 0] ** 0.5], faint=[air[1], Vair[1, 1] ** 0.5]), table=score(T))
+    out = dict(field=FIELD, images=len(d["ex"]), first=float(2000 + (d["ex"][0]["mjd"] - 51544.5) / 365.25), last=float(2000 + (d["ex"][-1]["mjd"] - 51544.5) / 365.25), objects=counts, withheld=int(d["test"].sum()), distortion=dict(amp=h.amp, scale=h.scale, jitter=h.jitter, err_scale=h.err_scale), common=N.frac, noise=size, imitated=dict(motion=s, error=s_error, stars=stars, fields=n), at_rest=rest, faint=faint, air=dict(galaxies=[air[0], Vair[0, 0] ** 0.5], faint=[air[1], Vair[1, 1] ** 0.5]), table=score(T))
     print(f"galaxies with a free motion: {rest['mean'][0]:+.3f} ± {rest['scatter'][0]:.3f}, {rest['mean'][1]:+.3f} ± {rest['scatter'][1]:.3f} mas/yr on average, error ratio {rest['ratio']:.2f}, {rest['moving']} of {rest['galaxies']} move by more than five times the error; parallax {rest['parallax']:+.2f} ± {rest['parallax_error']:.2f} mas")
     print(f"faint stars: parallax {faint['parallax']:+.2f} ± {faint['parallax_error']:.2f} mas, motions to {faint['motion_error']:.2f} mas/yr; refraction against an average Gaia star, mas at tan z = 1: galaxies {air[0]:+.1f} ± {Vair[0, 0] ** 0.5:.1f}, faint stars {air[1]:+.1f} ± {Vair[1, 1] ** 0.5:.1f}")
     for how, v in out["table"].items():

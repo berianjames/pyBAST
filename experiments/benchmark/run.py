@@ -4,10 +4,12 @@
 Lang et al. fitted a moving point source to all images of Stripe 82 at once, for 19 very red sources that a single image hardly shows. They took the
 registration of the images from the survey, which they found to drift by about 10 mas/yr and did not correct. Here the positions of the same sources in the
 single z-band images are tied to Gaia DR4 by the stars around them, by three routes: the survey's own calibration, affine ties, and our model. What is
-right is known from later surveys for 15 of the 19 (the compilation of Best et al., the UltracoolSheet), which are not used in the fits.
+right is known from DECam images of later years (decam.py), and for 15 of the 19 from other surveys (the compilation of Best et al., the UltracoolSheet).
+Neither is used in the fits.
 
   python experiments/benchmark/fetch.py                     the SDSS positions
   python experiments/gaia/dr4.py sources lang00 ... lang18  the Gaia stars
+  python experiments/benchmark/decam.py fetch solve         the motions from later images
   python experiments/benchmark/run.py prepare solve score   results/benchmark/motions.json
 """
 
@@ -152,31 +154,58 @@ def solve():
         print(name, f"Lang {1e3 * q.pmra:+.0f} ± {1e3 * q.pmra_err:.0f}, {1e3 * q.pmdec:+.0f} ± {1e3 * q.pmdec_err:.0f};", "; ".join(f"{s} {w} {v[s][w]['motion'][0]:+.1f} ± {v[s][w]['cov'][1, 1] ** 0.5:.1f}, {v[s][w]['motion'][1]:+.1f} ± {v[s][w]['cov'][2, 2] ** 0.5:.1f} ({v[s][w]['images']})" for s in v for w in ("survey", "ours")))
 
 
+def in_dr4(i, q):
+    """What Gaia DR4 says about a source itself, if it is there: within an arcsecond of where its motion puts it."""
+    g = pd.read_parquet(GAIA / f"lang{i:02d}_sources.parquet")
+    g = g[g.pmra_error.notna()]
+    yr = float(g.ref_epoch.iloc[0]) - (2000 + (EPOCH - 51544.5) / 365.25)
+    d = geometry.project(g.ra.to_numpy(), g.dec.to_numpy(), q.ra, q.dec) - np.array([q.pmra, q.pmdec]) * yr
+    k = int(np.argmin(np.hypot(*d.T)))
+    if np.hypot(*d[k]) > 1.0:
+        return None
+    s = g.iloc[k]
+    return dict(motion=[s.pmra, s.pmdec], errors=[s.pmra_error, s.pmdec_error], parallax=s.parallax, parallax_error=s.parallax_error, G=s.phot_g_mean_mag)
+
+
 def score():
-    """Against the motions that later surveys found, which have errors of their own."""
+    """Against motions that owe nothing to these images: those from DECam images of later years (decam.py), and those that other surveys have published."""
     D = pickle.load(open(DATA / "fits.pkl", "rb"))["fits"]
-    t, lit = fetch.sources().set_index("name"), pd.read_csv(LITERATURE, sep="\t", comment="#").set_index("name")
-    known = [n for n in lit.index if n in D and "coadd" in D[n]]
-    true = lit.loc[known, ["pmra", "pmdec"]].to_numpy()
-    et = lit.loc[known, ["pmra_err", "pmdec_err"]].to_numpy()
+    t = fetch.sources().set_index("name")
+    lit = pd.read_csv(LITERATURE, sep="\t", comment="#").set_index("name")
+    later = {n: v for n, v in record.load("benchmark/decam")["sources"].items()}
+    truths = {"decam": {n: (np.array(v["motion"], float), np.array(v["errors"], float)[1:]) for n, v in later.items()},
+              "literature": {n: (lit.loc[n, ["pmra", "pmdec"]].to_numpy(float), lit.loc[n, ["pmra_err", "pmdec_err"]].to_numpy(float)) for n in lit.index}}
+    out = {}
+    for truth, T in truths.items():
+        names = [n for n in t.index if n in T and n in D and "coadd" in D[n]]
+        true, et = np.array([T[n][0] for n in names]), np.array([T[n][1] for n in names])
 
-    def against(x, e):
-        d, s = x - true, np.hypot(e, et)
-        return dict(rms=float(np.sqrt(np.mean(d**2))), median=float(1.4826 * np.median(np.abs(d))), ratio=float(np.sqrt(np.mean((d / s) ** 2))), offset=[float(np.average(d[:, a], weights=1 / s[:, a] ** 2)) for a in (0, 1)],
-                    offset_se=[float(1 / np.sqrt((1 / s[:, a] ** 2).sum())) for a in (0, 1)], error=float(np.median(e)), d=d, s=s)
+        def against(x, e, true=true, et=et):
+            d, s = x - true, np.hypot(e, et)
+            w = 1 / s**2
+            return dict(rms=float(np.sqrt(np.mean(d**2))), robust=float(1.4826 * np.median(np.abs(d))), ratio=float(np.sqrt(np.mean((d / s) ** 2))), offset=(w * d).sum(0) / w.sum(0), offset_se=w.sum(0) ** -0.5, error=float(np.median(e)))
 
-    out = dict(objects=len(known), names=known, truth=dict(motion=true, error=et), lang=against(1e3 * t.loc[known, ["pmra", "pmdec"]].to_numpy(), 1e3 * t.loc[known, ["pmra_err", "pmdec_err"]].to_numpy()))
-    for span in ("coadd", "all"):
-        for w in WAYS:
-            x = np.array([D[n][span][w]["motion"] for n in known])
-            e = np.array([np.sqrt(np.diag(D[n][span][w]["cov"]))[1:] for n in known])
-            out[f"{w}, {span}"] = against(x, e)
-    everything = {n: {s: {w: dict(parallax=v[s][w]["parallax"], motion=v[s][w]["motion"], errors=np.sqrt(np.diag(v[s][w]["cov"])), images=v[s][w]["images"]) for w in WAYS} for s in v} for n, v in D.items()}
-    print(f"{len(known)} sources with a later motion, {2 * len(known)} components, mas/yr")
-    for k, v in out.items():
-        if isinstance(v, dict) and "rms" in v:
-            print(f"  {k:16s} own error {v['error']:5.1f}   rms {v['rms']:5.1f}   from the median {v['median']:5.1f}   error ratio {v['ratio']:.2f}   mean offset {v['offset'][0]:+.1f} ± {v['offset_se'][0]:.1f}, {v['offset'][1]:+.1f} ± {v['offset_se'][1]:.1f}")
-    record.save("benchmark/motions", dict(score=out, sources=everything), [DATA / "frames.pkl", LITERATURE, fetch.TABLE], dict(coadd=COADD, min_stars=MIN_STARS))
+        o = dict(objects=len(names), names=names, error=float(np.median(et)), lang=against(1e3 * t.loc[names, ["pmra", "pmdec"]].to_numpy(), 1e3 * t.loc[names, ["pmra_err", "pmdec_err"]].to_numpy()))
+        for span in ("coadd", "all"):
+            for w in WAYS:
+                o[f"{w}, {span}"] = against(np.array([D[n][span][w]["motion"] for n in names]), np.array([np.sqrt(np.diag(D[n][span][w]["cov"]))[1:] for n in names]))
+        out[truth] = o
+        print(f"{len(names)} sources with a motion from {truth}, known to {o['error']:.1f} mas/yr (median)")
+        for k, v in o.items():
+            if isinstance(v, dict):
+                print(f"  {k:16s} own error {v['error']:5.1f}   rms {v['rms']:5.1f}   from the median {v['robust']:5.1f}   error ratio {v['ratio']:.2f}   mean offset {v['offset'][0]:+.1f} ± {v['offset_se'][0]:.1f}, {v['offset'][1]:+.1f} ± {v['offset_se'][1]:.1f}")
+    F = pickle.load(open(DATA / "frames.pkl", "rb"))
+    count = {n: [v for v in F if v["name"] == n] for n in D}
+    sources = {n: dict({s: {w: dict(parallax=v[s][w]["parallax"], motion=v[s][w]["motion"], errors=np.sqrt(np.diag(v[s][w]["cov"])), images=v[s][w]["images"]) for w in WAYS} for s in v}, stars=float(np.median([len(f["p"]) for f in count[n]])), images=len(count[n]),
+                       z=float(fetch.on_track(pd.read_csv(DATA / "raw" / f"source_{n}.csv"), next(q for q in fetch.sources().itertuples(index=False) if q.name == n)).psfMag_z.median()),
+                       lang=dict(motion=1e3 * t.loc[n, ["pmra", "pmdec"]].to_numpy(float), errors=1e3 * t.loc[n, ["pmra_err", "pmdec_err"]].to_numpy(float), parallax=1e3 * float(t.parallax[n]), parallax_error=1e3 * float(t.parallax_err[n])),
+                       literature=dict(motion=truths["literature"][n][0], errors=truths["literature"][n][1], source=lit.source[n], parallax=float(lit.parallax[n]), parallax_error=float(lit.parallax_err[n])) if n in truths["literature"] else None) for n, v in D.items()}
+    for i, q in enumerate(fetch.sources().itertuples(index=False)):
+        if q.name in sources:
+            sources[q.name].update(dr4=in_dr4(i, q), decam=later.get(q.name))
+    years = [2000 + (f["mjd"] - 51544.5) / 365.25 for f in F]
+    record.save("benchmark/motions", dict(score=out, sources=sources, images=len(F), first=min(years), last=max(years), few=min(v["images"] for v in sources.values()), many=max(v["images"] for v in sources.values())),
+                [DATA / "frames.pkl", LITERATURE, fetch.TABLE, record.RESULTS / "benchmark" / "decam.json"], dict(coadd=COADD, min_stars=MIN_STARS))
 
 
 if __name__ == "__main__":

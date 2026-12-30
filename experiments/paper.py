@@ -590,6 +590,57 @@ def zoom():
     put("ZoomQuasarG", b["G"], "{:.1f}"), put("ZoomQuasarBrighter", 100 * (b["quasar"] / b["others"] - 1), "{:.0f}"), put("ZoomOthersScatter", 100 * b["scatter"], "{:.0f}")
 
 
+def image_fields():
+    """Eight deep fields measured in their images: what holds the frame, and whether the galaxies are at rest."""
+    d = load("pixels/pooled")
+    each = {f: load(f"pixels/{f}") for f in d["fields"]}
+    images = [v["images"] for v in each.values()]
+    put("PixFields", Value(len(images), images[0].src), word), put("PixImages", d["images"], count), put("PixImagesMin", min(images), count), put("PixImagesMax", max(images), count)
+    text("PixFirst", str(int(d["first"])), d["first"]), text("PixLast", str(int(d["last"])), d["last"]), put("PixYears", d["last"] - d["first"], "{:.0f}")
+    for k, n in (("gaia", "Gaia"), ("faint", "Faint"), ("galaxy", "Galaxies"), ("quasar", "Quasars")):
+        put(f"Pix{n}", d["objects"][k], count)
+    put("PixGalaxiesMin", d["galaxies"][0], count), put("PixGalaxiesMax", d["galaxies"][1], count), put("PixQuasarsMin", d["quasars"][0], word), put("PixQuasarsMax", d["quasars"][1], word)
+    put("PixWithheld", d["withheld"], count), put("PixTest", d["made"]["settings"]["test"], "{:.1f}")
+    r = d["at_rest"]
+    put("PixRestRatio", r["ratio"]), put("PixRestExtra", r["extra"]), put("PixRestError", min(v["error"][0] for v in r["each"].values())), put("PixRestRms", r["rms"]), text("PixMoving", "none" if r["moving"] == 0 else word(r["moving"]), r["moving"])
+    put("PixImitated", d["imitated"]["motion"]), put("PixImitatedErr", d["imitated"]["error"])
+    for how, w in (("Gaia stars", "Gaia"), ("all stars", "Stars"), ("stars and galaxies", "Both"), ("galaxies", "Alone")):
+        for K, v in d["table"][how].items():
+            n = {"0": "Zero", "5": "Five", "20": "Twenty", "all": "Every"}[K]
+            put(f"Pix{w}Rms{n}", v["rms"]), put(f"Pix{w}Rms{n}Se", v["rms_se"]), put(f"Pix{w}Ratio{n}", v["ratio"]), put(f"Pix{w}Ratio{n}Se", v["ratio_se"])
+    put("PixBothRatioZeroExcess", 100 * abs(d["table"]["stars and galaxies"]["0"]["ratio"] - 1), "{:.0f}")
+    e = d["table"]["all stars"]["0"]["each"]
+    put("PixStarsRatioZeroMin", min(v[1] for v in e.values()), "{:.1f}"), put("PixStarsRatioZeroMax", max(v[1] for v in e.values()), "{:.1f}")
+    for k, w in (("faint", "Faint"), ("galaxies", "Galaxy")):
+        put(f"Pix{w}Px", d["parallax"][k][0], signed(1)), put(f"Pix{w}PxErr", d["parallax"][k][1], "{:.1f}")
+
+
+def benchmark():
+    """The brown dwarfs of Lang et al. (2009): their motions, ours from the same survey, and those from later DECam images."""
+    d, c = load("benchmark/motions"), load("benchmark/decam")
+    S, s = d["sources"], d["score"]["decam"]
+    put("BenchSources", Value(len(S), d["images"].src), count), put("BenchImages", d["images"], count), put("BenchFew", d["few"], count), put("BenchMany", d["many"], count), text("BenchFirst", str(int(d["first"])), d["first"]), text("BenchLast", str(int(d["last"])), d["last"])
+    later = c["sources"].values()
+    put("BenchDecamImages", c["images"], count), text("BenchDecamFirst", str(int(min(v["first"] for v in later))), min(v["first"] for v in later)), text("BenchDecamLast", str(int(max(v["last"] for v in later))), max(v["last"] for v in later)), put("BenchDecamError", s["error"], "{:.1f}"), put("BenchKnown", s["objects"], count)
+    for k, w in (("lang", "Lang"), ("ours, all", "Ours"), ("survey, all", "Survey"), ("affine, all", "Affine"), ("ours, coadd", "Early"), ("survey, coadd", "EarlySurvey")):
+        v = s[k]
+        put(f"Bench{w}Rms", v["rms"], "{:.1f}"), put(f"Bench{w}Ratio", v["ratio"]), put(f"Bench{w}Error", v["error"], "{:.1f}")
+        for a, n in ((0, "Ra"), (1, "Dec")):
+            put(f"Bench{w}Off{n}", v["offset"][a], signed(1)), put(f"Bench{w}Off{n}Err", v["offset_se"][a], "{:.1f}")
+    q = S["J033035.23-002537.2"]
+    for w, v, e in (("True", q["dr4"]["motion"], q["dr4"]["errors"]), ("Decam", q["decam"]["motion"], q["decam"]["errors"][1:]), ("", q["all"]["ours"]["motion"], q["all"]["ours"]["errors"][1:]), ("Early", q["coadd"]["ours"]["motion"], q["coadd"]["ours"]["errors"][1:]), ("EarlySurvey", q["coadd"]["survey"]["motion"], q["coadd"]["survey"]["errors"][1:]), ("Lang", q["lang"]["motion"], q["lang"]["errors"])):
+        for a, n in ((0, "Ra"), (1, "Dec")):
+            put(f"BenchStar{w}{n}", v[a], signed(1)), put(f"BenchStar{w}{n}Err", e[a], "{:.1f}")
+    for w, v, e in (("True", q["dr4"]["parallax"], q["dr4"]["parallax_error"]), ("", q["all"]["ours"]["parallax"], q["all"]["ours"]["errors"][0]), ("Lang", q["lang"]["parallax"], q["lang"]["parallax_error"])):
+        put(f"BenchStar{w}Px", v, "{:.0f}" if w == "Lang" else "{:.1f}"), put(f"BenchStar{w}PxErr", e, "{:.0f}" if w == "Lang" else "{:.1f}")
+    rows, cell = [], lambda v, e, n: f"${float(v):+.{n}f}$ ({float(e):.{n}f})"
+    for n, v in S.items():
+        a, b, z = v["all"]["ours"], v["decam"], v["lang"]
+        name = f"J{n[1:5]}{'$-$' if n[10] == '-' else '+'}{n[11:15]}"
+        rows.append(" & ".join([name, f"{float(v['z']):.1f}", str(int(v["images"])), *(cell(z["motion"][k], z["errors"][k], 0) for k in (0, 1)), *(cell(a["motion"][k], a["errors"][k + 1], 1) for k in (0, 1)), *((cell(b["motion"][k], b["errors"][k + 1], 1) for k in (0, 1)) if b else (r"\nodata", r"\nodata"))]) + r" \\")
+    return "\n".join(rows)
+
+
 SOLVED = {"affine": "Affine", "pipeline": "Pipeline", "sequential": "Sequential", "joint": "Joint", "population": "Population"}
 
 
@@ -690,9 +741,10 @@ def everything():
     traditional(), blind()
     d = decam()
     object_rows = objects()
-    epochs(), whole(), short_exposures(), zoom(), rubin()
+    epochs(), whole(), short_exposures(), zoom(), image_fields(), rubin()
+    bench_rows = benchmark()
     put("FrozenManyExcess", max(v["ratio"] - q[MAIN][n]["ratio"] for q in [*T, s, d] for n, v in q["fit_then_gp"].items() if int(n) >= 20))
-    return {"table_fewstar.tex": few_star_table(s, d), "table_dwarfs.tex": dwarf_rows, "table_objects.tex": object_rows, "table_supernovae.tex": published()}
+    return {"table_fewstar.tex": few_star_table(s, d), "table_dwarfs.tex": dwarf_rows, "table_objects.tex": object_rows, "table_benchmark.tex": bench_rows, "table_supernovae.tex": published()}
 
 
 # --- writing and checking -------------------------------------------------------------------------------------------------------
