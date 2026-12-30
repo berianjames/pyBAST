@@ -11,6 +11,7 @@ are per coordinate and corrected for the number of fitted terms.
 """
 import json
 import os
+import sys
 from multiprocessing import Pool
 
 for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
@@ -557,6 +558,8 @@ def main():
     d, x, g = load()
     s = pd.read_parquet(OUT / "stars.parquet")
     facts(d, x, g, s)
+    if sys.argv[1:] == ["facts"]:  # enough for the paper; the short exposures have too few bright stars for the rest
+        return
     zenith(x)
     coverage(d, x, s)
     archive_map(d, x)

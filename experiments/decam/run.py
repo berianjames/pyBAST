@@ -1,7 +1,7 @@
 """A dense DECam stack against Gaia DR4: do faint stars help each other, and are the errors honest?
 
 Everything starts from pixel positions on the two CCDs that cover the field in nearly every exposure, in g, r, i and z. What all exposures
-of a CCD and band share is taken out: the cubic distortion of the optics, the shift of blue against red stars by the optics, the shift of
+of a CCD and band share is taken out: the cubic distortion of the optics, the rings of the detectors (rings.py), the shift of blue against red stars by the optics, the shift of
 faint against bright stars that comes with isophotal centroids, and the refraction by the air, whose strength for each star is known from
 its Gaia spectrum or, for stars that Gaia does not have, from its color. What differs from exposure to exposure is left to each solution: a
 free affine, a distortion field, and small further terms in color and magnitude, whose usual size is learned. Refraction grows with hour angle,
@@ -15,6 +15,7 @@ The field is E1; with FIELD=short in the environment it is one with exposures as
 experiments/results/short/.
 
   python experiments/decam/isolate.py          which stars are clean, from catalog flags
+  python experiments/decam/run.py first        the stack before the rings are known; for both fields, then rings.py
   python experiments/decam/run.py prepare
   python experiments/decam/run.py refraction   strength of the refraction in each band against the prediction
   python experiments/decam/run.py learn solve  the stack
@@ -45,10 +46,12 @@ import colors
 import fewstar
 import fields
 import record
+import rings
 from stacks import (
     EPOCH,
     WIDE,
     WORKERS,
+    _known_residuals,
     known_noise,
     learn,
     reference,
@@ -104,7 +107,8 @@ def refracted(e, K, Kerr):
     return dict(e, k=k, Sk=Sk, S=e["Sm"] + Sk, extra=np.c_[1e-3 * k, e["extra"][:, 1:]])
 
 
-def prepare(seed=3):
+def prepare(seed=3, ringed=True):
+    disks = rings.load(fields.NAME) if ringed else None
     det = pd.read_parquet(DATA / "detections.parquet")
     exp = pd.read_parquet(DATA / "exposures.parquet").set_index("exposure")
     ref = pd.read_parquet(DATA / "reference.parquet").set_index("source_id")
@@ -167,6 +171,11 @@ def prepare(seed=3):
     static = np.zeros_like(nominal)
     for g, c in cubic.items():
         static[grp == g] = P3[grp == g][:, 3:] @ np.median(c, axis=0)
+    if ringed:  # x runs along -Dec, y along +RA
+        for k in spans:
+            e = exp.loc[names[k.start]]
+            u = 1e-3 * rings.shift(np.c_[x[k], y[k]], int(e.ccd), e.band, disks)
+            static[k] -= np.c_[u[:, 1], -u[:, 0]]
     # then a free affine per exposure from the known stars, with blunders clipped
     w = 1 / np.hypot(0.02, 0.27 * det.sx.to_numpy(float))
     use = known[s] & (med.mag.to_numpy()[s] > 15.5)
@@ -219,6 +228,26 @@ def prepare(seed=3):
     print(f"{len(ids)} stars ({gaia.sum()} in Gaia, {withheld.sum()} withheld), {len(exposures)} CCD-exposures in {block.max() + 1} blocks and {season.max() + 1} seasons over {np.ptp(m) / 365.25:.1f} yr; stars per exposure median {np.median(n):.0f}, of which known {np.median(q):.0f}")
     bright = lambda which: 1e3 * np.sqrt(np.nanmean(res[which[s] & (w > 40) & (np.abs(res).max(1) < 0.1)] ** 2))
     print(f"the archive's maps are cubics to {1e3 * np.max(misfit):.2f} mas; static map peak-to-peak {np.ptp(static, 0).round(2)} arcsec; rms about it of bright known stars {bright(known):.1f} mas, withheld {bright(withheld):.1f} mas")
+
+
+def first():
+    """The stack without the rings, and what it leaves over for the Gaia stars, each tied by the others: once for the known stars, tied by known stars, for
+    use in this field, and once for all of them, for use in the other field."""
+    prepare(ringed=False)
+    d, out = load(corrected=False), []
+    inst = learn_instrument(known_images(d), Shared("bands"), rounds=1)
+    for e in d["exposures"]:
+        e["y"] = e["y"] + inst.mean(dict(e, bright=e["extra"][:, 1:], own=own_error(e)))
+    for every in (False, True):
+        known = d["gaia"] if every else d["known"]
+        prior = np.where(known[:, None, None], d["cov"], WIDE)
+        with Pool(WORKERS) as p:
+            R = p.map(_known_residuals, [(e, d["ra"], d["dec"], prior, known, inst.hyper) for e in d["exposures"]], chunksize=16)
+        for e, r in zip(d["exposures"], R, strict=True):
+            k = known[e["star"]]
+            out.append(pd.DataFrame(dict(star=r[0], ra=r[1][:, 0], dec=r[1][:, 1], var=r[2], mjd=e["mjd"], band=e["band"], ccd=e["ccd"], x=e["pix"][k, 0], y=e["pix"][k, 1], season=e["group"], block=e["block"], all=every)))
+    pd.concat(out, ignore_index=True).to_parquet(DATA / "residuals.parquet")
+    print(f"{fields.NAME}: {sum(map(len, out))} residuals")
 
 
 # --- what all exposures share ---------------------------------------------------------------------------------------------
@@ -615,6 +644,6 @@ def single():
 
 
 if __name__ == "__main__":
-    steps = dict(prepare=prepare, refraction=refraction_test, learn=learn_hyper, solve=solve, few=few, loose=loose, width=width, single=single, color=color, report=stored_report)
+    steps = dict(first=first, prepare=prepare, refraction=refraction_test, learn=learn_hyper, solve=solve, few=few, loose=loose, width=width, single=single, color=color, report=stored_report)
     for step in sys.argv[1:]:
         steps[step]()
