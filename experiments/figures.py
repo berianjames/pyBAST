@@ -2,7 +2,7 @@
 
   python experiments/figures.py [name ...]     all of them by default
     Paper I     distortion fewstar air objects dwarf posterior procedure; in its appendices sims color tracks blind
-    Paper II    brightness dense epochs fields zoom rubin
+    Paper II    brightness dense epochs fields zoom brown rubin
     not in the papers, kept beside the results: five dwarfs corner corners
 Writes PDFs to the manuscript's figures folder (PYBAST_FIGURES, default ~/MyPapers/astrometry-paper/figs).
 """
@@ -890,6 +890,27 @@ def fields():
     save(fig, "fields")
 
 
+def brown():
+    """The proper motions of the sources of Lang et al. (2009) minus those from later DECam images: as they were published, and from the single images of the
+    same survey with our registration."""
+    d = result("benchmark/motions")["sources"]
+    S = [v for v in d.values() if v.get("decam")]
+    fig, ax = plt.subplots(1, 1, figsize=(COL, 3.0), gridspec_kw=dict(left=0.16, right=0.985, top=0.985, bottom=0.14))
+    ax.axhline(0, color=GRID, lw=0.8, zorder=0), ax.axvline(0, color=GRID, lw=0.8, zorder=0)
+    lim = 62
+    for hue, mark, name, get, z in ((ORANGE, "D", "Lang et al. (2009)", lambda v: (v["lang"]["motion"], v["lang"]["errors"]), 2), (BLUE, "o", "this work", lambda v: (v["all"]["ours"]["motion"], v["all"]["ours"]["errors"][1:]), 3)):
+        x = np.array([np.subtract(get(v)[0], v["decam"]["motion"]) for v in S])
+        e = np.array([np.hypot(get(v)[1], v["decam"]["errors"][1:]) for v in S])
+        ax.errorbar(*x.T, xerr=e[:, 0], yerr=e[:, 1], fmt=mark, color=hue, ms=4.2, mec="white", mew=0.5, elinewidth=0.7, label=name, zorder=z)
+        out = np.abs(x).max(1) > lim
+        if out.any():
+            print(name, "outside the panel:", x[out].round(0).tolist())
+    ax.set_xlim(lim, -lim), ax.set_ylim(-lim, lim), ax.set_aspect("equal")
+    ax.set_xlabel("$\\Delta\\mu_{\\alpha*}$ (mas yr$^{-1}$)"), ax.set_ylabel("$\\Delta\\mu_\\delta$ (mas yr$^{-1}$)", labelpad=0)
+    ax.legend(loc="upper left", handletextpad=0.2, borderpad=0.1)
+    save(fig, "brown")
+
+
 def zoom():
     """Real images of a faint star that moves and of a quasar that does not, stacked in different ways. All panels have north up and east to the left."""
     d, r = result("zoom/images"), result("zoom/stacks")
@@ -1023,7 +1044,7 @@ def procedure():
     save(fig, "procedure")
 
 
-ALL = (distortion, fewstar, air, objects, dwarf, posterior, procedure, sims, color, tracks, blind, brightness, dense, epochs, fields, zoom, rubin, five, dwarfs, corner, corners)
+ALL = (distortion, fewstar, air, objects, dwarf, posterior, procedure, sims, color, tracks, blind, brightness, dense, epochs, fields, zoom, brown, rubin, five, dwarfs, corner, corners)
 
 if __name__ == "__main__":
     for f in ALL:

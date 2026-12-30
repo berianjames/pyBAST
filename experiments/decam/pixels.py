@@ -57,7 +57,7 @@ COLOR, AIR = (4.0, 3.0), 10.0  # mas at tan z = 1: scatter of the refraction of 
 TEST = 19.5  # G: every other Gaia star brighter than this is withheld from everything
 KS, DRAWS, STEPS, BURN = (0, 5, 20, "all"), 6, 320, 200
 FREE, REST = np.diag(np.square([300.0, 300.0, 10.0, 1e3, 1e3])), np.diag(np.square([300.0, 300.0, *AT_REST]))
-SETTINGS = dict(ccd=CCD, band=BAND, bright=BRIGHT, faint=FAINT, deep=DEEP, seen=SEEN, share=SHARE, point=POINT, wide=WIDE_OBJECT, test=TEST, draws=DRAWS, steps=STEPS, burn=BURN)
+SETTINGS = dict(ccd=CCD, band=BAND, bright=BRIGHT, faint=FAINT, deep=DEEP, seen=SEEN, share=SHARE, point=POINT, wide=WIDE_OBJECT, test=TEST, draws=DRAWS, steps=STEPS, burn=BURN, color_faint=COLOR[0], color_galaxy=COLOR[1], air=AIR)
 
 
 def center():

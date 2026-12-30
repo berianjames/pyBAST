@@ -600,7 +600,7 @@ def image_fields():
     for k, n in (("gaia", "Gaia"), ("faint", "Faint"), ("galaxy", "Galaxies"), ("quasar", "Quasars")):
         put(f"Pix{n}", d["objects"][k], count)
     put("PixGalaxiesMin", d["galaxies"][0], count), put("PixGalaxiesMax", d["galaxies"][1], count), put("PixQuasarsMin", d["quasars"][0], word), put("PixQuasarsMax", d["quasars"][1], word)
-    put("PixWithheld", d["withheld"], count), put("PixTest", d["made"]["settings"]["test"], "{:.1f}")
+    put("PixWithheld", d["withheld"], count), put("PixTest", d["made"]["settings"]["test"], "{:.1f}"), put("PixColor", d["made"]["settings"]["color_galaxy"], "{:.0f}")
     r = d["at_rest"]
     put("PixRestRatio", r["ratio"]), put("PixRestExtra", r["extra"]), put("PixRestError", min(v["error"][0] for v in r["each"].values())), put("PixRestRms", r["rms"]), text("PixMoving", "none" if r["moving"] == 0 else word(r["moving"]), r["moving"])
     put("PixImitated", d["imitated"]["motion"]), put("PixImitatedErr", d["imitated"]["error"])
@@ -627,6 +627,8 @@ def benchmark():
         put(f"Bench{w}Rms", v["rms"], "{:.1f}"), put(f"Bench{w}Ratio", v["ratio"]), put(f"Bench{w}Error", v["error"], "{:.1f}")
         for a, n in ((0, "Ra"), (1, "Dec")):
             put(f"Bench{w}Off{n}", v["offset"][a], signed(1)), put(f"Bench{w}Off{n}Err", v["offset_se"][a], "{:.1f}")
+    old, new = (sum(v[k]["ours"]["images"] for v in S.values()) for k in ("coadd", "all"))
+    put("BenchNewShare", 100 * (1 - old / new), "{:.0f}")
     q = S["J033035.23-002537.2"]
     for w, v, e in (("True", q["dr4"]["motion"], q["dr4"]["errors"]), ("Decam", q["decam"]["motion"], q["decam"]["errors"][1:]), ("", q["all"]["ours"]["motion"], q["all"]["ours"]["errors"][1:]), ("Early", q["coadd"]["ours"]["motion"], q["coadd"]["ours"]["errors"][1:]), ("EarlySurvey", q["coadd"]["survey"]["motion"], q["coadd"]["survey"]["errors"][1:]), ("Lang", q["lang"]["motion"], q["lang"]["errors"])):
         for a, n in ((0, "Ra"), (1, "Dec")):
