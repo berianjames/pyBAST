@@ -22,7 +22,7 @@ simulated positions of the Gaia stars. The solutions are
   population       the same with the stars that Gaia does not have drawn from a population that is learned in the fit
 
   python experiments/rubin/simulate.py <seed> [shared]     one stack; about two minutes on 14 cores
-  python experiments/rubin/simulate.py pool                all stacks together
+  python experiments/rubin/simulate.py pool [shared]       all stacks together
 """
 
 import json
@@ -261,5 +261,40 @@ def main(seed=1, shared=False):
                 [DATA / "visits.parquet", TURBULENCE, GAIA / "rubin_chromatic.parquet", GAIA / "short_sources.parquet"], SETTINGS)
 
 
+def pooled(shared=False):
+    """All stacks together: root mean squares over all their stars, and standard errors from the scatter between stacks."""
+    name = "stack_shared" if shared else "stack"
+    files = sorted(p for p in OUT.glob(f"{name}_*.json") if p.stem.removeprefix(f"{name}_").isdigit())
+    D = [record.load(f"rubin/{f.stem}") for f in files]
+    mean = lambda k: float(np.mean([d[k] for d in D]))
+    out = dict(stacks=len(D), shared=shared, visits=D[0]["visits"], known=mean("known"), quasars=mean("quasars"), faint=mean("faint"), stars_per_visit=mean("stars_per_visit"), known_per_visit=mean("known_per_visit"), registration={}, table={})
+    for m in D[0]["registration"]:
+        v = np.array([[d["registration"][m][k] for k in ("rms", "along", "across")] for d in D], float)
+        out["registration"][m] = dict(zip(("rms", "along", "across"), np.sqrt((v**2).mean(0)), strict=True)) | dict(rms_se=v[:, 0].std(ddof=1) / len(D) ** 0.5)
+    for g in D[0]["table"]:
+        for m in D[0]["table"][g]:
+            r = [d["table"][g][m] for d in D]
+            n, row = np.array([x["n"] for x in r], float), {}
+            for k in ("pm2", "px2", "pm_z2", "px_z2", "all_z2", "pm_quoted2", "px_quoted2"):
+                v = np.array([x[k] for x in r], float)
+                row[k.removesuffix("2").rstrip("_")] = np.sqrt((n * v).sum() / n.sum())
+                row[k.removesuffix("2").rstrip("_") + "_se"] = np.sqrt(v).std(ddof=1) / len(D) ** 0.5
+            v = np.array([x["px_slope"] for x in r], float)
+            row |= dict(px_slope=v.mean(), px_slope_rms=np.sqrt((v**2).mean()), px_slope_se=v.std(ddof=1) / len(D) ** 0.5, n=int(n.sum()))
+            for k in ("pm2", "px2"):  # relative to the joint solution of the same stack
+                v = np.sqrt([float(x[k]) / float(d["table"][g]["joint"][k]) for x, d in zip(r, D, strict=True)])
+                row[k[:2] + "_over"], row[k[:2] + "_over_se"] = v.mean(), v.std(ddof=1) / len(D) ** 0.5
+            out["table"].setdefault(g, {})[m] = row
+    print(f"{len(D)} stacks; registration of a visit at a random place (mas per axis): " + "  ".join(f"{m} {v['rms']:.1f}" for m, v in out["registration"].items()))
+    for g, row in out["table"].items():
+        print(f"r = {g}: proper motion (mas/yr), parallax (mas), ratios, all five, parallax error per mag of g-i")
+        for m, v in row.items():
+            print(f"  {m:11s} {v['pm']:6.3f}±{v['pm_se']:.3f} {v['px']:6.3f}±{v['px_se']:.3f}   {v['pm_z']:.2f} {v['px_z']:.2f} {v['all_z']:.2f}±{v['all_z_se']:.2f}   {v['px_slope']:+.2f}±{v['px_slope_se']:.2f}   over joint {v['pm_over']:.2f} {v['px_over']:.2f}")
+    record.save(f"rubin/{name}s", out, files, SETTINGS)
+
+
 if __name__ == "__main__":
-    main(int(sys.argv[1]), "shared" in sys.argv[2:])
+    if sys.argv[1] == "pool":
+        pooled("shared" in sys.argv[2:])
+    else:
+        main(int(sys.argv[1]), "shared" in sys.argv[2:])

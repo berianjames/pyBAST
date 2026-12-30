@@ -1,0 +1,51 @@
+{
+ "made": {
+  "command": "python experiments/rubin/schedule.py /private/tmp/claude-501/s/261499734104/scratchpad/rubin/opsim/baseline_v5.3.7_10yrs.db",
+  "commit": "35838966577d",
+  "clean": true,
+  "versions": {
+   "python": "3.12.15",
+   "numpy": "2.6.0",
+   "scipy": "1.18.1"
+  },
+  "settings": {
+   "radius": 1.75,
+   "sha256": "eab6b75dc1744f5788e67c279d434662d8fa77cdc0a2f183ce179e7bd9f5b3f8"
+  },
+  "inputs": {
+   "data/rubin/visits.parquet": "aabeee60c86c4d41ac54a18f8ca53978dcbce0c43c930adc3eb549d4ab52043f"
+  }
+ },
+ "url": "https://s3df.slac.stanford.edu/data/rubin/sim-data/sims_featureScheduler_runs5.3/baseline/baseline_v5.3.7_10yrs.db",
+ "name": "baseline_v5.3.7_10yrs.db",
+ "ra": 345.002,
+ "dec": 0.001,
+ "visits": 682,
+ "deep": 0,
+ "nights": 309,
+ "years": 9.951985964828303,
+ "by_band": {
+  "i": 153,
+  "r": 148,
+  "z": 142,
+  "y": 138,
+  "g": 55,
+  "u": 46
+ },
+ "pairs": 0.656957928802589,
+ "fwhm": 1.1644759080393345,
+ "airmass": {
+  "p5": 1.1601435533509274,
+  "median": 1.2248986711589847,
+  "p95": 1.894366081873651
+ },
+ "m5": {
+  "g": 24.461660188897493,
+  "i": 23.450616809594468,
+  "r": 23.927852316968213,
+  "u": 23.21387921693431,
+  "y": 21.960768259043174,
+  "z": 22.795067588501656
+ },
+ "exptime": 30.0
+}
