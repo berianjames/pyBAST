@@ -128,7 +128,7 @@ def request(url: str, **kwargs) -> str:
             time.sleep(max(0.0, _last[0] + MIN_INTERVAL - time.monotonic()))
             _last[0] = time.monotonic()
         try:
-            reply = requests.get(url, timeout=300, **kwargs)
+            reply = requests.get(url, timeout=(10, 300), **kwargs)
             if reply.status_code == 200:
                 return reply.text
             problem = f"HTTP {reply.status_code}"

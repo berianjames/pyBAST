@@ -43,8 +43,9 @@ def shift(xy, ccd, band, rings):
 
 
 def load(field):
-    """The rings to use in a field."""
+    """The rings to use in a field. The other deep fields, which fall on the same detectors, have no part in them and take those of E1."""
     z = np.load(OUT)
+    field = field if field in FOLDERS else "E1"
     return {k: z[f"{field}_{k}"] for k in ("centers", "radial", "strength")}
 
 

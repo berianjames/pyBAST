@@ -12,6 +12,7 @@ relative to a star of BP-RP = 1.5 on the main relation. The estimates are combin
   python experiments/gaia/chromatic.py published       the predicted strength in the bands of DECam against what the Dark Energy Survey measured
   python experiments/gaia/chromatic.py short           a small field inside the first one that DECam observed as well: its sources, and k in the bands of DECam
   python experiments/gaia/chromatic.py rubin           the same field in the bands of Rubin, and k against g-i in these bands
+  python experiments/gaia/chromatic.py X1              a deep field of DES with sources and spectra of its own (experiments/decam/fields.py); the relations stay the same
 """
 
 import json
@@ -26,6 +27,9 @@ from scipy.interpolate import LSQUnivariateSpline
 from pybast import refraction
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "decam"))
+import fields as decam_fields
+
 OUT = HERE.parents[1] / "data" / "gaia"
 WAVE = np.arange(340.0, 1021.0, 1.0)  # nm
 # air pressure at the observatories (hPa), from their altitudes of 2788 m, 2207 m and 2663 m
@@ -220,18 +224,19 @@ def main(part=None):
     """Relations from the stars of both fields with hardly any noise in that color; every star then gets the mean of what its two colors and its
     own spectrum say, weighted by their errors. Faint red stars have almost no blue flux, and only G-RP and the relation help them. For a ``part``
     the relations are those of the camera that sees it."""
-    B, facts, data = basis(), {}, {f: load(f) for f in FIELDS}
-    if part:
+    own = part in decam_fields.POINTINGS
+    B, facts, data = basis(), {}, {f: load(f) for f in (*FIELDS, *([part] if own else []))}
+    if part and not own:
         whole, sources = inside(part)
         sources.to_parquet(OUT / f"{part}_sources.parquet")
         print(f"{part}: {len(sources)} sources")
     for field in FIELDS if part is None else [part]:
-        seen = PARTS[part][2] if part else field
+        seen = "decam" if own else PARTS[part][2] if part else field
         T = np.array([passband(CAMERA[seen], b) for b in BANDS[seen]])
         K = {f: from_spectra(*coefficients(x), B, T, AIR[seen]) for f, (_, x) in data.items()}
         K = {f: [pd.DataFrame(v, data[f][1].index).reindex(data[f][0].index).to_numpy() for v in kk] for f, kk in K.items()}
         every, k_all, e_all = pd.concat([data[f][0] for f in FIELDS]), np.concatenate([K[f][0] for f in FIELDS]), np.concatenate([K[f][1] for f in FIELDS])
-        if part:
+        if part and not own:
             (s, x), here = data[whole], data[whole][0].index.isin(sources.source_id)
             s, x, (k, ke), facts[field] = s[here].copy(), x[x.index.isin(sources.source_id)], (v[here] for v in K[whole]), {}
         else:
@@ -284,7 +289,7 @@ def main(part=None):
             if "at" in v:
                 print(f"  {a:16s} from {v['n']:6d} spectra, scatter {v['scatter']:.1f} mas; k at " + "  ".join(f"{x}: {y:+.1f}" for x, y in v["at"].items()))
     if part:
-        if PARTS[part][2] != "decam":  # that of DECam is in chromatic.json
+        if not own and PARTS[part][2] != "decam":  # that of DECam is in chromatic.json
             (OUT / f"{part}_color.json").write_text(json.dumps(dict(color_relation(B, seen), star_zero=[facts[part][f"{b} star"]["zero"] for b in BANDS[seen]]), indent=1))
         return
     facts["decam color"] = r = color_relation(B)

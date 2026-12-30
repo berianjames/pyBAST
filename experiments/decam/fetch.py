@@ -8,6 +8,7 @@ the DES supernova field E1 and, with FIELD=short, a calibration field with short
     fetch.py tables   catalogue tables for the patch (DES classes, NSC objects, CCD list)
     fetch.py meas     single-exposure measurements, in resumable chunks
     fetch.py build    match to Gaia at each epoch, convert errors to pixels, write parquet
+    fetch.py galaxies the same exposures' measurements of isolated galaxies, which do not move
     fetch.py verify   check the final files
     fetch.py clean    verify, then delete the folder raw/ of the field's data
     fetch.py all      everything except clean
@@ -53,6 +54,8 @@ NX, NY = 2046, 4094  # size of a trimmed DECam CCD image
 MIN_GAIA, MIN_STARS = 15, 40  # per CCD exposure
 MIN_DET = 10  # CCD exposures, for a star that is not in Gaia
 CHUNK, WORKERS = 40, 3
+CELLS = 6  # the patch in 6 x 6 cells, for queries by position: many times faster per row than queries by object
+GAL_R, GAL_APART, GAL_FAINTER = (18.0, 21.7), 5.0, 2.5  # DES r of the galaxies; no neighbour within so many arcsec that is less than so many mag fainter
 CENTER = ((BOX[0] + BOX[1]) / 2, (BOX[2] + BOX[3]) / 2)  # of the patch, deg
 LAT, LON, HEIGHT = -30.1697, -70.8065, 2207.0  # the Blanco telescope: deg, deg east, m
 
@@ -78,7 +81,7 @@ DES_COLS = (
 
 # ---------------------------------------------------------------- requests
 
-def datalab(sql, timeout=300, tries=8):
+def datalab(sql, timeout=300, tries=60):
     """Run one query, backing off while the service is busy. Returns CSV text."""
     for k in range(tries):
         try:
@@ -89,14 +92,14 @@ def datalab(sql, timeout=300, tries=8):
             why = f"HTTP {r.status_code}: {r.text.strip()[:120]!r}"
         except requests.RequestException as e:
             why = type(e).__name__
-        wait = min(5 * 2**k, 120)
+        wait = min(5 * 2**k, 60)
         print(f"  busy ({why}); retry in {wait} s", flush=True)
         time.sleep(wait)
     raise RuntimeError("Data Lab query failed: " + sql[:200])
 
 
-def cached(name, sql, note="", fetch=True):
-    """Fetch a query once, to raw/<name>-<hash>.csv.gz; the file appears only when complete."""
+def cached(name, sql, note="", fetch=True, keep=None):
+    """Fetch a query once, to raw/<name>-<hash>.csv.gz; the file appears only when complete. ``keep``: which rows of the reply are worth keeping."""
     path = RAW / f"{name}-{hashlib.md5(sql.encode()).hexdigest()[:8]}.csv.gz"
     if path.exists():
         return pd.read_csv(path)
@@ -104,6 +107,8 @@ def cached(name, sql, note="", fetch=True):
         sys.exit(f"{path.name} is missing: run 'fetch.py meas' first")
     t = time.time()
     df = pd.read_csv(io.StringIO(datalab(sql)))
+    if keep is not None:
+        note, df = f"{note} {len(df)} rows before the choice of objects".strip(), df[keep(df)]
     tmp = path.with_suffix(".part")
     df.to_csv(tmp, index=False, compression="gzip")
     tmp.rename(path)
@@ -212,8 +217,42 @@ def star_list(g, des, obj):
     return o, s
 
 
+def galaxy_list(des, obj):
+    """Isolated galaxies of the DES coadd that NSC has as one object."""
+    r = des.mag_auto_r.where(des.mag_auto_r.between(10, 30))
+    good = (des.extended_class_coadd == 3) & r.between(*GAL_R) & (des[[f"flags_{b}" for b in BANDS]].max(axis=1) < 4)
+    P, po = plane(des.alphawin_j2000, des.deltawin_j2000), plane(obj.ra, obj.dec)
+    tree, nsc, rows = cKDTree(P), cKDTree(po), []
+    for i in np.flatnonzero(good):
+        near = [j for j in tree.query_ball_point(P[i], GAL_APART) if j != i and not r[j] > r[i] + GAL_FAINTER]
+        mine = nsc.query_ball_point(P[i], 1.0)
+        if not near and len(mine) == 1:
+            rows.append(dict(objectid=obj.id[mine[0]], ra=des.alphawin_j2000[i], dec=des.deltawin_j2000[i], color=des.mag_auto_g[i] - des.mag_auto_i[i], **{b: des[f"mag_auto_{b}"][i] for b in BANDS}))
+    return pd.DataFrame(rows).drop_duplicates("objectid", keep=False).reset_index(drop=True)
+
+
+def by_position(ids, fetch):
+    """All measurements of these objects on the two main CCDs, cell by cell of the patch."""
+    ids, bands = set(ids), ",".join(f"'{b}'" for b in BANDS)
+    tag = hashlib.md5(",".join(sorted(ids)).encode()).hexdigest()[:4]
+    a, b, c, d = wide_box()
+    ra, dec = np.linspace(a, b, CELLS + 1), np.linspace(c, d, CELLS + 1)
+
+    def one(k):
+        i, j = divmod(k, CELLS)
+        return cached(f"cell_{k:02d}_{tag}", f"select {MEAS_COLS} from nsc_dr2.meas where ra between {ra[i]:.5f} and {ra[i + 1]:.5f} and dec between {dec[j]:.5f} and {dec[j + 1]:.5f} "
+                      f"and ccdnum in (28,35) and filter in ({bands})", fetch=fetch, keep=lambda t: t.objectid.isin(ids))
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        return pd.concat(list(pool.map(one, range(CELLS**2))), ignore_index=True)
+
+
 def measurements(o, fetch):
     """All g, r, i, z measurements of the listed NSC objects, in chunks of CHUNK objects."""
+    if FIELD in fields.POINTINGS:  # with those of the galaxies, in one go
+        _, des, obj, _ = tables()
+        m = by_position(set(o.objectid) | set(galaxy_list(des, obj).objectid), fetch)
+        return m[m.objectid.isin(o.objectid)].reset_index(drop=True)
     ids = sorted(o.objectid)
     parts = [ids[i:i + CHUNK] for i in range(0, len(ids), CHUNK)]
     bands = ",".join(f"'{b}'" for b in BANDS)
@@ -235,6 +274,33 @@ def meas():
 
 
 # ---------------------------------------------------------------- build
+
+def galaxies():
+    """Measurements of the galaxies in the exposures that build() kept: galaxies.parquet, one row per detection, and galaxy_list.parquet."""
+    g, des, obj, chips = tables()
+    q = galaxy_list(des, obj)
+    ids = set(q.objectid) | (set(star_list(g, des, obj)[0].objectid) if FIELD in fields.POINTINGS else set())
+    m = by_position(ids, fetch=True).drop_duplicates("measid")
+    m = m[m.objectid.isin(q.objectid) & (m["flags"] & 7 == 0) & m.x.between(EDGE, NX - EDGE) & m.y.between(EDGE, NY - EDGE)]
+    m = m[m.ra.between(*BOX[:2]) & m.dec.between(*BOX[2:])].assign(exposure=m.exposure + "-" + m.ccdnum.astype(str))
+    x = pd.read_parquet(OUT / "exposures.parquet")
+    m = m[m.exposure.isin(x.exposure)]
+    out = []
+    for exp, e in m.groupby("exposure", sort=True):
+        if len(e) < 10:
+            continue
+        X = np.column_stack([np.ones(len(e)), e.x - e.x.mean(), e.y - e.y.mean()])
+        J = np.linalg.lstsq(X, plane(e.ra, e.dec), rcond=None)[0][1:].T
+        sx, sy, rho = pixel_errors(e, J)
+        f = pd.DataFrame(dict(exposure=exp, galaxy=[nsc_star_id(i) for i in e.objectid], x=e.x.values, y=e.y.values, sx=sx, sy=sy, rho=rho, ra=e.ra.values, dec=e.dec.values, mag=e.mag_auto.values, fwhm=e.fwhm.values))
+        out.append(f[np.isfinite(f.sx) & np.isfinite(f.sy) & ~f.duplicated("galaxy", keep=False)])
+    d = pd.concat(out, ignore_index=True)
+    q["galaxy"] = [nsc_star_id(i) for i in q.objectid]
+    q = q[q.galaxy.isin(d.galaxy)].reset_index(drop=True)
+    d.to_parquet(OUT / "galaxies.parquet", index=False, compression="zstd")
+    q.to_parquet(OUT / "galaxy_list.parquet", index=False, compression="zstd")
+    print(f"{FIELD}: {len(d)} detections of {len(q)} galaxies in {d.exposure.nunique()} CCD exposures")
+
 
 def nsc_star_id(objectid):
     """'165118_193208' -> -1651180000193208: negative, reversible, the same in every exposure."""
@@ -452,4 +518,4 @@ if __name__ == "__main__":
         meas()
         build()
     else:
-        {"tables": tables, "meas": meas, "build": build, "verify": verify, "clean": clean}[step]()
+        {"tables": tables, "meas": meas, "build": build, "galaxies": galaxies, "verify": verify, "clean": clean}[step]()

@@ -2,7 +2,7 @@
 
   python experiments/figures.py [name ...]     all of them by default
     Paper I     distortion fewstar air objects dwarf posterior procedure; in its appendices sims color tracks blind
-    Paper II    brightness dense epochs rubin
+    Paper II    brightness dense epochs zoom rubin
     not in the papers, kept beside the results: five dwarfs corner corners
 Writes PDFs to the manuscript's figures folder (PYBAST_FIGURES, default ~/MyPapers/astrometry-paper/figs).
 """
@@ -43,6 +43,7 @@ plt.rcParams.update({"font.family": "STIXGeneral", "mathtext.fontset": "stix", "
 
 BLUE, GREEN, VIOLET, ORANGE, YELLOW = "#257de0", "#00b894", "#6a4ce2", "#f47230", "#f2a600"
 CRIMSON = "#c23b6b"  # for a second posterior over the blue one; violet is too close to blue there
+CHANGE = LinearSegmentedColormap.from_list("fainter, brighter", ["#12417a", "#257de0", "#9cc4f4", "#f4f4f2", "#f5b08c", "#e0562a", "#7a2408"])
 HUE = LinearSegmentedColormap.from_list("one hue", ["#f2f7fe", "#9cc4f4", "#257de0", "#12417a", "#08203d"])
 TIME = LinearSegmentedColormap.from_list("time", ["#f2a600", "#f47230", "#c23b6b", "#6a4ce2", "#1f4fa8"])  # early to late, light to dark
 
@@ -853,6 +854,61 @@ def epochs():
     save(fig, "epochs")
 
 
+def zoom():
+    """Real images of a faint star that moves and of a quasar that does not, stacked in different ways. All panels have north up and east to the left."""
+    d, r = result("zoom/images"), result("zoom/stacks")
+    fig, ax = plt.subplots(2, 4, figsize=(FULL, 4.15), gridspec_kw=dict(left=0.03, right=0.945, top=0.95, bottom=0.09, wspace=0.07, hspace=0.42))
+    h = d["half"]
+    picture = lambda a, v, **kw: a.imshow(np.array(v)[:, ::-1] / 10, origin="lower", extent=[h, -h, -h, h], interpolation="nearest", **kw)
+    snr = r["images"]
+    (x0, y0), (x1, y1) = d["path"]
+    for a, k, title, says in zip(ax[0], ("single", "ours", "moving"), ("One exposure", f"All {r['exposures']} exposures", "The same, following the star"), (r["star"]["single"], snr["start"], snr["snr"]), strict=False):
+        picture(a, d["star"][k], cmap="gray_r", vmin=-2, vmax=12)
+        a.set_title(title, fontsize=8.5, pad=3)
+        a.text(0.04, 0.045, f"signal-to-noise {says:.0f}" if says >= 10 else f"signal-to-noise {says:.1f}", transform=a.transAxes, fontsize=7.6, bbox=dict(fc="white", ec="none", pad=1.2, alpha=0.85))
+        if k == "ours":
+            a.annotate("", (x1, y1 - 2.1), (x0, y0 - 2.1), arrowprops=dict(arrowstyle="-|>,head_width=0.16,head_length=0.32", color=ORANGE, lw=1.1, shrinkA=0, shrinkB=0))
+            a.text((x0 + x1) / 2, y0 - 2.6, f"{int(r['first'])} to {int(r['last'])}", ha="center", va="top", fontsize=7.4, color=INK, bbox=dict(fc="white", ec="none", pad=0.6, alpha=0.75))
+    a = ax[0, 0]
+    a.plot([9.5, 4.5], [9.2, 9.2], color=INK, lw=1.4, solid_capstyle="butt"), a.text(7, 8.5, "5 arcsec", ha="center", va="top", fontsize=7.4, bbox=dict(fc="white", ec="none", pad=0.6, alpha=0.75))
+    c = d["single"]
+    a.plot([c[0] + 1.6, c[0] + 3.2], [c[1], c[1]], color=ORANGE, lw=1.1), a.plot([c[0], c[0]], [c[1] + 1.6, c[1] + 3.2], color=ORANGE, lw=1.1)
+    # every trial motion
+    a, s = ax[0, 3], d["search"]
+    t, z = np.array(s["trial"]), np.array(s["snr"])
+    a.contourf(t, t, z, np.arange(0, np.ceil(z.max()) + 1, 1.0), cmap=HUE, antialiased=False)
+    c = a.contour(t, t, z, (10, 20, 30), colors="white", linewidths=0.5)
+    a.clabel(c, fontsize=6.8, fmt="%d", inline_spacing=2, manual=[(-190, 250), (320, -300), (320, 60)])
+    a.plot(0, 0, "+", color=INK, ms=6, mew=1), a.text(-22, -12, "at rest", fontsize=7.4, va="top")
+    a.plot(*r["truth"]["motion"], "o", ms=7, mfc="none", mec=ORANGE, mew=1.2), a.text(r["truth"]["motion"][0], r["truth"]["motion"][1] - 62, "Gaia DR4", color="white", fontsize=7.4, ha="center", va="top")
+    a.set_xlim(520, -300), a.set_ylim(-430, 390), a.set_aspect("equal")
+    a.set_title("Signal-to-noise by trial motion", fontsize=8.5, pad=3), a.set_xlabel("$\\mu_{\\alpha*}$ (mas yr$^{-1}$)", labelpad=1), a.set_ylabel("$\\mu_\\delta$ (mas yr$^{-1}$)", labelpad=0)
+    a.yaxis.set_label_position("right"), a.yaxis.tick_right()
+    # what is left of a quasar in the difference of late and early years
+    for a, k, title in zip(ax[1], ("rest", "affine", "ours"), ("Stars taken to be at rest", "Affine ties", "Our solution"), strict=False):
+        picture(a, d["quasar"][k], cmap=CHANGE, vmin=-14, vmax=14)
+        a.set_title(title, fontsize=8.5, pad=3)
+        q = r["quasar"][k]
+        a.text(0.04, 0.045, f"$+{100 * q['up']:.0f}$%" + (f", $-{100 * q['down']:.0f}$%" if q["down"] > 0.02 else "") + " of the peak", transform=a.transAxes, fontsize=7.6, bbox=dict(fc="white", ec="none", pad=1.2, alpha=0.85))
+    for a in [*ax[0, :3], *ax[1, :3]]:
+        a.set_xticks([]), a.set_yticks([])
+        for s in a.spines.values():
+            s.set_visible(True)
+    # where the objects are that do not move
+    a = ax[1, 3]
+    a.axhline(0, color=GRID, lw=0.8, zorder=0), a.axvline(0, color=GRID, lw=0.8, zorder=0)
+    for k, hue, mark, name, at in (("rest", YELLOW, "v", "stars at rest", (-20, 205)), ("ours", BLUE, "o", "our solution", (95, -118))):
+        v = np.array(d["still"][k])
+        a.plot(*v.T, mark, color=hue, ms=3.6, mec="white", mew=0.4)
+        a.text(*at, name, fontsize=7.6, color=INK, ha="center", va="top")
+    a.set_xlim(235, -235), a.set_ylim(-235, 235), a.set_aspect("equal"), a.set_xticks([200, 0, -200]), a.set_yticks([-200, 0, 200])
+    a.set_title("Objects at rest, late minus early", fontsize=8.5, pad=3), a.set_xlabel("Shift to the east (mas)", labelpad=1), a.set_ylabel("Shift to the north (mas)", labelpad=0)
+    for b, words in ((ax[0, 0], "A star that moves"), (ax[1, 0], "A quasar, late minus early")):
+        b.set_ylabel(words, fontsize=8.5, labelpad=3)
+    a.yaxis.set_label_position("right"), a.yaxis.tick_right()
+    save(fig, "zoom")
+
+
 def procedure():
     """How to make a tie, as a flow diagram. The numbers are those of the list in Section 10.1 of Paper I; keep the two in step."""
     high = 4.72
@@ -931,7 +987,7 @@ def procedure():
     save(fig, "procedure")
 
 
-ALL = (distortion, fewstar, air, objects, dwarf, posterior, procedure, sims, color, tracks, blind, brightness, dense, epochs, rubin, five, dwarfs, corner, corners)
+ALL = (distortion, fewstar, air, objects, dwarf, posterior, procedure, sims, color, tracks, blind, brightness, dense, epochs, zoom, rubin, five, dwarfs, corner, corners)
 
 if __name__ == "__main__":
     for f in ALL:

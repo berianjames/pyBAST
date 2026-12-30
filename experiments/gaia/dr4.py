@@ -24,10 +24,17 @@ from astropy import units as u
 from astropy_healpix import HEALPix
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "experiments" / "decam"))
+import fields as decam_fields
+
 OUT = ROOT / "data" / "gaia"
 CDN = "https://cdn.gea.esac.esa.int/Gaia/gdr4"
 # ra_min, ra_max, dec_min, dec_max in degrees, a little wider than the images
-FIELDS = {"sdss": (339.98, 346.02, -1.32, 1.32), "decam": (7.62, 8.13, -43.20, -42.81)}
+FIELDS = {"sdss": (339.98, 346.02, -1.32, 1.32), "decam": (7.62, 8.13, -43.20, -42.81), "zoom": (8.10, 8.59, -42.60, -42.32)} | {k: decam_fields.patch(*at, width=0.187, height=0.195) for k, at in decam_fields.POINTINGS.items()}
+# around each of the 19 sources of experiments/benchmark
+_lang = pd.read_csv(Path(__file__).resolve().parents[1] / "benchmark" / "lang2009.tsv", sep="\t", comment="#")
+BENCHMARK = {f"lang{i:02d}": (q.ra - 0.14, q.ra + 0.14, q.dec - 0.24, q.dec + 0.24) for i, q in enumerate(_lang.itertuples())}
+FIELDS |= BENCHMARK
 SPECTRA_G = 21.0
 CORR = [f"{a}_{b}_corr" for i, a in enumerate(("ra", "dec", "parallax", "pmra", "pmdec")) for b in ("ra", "dec", "parallax", "pmra", "pmdec")[i + 1:]]
 SOURCES = ["source_id", "ref_epoch", "ra", "ra_error", "dec", "dec_error", "parallax", "parallax_error", "pmra", "pmra_error", "pmdec", "pmdec_error", *CORR, "tentative_parallax_bias", "astrometric_params",
