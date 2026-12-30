@@ -151,9 +151,9 @@ The data come from the same three tables as those of E1, with the same cuts, fet
 
 What is different here:
 
-- **Turbulence dominates.** The kernel is curl-free; the known stars prefer it to the Matérn-3/2 kernel of E1 by 2003 ± 103 in log density.
+- **Turbulence dominates.** The kernel is curl-free; the known stars prefer it to the Matérn-3/2 kernel of E1 by 2132 ± 143 in log density (`run.py kernels`, `short/kernels.json`).
 - **The pointing drifted.** The field moved by 73 pixels across the detectors in declination between the seasons of 2015 and 2018 (`pointing_by_season_pixels` in facts.json). That is how the rings were found (below).
-- **Refraction is as strong as predicted in g** (1.00 ± 0.02 of the prediction) **and somewhat weaker in r** (0.93 ± 0.02) **and i** (0.91 ± 0.04), for which we have no explanation. Many exposures were taken at an airmass near 2. The strength in each band is learned, as in E1, so that no result depends on the prediction here.
+- **Refraction is as strong as predicted in g** (1.00 ± 0.02 of the prediction) **and somewhat weaker in r** (0.92 ± 0.02) **and i** (0.91 ± 0.04), for which we have no explanation. Many exposures were taken at an airmass near 2. The strength in each band is learned, as in E1, so that no result depends on the prediction here.
 
 ## Rings
 
