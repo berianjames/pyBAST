@@ -1,0 +1,18 @@
+supernova	images	before	after	stars	terms_per_axis	error_x_mas	error_y_mas	called	total_mas	offset_mas	offset_error_mas	candidate	reference	arxiv	place	note
+2004et	CFHT, HST	2000	2005	10	3	35	35	rms error		80	40	not accepted	Crockett2011	0912.3302	Sec. 4.1	shifts, scales and rotation; the authors: not, or not entirely, the progenitor
+2006my	HST, HST	1994-05-20	2007-04-27	25	3	21	21	rms error		73	28	not accepted	Crockett2011	0912.3302	Sec. 2.1	candidate of Li et al. 2007, found there with 13 stars and an rms of 45 mas
+2006ov	HST, HST	2001-07-26	2006-12-12	22	3	23	23	rms error		67	26	not accepted	Crockett2011	0912.3302	Sec. 3.1	0.23 and 0.67 +- 0.26 WF pixels of 0.1 arcsec
+2007gr	HST, Gemini AO	2001-07-03	2007-08-19	19	3	20	20	RMS error				none	Crockett2008gr	0709.2354	Sec. II	nothing detected at the position; 134 +- 23 mas from the center of a bright source
+2008ax	HST, Gemini AO	2001-11-13	2008-04-03	35	3	22	22	rms error	25	5		accepted	Crockett2008ax	0805.1913	Sec. 3	offset from the two pixel positions given
+2008bk J	VLT, VLT AO			26	3	40	40	RMS	40.5	26.4		accepted	Mattila2008	0809.0206	Sec. II.2, Table 2	26 stars measured in both images; the number kept is not stated; offset 13, 23 mas; total 40, 41
+2008bk K	VLT, VLT AO			30	3	23	24	RMS	23.5	13.4		accepted	Mattila2008	0809.0206	Sec. II.2, Table 2	30 stars measured in both images; the number kept is not stated; offset 6, 12 mas; total 23, 24
+2009md	HST, Gemini AO	2005-05-20	2010-02-27	22	3	14	14	rms error in the fit	21	16		accepted	Fraser2011	1011.6558	Sec. 2.3	total: 14, 15 (candidate) and 3 (supernova) in quadrature
+2011dh	HST, Gemini AO			18	0	23	23	rms error		3		accepted	Maund2011	1106.2565	Sec. II	
+2011fe	HST, Keck AO	2002-11-13	2011-08-26	13	0	15	15	precision				none	Li2011	1109.1593	Supplementary Information	nothing detected at the position; 21 mas in both coordinates together, 0.30 pixel of 50 mas in each
+2012aw	HST, Gemini AO	1994-12	2012-03-31	22	3	53	53	rms error in the fit	55	27		accepted	Fraser2012	1204.1523	Sec. III.2	general: shift, scale, rotation, skew; 40 stars identified; first image taken between 1994 Nov and 1995 Jan
+2012ec	HST/WFPC2, VLT AO	2001-11-06	2012-08-14	26	0	17	17	r.m.s. uncertainty		30		accepted	Maund2013	1302.0170	Sec. 3.2	
+2012ec	HST/ACS, VLT AO	2010-09-20	2012-08-14	25	0	16	16	r.m.s. uncertainty		9		accepted	Maund2013	1302.0170	Sec. 3.2	
+2013ej	HST, WHT	2005-06-16	2013-08-08	33	3	73	73	rms error in the fit	75	49		accepted	Fraser2014	1309.4268	Sec. 2	sources within 75 arcsec; offsets of 8 and 49 mas for this tie and one of the whole image (28 stars, 95 mas), without saying which is which; the larger is taken
+2022acko	HST, JWST	2017-10-27	2023-01-25	20	6	12	12	rms uncertainty in the mean		34.8		accepted	VanDyk2023	2302.00274	Sec. 2.4	second order; 0.09 WFC3/IR pixel; offset 0.26 pixel, 2.9 sigma; a second tie with 15 stars has 5.2 sigma
+2023ixf	HST, Gemini	2002-11-16	2023-06	108	0	20	20	rms offset	40	32		accepted	Kilpatrick2023	2306.04722	Sec. III.1	total from split samples; offset 0.8 sigma
+2025pht	JWST, HST	2024-10-08	2025-07-31	36	1	30	30	dispersion	30	17		accepted	Kilpatrick2025	2508.10994	Sec. IV.1	shift only

@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pybast"
+version = "1.0.0.dev0"
+description = "Calibrated astrometric ties between two images or catalogues, with honest uncertainties for few or many reference stars"
+readme = "README.rst"
+license = "MIT"
+license-files = ["LICENSE.txt"]
+requires-python = ">=3.11"
+authors = [{ name = "Joshua S. Bloom" }, { name = "Berian James" }]
+dependencies = ["numpy>=1.26", "scipy>=1.11", "astropy>=6.0"]
+
+[project.scripts]
+pybast = "pybast.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/berianjames/pyBAST"
+
+[project.optional-dependencies]
+experiments = [
+    "astropy-healpix>=1.0",
+    "gaiaxpy>=3.0.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.6"]
+experiments = ["pandas>=2.2", "pyarrow>=16", "matplotlib>=3.8", "requests>=2.31", "astroquery>=0.4.7", "treegp>=1.0", "treecorr>=5.0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pybast"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["legacy", "examples"]
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501", "E702", "E701", "E731", "E741"]
+
+[tool.ruff.lint.per-file-ignores]
+"experiments/**" = ["E402", "B023"]

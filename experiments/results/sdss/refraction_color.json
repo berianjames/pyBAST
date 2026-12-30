@@ -1,0 +1,143 @@
+{
+ "made": {
+  "command": "python experiments/sdss/run.py pool refraction by_color",
+  "commit": "4ef264bddb09",
+  "clean": true,
+  "versions": {
+   "python": "3.12.15",
+   "numpy": "2.6.0",
+   "scipy": "1.18.1"
+  },
+  "settings": {
+   "min_stars": 25,
+   "n_train": 160,
+   "n_test": 160,
+   "reps": 6,
+   "limit": 5.0,
+   "n_gp": 80
+  },
+  "inputs": {
+   "data/sdss/frames.pkl": "b2e5fe3479bdbbf9b3acda691d094581b1181b88171f368e9a7c7c6ace80179c",
+   "data/sdss/instrument.pkl": "db3ab2e0b239486697925eff5aa68aad48e4430f46abf72ee28e3f39a4303ee4"
+  }
+ },
+ "bins": [
+  {
+   "low": -1.0,
+   "high": 0.3,
+   "color": 0.13262367248535156,
+   "measured": 10.700686765381578,
+   "err": 0.7099156942671797,
+   "predicted": 11.987152817018984,
+   "detections": 6612
+  },
+  {
+   "low": 0.3,
+   "high": 0.6,
+   "color": 0.5158348083496094,
+   "measured": 7.122150227471735,
+   "err": 0.2912273736492763,
+   "predicted": 7.436818819378573,
+   "detections": 18230
+  },
+  {
+   "low": 0.6,
+   "high": 0.8,
+   "color": 0.7397937774658203,
+   "measured": 4.576452971524057,
+   "err": 0.13590905910153292,
+   "predicted": 4.678873071288676,
+   "detections": 67898
+  },
+  {
+   "low": 0.8,
+   "high": 0.95,
+   "color": 0.8820056915283203,
+   "measured": 3.4743856786163003,
+   "err": 0.0682053533673014,
+   "predicted": 3.3667516363653767,
+   "detections": 144872
+  },
+  {
+   "low": 0.95,
+   "high": 1.15,
+   "color": 1.0433082580566406,
+   "measured": 1.9947546644982619,
+   "err": 0.07860766191612875,
+   "predicted": 1.967273231259519,
+   "detections": 183235
+  },
+  {
+   "low": 1.4,
+   "high": 1.7,
+   "color": 1.55029296875,
+   "measured": -2.8074369498453526,
+   "err": 0.07889498449455772,
+   "predicted": -2.64516632204871,
+   "detections": 138230
+  },
+  {
+   "low": 1.7,
+   "high": 2.0,
+   "color": 1.8547039031982422,
+   "measured": -5.886298298228025,
+   "err": 0.10025383858066544,
+   "predicted": -5.720546091146331,
+   "detections": 139828
+  },
+  {
+   "low": 2.0,
+   "high": 2.3,
+   "color": 2.1433029174804688,
+   "measured": -8.749358077629626,
+   "err": 0.10248166462764802,
+   "predicted": -8.702365536008283,
+   "detections": 146554
+  },
+  {
+   "low": 2.3,
+   "high": 2.6,
+   "color": 2.4500293731689453,
+   "measured": -11.458725902924595,
+   "err": 0.12402844881986645,
+   "predicted": -11.66305299285085,
+   "detections": 139517
+  },
+  {
+   "low": 2.6,
+   "high": 2.9,
+   "color": 2.7248783111572266,
+   "measured": -14.383224591937097,
+   "err": 0.173716540748859,
+   "predicted": -14.200129846154681,
+   "detections": 108786
+  },
+  {
+   "low": 2.9,
+   "high": 3.3,
+   "color": 3.0455493927001953,
+   "measured": -16.452091328112353,
+   "err": 0.297717909947272,
+   "predicted": -16.606555150460203,
+   "detections": 60126
+  },
+  {
+   "low": 3.3,
+   "high": 6.0,
+   "color": 3.679950714111328,
+   "measured": -17.386951011766662,
+   "err": 0.5409151786984475,
+   "predicted": -20.00557791809449,
+   "detections": 35377
+  }
+ ],
+ "zero": 1.2612380981445312,
+ "strength": 0.9878177552391286,
+ "strength_se": 0.006778999948701584,
+ "strength_without_reddest": 0.9999364194401325,
+ "strength_without_reddest_se": 0.00708848324669233,
+ "span": 28.087637777148238,
+ "predicted_span": 31.992730735113476,
+ "detections": 1335081,
+ "images": 11057
+}

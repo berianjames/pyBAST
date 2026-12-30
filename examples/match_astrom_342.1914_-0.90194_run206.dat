@@ -1,0 +1,11 @@
+# filename: match_astrom_342.1914_-0.90194_run206.dat 
+# nominal center (used for x,y conversion): 342.191375, -0.901944
+# source of interest
+#   master_objid: 8647475119823389164
+#    master_pos: 342.191518, -0.902013
+#   fiducal master location (delta ra, delta dec): 0.318662, -0.248112
+# observation time (day): -52197.262300
+# t0 (day): 52197.262300
+master_objid,objid,master_ra,master_dec,master_dra,master_ddec,master_raerr,master_decerr,master_radeccov,ra,dec,dra,ddec,raerr,decerr,radeccov,master_rmag,rmag
+8647475119823389052,8647475119823389051,342.137821,-0.914474,-119.550143,-45.106704,0.011585,0.014411,0.0,342.137850,-0.914012,-119.485116,-43.441884,0.005518,0.006192,0.0,20.858196,20.668533
+8647475119823389051,8647475119823389052,342.137850,-0.914012,-119.485116,-43.441884,0.005518,0.006192,0.0,342.137821,-0.914474,-119.550143,-45.106704,0.011585,0.014411,0.0,20.668533,20.858196

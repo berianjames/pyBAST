@@ -1,0 +1,44 @@
+{
+ "made": {
+  "command": "python experiments/sdss/sensitivity.py",
+  "commit": "4ef264bddb09",
+  "clean": true,
+  "versions": {
+   "python": "3.12.15",
+   "numpy": "2.6.0",
+   "scipy": "1.18.1"
+  },
+  "settings": {
+   "min_stars": 25,
+   "n_train": 160,
+   "n_test": 160,
+   "reps": 6,
+   "limit": 5.0,
+   "n_gp": 80
+  },
+  "inputs": {
+   "data/sdss/frames.pkl": "b2e5fe3479bdbbf9b3acda691d094581b1181b88171f368e9a7c7c6ace80179c",
+   "data/sdss/instrument.pkl": "db3ab2e0b239486697925eff5aa68aad48e4430f46abf72ee28e3f39a4303ee4"
+  }
+ },
+ "training": {
+  "10": {
+   "draws": 18,
+   "mean": 1.009555046357846,
+   "sd": 0.058246691482189625,
+   "lo": 0.88917901891878,
+   "hi": 1.1508922410030162,
+   "worse": 0.07440929475723543,
+   "worst": 0.3169118040638832
+  },
+  "40": {
+   "draws": 8,
+   "mean": 1.023643331663994,
+   "sd": 0.044049075527738436,
+   "lo": 0.9834833753418208,
+   "hi": 1.1090415599031471,
+   "worse": 0.0117862732114873,
+   "worst": 0.028404992425479447
+  }
+ }
+}

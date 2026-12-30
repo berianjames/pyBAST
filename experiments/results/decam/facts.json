@@ -1,0 +1,249 @@
+{
+ "made": {
+  "command": "python experiments/facts.py",
+  "commit": "1de358708cc1",
+  "clean": true,
+  "versions": {
+   "python": "3.12.15",
+   "numpy": "2.6.0",
+   "scipy": "1.18.1"
+  },
+  "settings": {},
+  "inputs": {
+   "data/decam4/detections.parquet": "040aa1ebf3fc92134da84d5d9bbf36e48032883a53cfcd64ebcca82ec01ec2b0",
+   "data/decam4/exposures.parquet": "e1ee404a5f2f69f82f67ceab35afe105ccee3e8e0ee71a8350281b7015bf1df1",
+   "data/decam4/reference.parquet": "e98db652048336f901b15ca1480746e06476fc8cc149f241dde8ddcaed116510"
+  }
+ },
+ "facts": {
+  "field_name": "E1",
+  "field_center_ra_deg": 7.875,
+  "field_center_dec_deg": -43.0075,
+  "field_width_deg": 0.322,
+  "field_height_deg": 0.335,
+  "gaia_reference_epoch": 2017.5,
+  "exposures": 936,
+  "exposures_by_band": {
+   "g": 176,
+   "r": 203,
+   "i": 205,
+   "z": 352
+  },
+  "detector_images": 1941,
+  "detector_images_by_band": {
+   "g": 365,
+   "r": 421,
+   "i": 431,
+   "z": 724
+  },
+  "exposures_with_both_main_detectors": 857,
+  "pointing_by_season_pixels": {
+   "2012": {
+    "x": 5.6,
+    "y": -24.5,
+    "images": 164
+   },
+   "2013": {
+    "x": -9.7,
+    "y": -1.0,
+    "images": 288
+   },
+   "2014": {
+    "x": -3.4,
+    "y": 3.7,
+    "images": 356
+   },
+   "2015": {
+    "x": -6.1,
+    "y": 0.3,
+    "images": 309
+   },
+   "2016": {
+    "x": 2.7,
+    "y": 7.7,
+    "images": 342
+   },
+   "2017": {
+    "x": -5.6,
+    "y": 12.7,
+    "images": 230
+   },
+   "2018": {
+    "x": -17.9,
+    "y": -11.2,
+    "images": 24
+   },
+   "2019": {
+    "x": 45.6,
+    "y": 3.9,
+    "images": 2
+   }
+  },
+  "nights": 191,
+  "nights_by_band": {
+   "g": 148,
+   "r": 159,
+   "i": 162,
+   "z": 168
+  },
+  "first_date_utc": "2012-11-02",
+  "last_date_utc": "2019-07-20",
+  "span_years": 6.71,
+  "exposure_time_s": {
+   "min": 60.0,
+   "median": 200.0,
+   "max": 300.0
+  },
+  "exposure_time_s_by_band": {
+   "g": {
+    "min": 90.0,
+    "median": 175.0,
+    "max": 180.0
+   },
+   "r": {
+    "min": 60.0,
+    "median": 150.0,
+    "max": 300.0
+   },
+   "i": {
+    "min": 90.0,
+    "median": 200.0,
+    "max": 280.0
+   },
+   "z": {
+    "min": 90.0,
+    "median": 200.0,
+    "max": 300.0
+   }
+  },
+  "airmass": {
+   "min": 1.02,
+   "median": 1.204,
+   "max": 2.31
+  },
+  "airmass_by_band": {
+   "g": {
+    "min": 1.02,
+    "median": 1.215,
+    "max": 2.13
+   },
+   "r": {
+    "min": 1.02,
+    "median": 1.2,
+    "max": 2.17
+   },
+   "i": {
+    "min": 1.03,
+    "median": 1.22,
+    "max": 1.97
+   },
+   "z": {
+    "min": 1.03,
+    "median": 1.2,
+    "max": 2.31
+   }
+  },
+  "exposures_with_airmass_above_1.5_by_band": {
+   "g": 15,
+   "r": 17,
+   "i": 25,
+   "z": 39
+  },
+  "tan_zenith_distance_by_band": {
+   "g": {
+    "min": 0.226,
+    "median": 0.693,
+    "max": 1.915
+   },
+   "r": {
+    "min": 0.226,
+    "median": 0.66,
+    "max": 1.961
+   },
+   "i": {
+    "min": 0.226,
+    "median": 0.693,
+    "max": 1.68
+   },
+   "z": {
+    "min": 0.226,
+    "median": 0.655,
+    "max": 2.136
+   }
+  },
+  "seeing_arcsec": {
+   "min": 0.687,
+   "median": 1.194,
+   "max": 1.997
+  },
+  "stars": 690,
+  "stars_in_gaia": 353,
+  "stars_not_in_gaia": 337,
+  "stars_clean": 440,
+  "stars_clean_in_gaia": 201,
+  "stars_clean_not_in_gaia": 239,
+  "gaia_sources_in_field": 405,
+  "gaia_sources_never_detected": 52,
+  "gaia_stars_without_a_proper_motion": 22,
+  "des_r_mag_of_stars_not_in_gaia": {
+   "min": 21.139,
+   "median": 22.743,
+   "max": 23.748
+  },
+  "detections": 399941,
+  "detections_by_band": {
+   "g": 58966,
+   "r": 88774,
+   "i": 95020,
+   "z": 157181
+  },
+  "detections_of_gaia_stars": 221056,
+  "detections_per_star": {
+   "min": 1.0,
+   "median": 702.5,
+   "max": 917.0
+  },
+  "stars_per_detector_image": {
+   "min": 40.0,
+   "median": 215.0,
+   "max": 277.0
+  },
+  "gaia_stars_per_detector_image": {
+   "min": 16.0,
+   "median": 119.0,
+   "max": 145.0
+  },
+  "detections_before_cuts": 532375,
+  "detections_removed_by": {
+   "exposure_time_outside_60_to_300_s": 66254,
+   "saturated": 16,
+   "outside_the_field": 37760,
+   "within_30_pixels_of_a_detector_edge": 4329,
+   "no_matching_star": 22078,
+   "star_not_in_gaia_and_seen_fewer_than_10_times": 14,
+   "detector_image_rejected": 1983
+  },
+  "detector_images_before_cuts": 2018,
+  "detector_images_removed_too_few_stars_or_bad_fit": 77,
+  "exposures_listed_for_one_detector": 1040,
+  "exposures_listed_for_one_detector_but_rejected_by_nsc": 181,
+  "stars_failing_each_clean_test": {
+   "not_in_the_DES_coadd": 1,
+   "DES_neighbor_pulls_by_more_than_5_mas": 131,
+   "DES_flag": 167,
+   "not_starlike_in_DES": 42,
+   "second_peak_in_Gaia": 1,
+   "Gaia_neighbor_pulls_by_more_than_5_mas": 7
+  },
+  "stars_failing_only_that_clean_test": {
+   "not_in_the_DES_coadd": 0,
+   "DES_neighbor_pulls_by_more_than_5_mas": 58,
+   "DES_flag": 80,
+   "not_starlike_in_DES": 23,
+   "second_peak_in_Gaia": 0,
+   "Gaia_neighbor_pulls_by_more_than_5_mas": 1
+  }
+ },
+ "limits": {},
+ "written_by": "experiments/decam/check.py"
+}

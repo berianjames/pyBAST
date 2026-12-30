@@ -1,0 +1,18 @@
+# Motions (mas/yr) and parallaxes (mas) of the sources of lang2009.tsv from later work, as compiled in the UltracoolSheet, version 2.1.0 (Best et al., doi:10.5281/zenodo.15802304, CC BY 4.0),
+# with its keys for the original papers. For J0110+0106 the compilation prefers a motion from the images of Stripe 82; that of CatWISE2020 is given instead. J2249+0044: motion of its companion.
+name	pmra	pmra_err	pmdec	pmdec_err	source	parallax	parallax_err	parallax_source	type
+J001608.47-004302.9	133.0	5.0	-25.0	6.0	Best18				L5.5
+J005212.29+001216.0	-139.0	8.0	-176.0	3.0	Best18				L2: pec
+J010407.68-005329.1	472.0	4.0	-14.0	5.0	Best18				L5.8:
+J010752.59+004156.0	632.0	4.0	82.0	2.5	Best18	64.0	5.0	Vrba04	L7 pec
+J020333.28-010813.1	345.0	16.0	-12.0	17.0	Maro21				L5:
+J020742.85+000055.6	159.0	3.0	-14.0	4.0	Maro10a	29.0	4.0	Maro10a	T4.5
+J023617.95+004853.5	135.0	5.0	-176.0	7.0	Best18				L6.5
+J033035.23-002537.2	385.3	0.9	-348.7	0.8	Gaia23	35.5	0.9	Gaia23	L6.5
+J214046.48+011258.2	-97.0	7.0	-198.0	4.0	Best18				L4.4
+J224953.45+004403.9	88.423	0.022	7.795	0.022	Gaia23	22.226	0.024	Gaia23	L3: INT-G
+J001836.46-002559.9	150.0	14.0	0.0	13.0	Maro21				L9:
+J011014.40+010618.5	499.7	18.7	91.2	18.0	Maro21				L4
+J021642.94+004005.1	-63.0	13.0	-94.0	13.0	Magn20				sdL4
+J215919.95+003309.0	120.0	26.0	106.0	25.0	Maro21				L4.5
+J234841.38-004022.9	92.0	13.0	-106.0	19.0	Best18				L1.5

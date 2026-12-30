@@ -1,0 +1,55 @@
+{
+ "made": {
+  "command": "FIELD=short python experiments/decam/run.py kernels",
+  "commit": "6afeef030050",
+  "clean": true,
+  "versions": {
+   "python": "3.12.15",
+   "numpy": "2.6.0",
+   "scipy": "1.18.1"
+  },
+  "settings": {
+   "min_known": 8,
+   "min_epochs": 15,
+   "max_ruwe": 1.4,
+   "n_train": 160,
+   "n_test": 240,
+   "reps": 6,
+   "limit": 5.0
+  },
+  "inputs": {
+   "data/short/stack.pkl": "925d1c14b9603f48eeae9bd84d2a2a3dbcc5f85e290b2272cd0c4c14f441c8c3"
+  }
+ },
+ "matern32": {
+  "density": 339365.6252549983,
+  "rms": 49.22819197601824,
+  "ratio": 1.027136988097879,
+  "amp": [
+   0.015655835147941884,
+   0.016809708444917415
+  ],
+  "scale": [
+   250.66678946205278,
+   172.08325865594892
+  ]
+ },
+ "curlfree": {
+  "density": 341497.8884993248,
+  "rms": 48.80666359144467,
+  "ratio": 1.0336523552830432,
+  "amp": [
+   0.013386291393782945,
+   0.01734696442980698
+  ],
+  "scale": [
+   404.8730279132417,
+   312.4320886838975
+  ]
+ },
+ "gain": 2132.2632443265393,
+ "gain_se": 143.45223761702547,
+ "nights": 202,
+ "exposures": 1456,
+ "positions": 59831
+}
