@@ -42,6 +42,11 @@ COMMIT = _git("rev-parse", "--short=12", "HEAD") if parent_process() is None els
 CLEAN = bool(COMMIT) and _same(COMMIT)
 
 
+def _named(argument):
+    """A file from elsewhere by its name alone: where it lay on one computer is of no use to others."""
+    return Path(argument).name if argument.startswith("/") and not Path(argument).resolve().is_relative_to(ROOT) else argument
+
+
 def made(inputs=(), settings=None):
     """Command, commit, versions, settings and checksums. ``clean`` says whether the code that ran is the code of that commit, from the start of the
     program to now."""
@@ -49,7 +54,7 @@ def made(inputs=(), settings=None):
     import scipy
 
     script = Path(sys.argv[0]).resolve()
-    command = " ".join([str(script.relative_to(ROOT)) if script.is_relative_to(ROOT) else script.name, *sys.argv[1:]])
+    command = " ".join([str(script.relative_to(ROOT)) if script.is_relative_to(ROOT) else script.name, *map(_named, sys.argv[1:])])
     env = " ".join(f"{k}={os.environ[k]}" for k in ("FOLD", "FIELD") if k in os.environ)
     return dict(command=f"{env} python {command}".strip(), commit=COMMIT, clean=CLEAN and _same(COMMIT),
                 versions=dict(python=platform.python_version(), numpy=numpy.__version__, scipy=scipy.__version__),

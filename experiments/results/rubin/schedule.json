@@ -1,6 +1,6 @@
 {
  "made": {
-  "command": "python experiments/rubin/schedule.py /private/tmp/claude-501/s/261499734104/scratchpad/rubin/opsim/baseline_v5.3.7_10yrs.db",
+  "command": "python experiments/rubin/schedule.py baseline_v5.3.7_10yrs.db",
   "commit": "35838966577d",
   "clean": true,
   "versions": {

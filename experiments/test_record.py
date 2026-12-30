@@ -36,3 +36,8 @@ def test_changed_or_added_code_is_noticed(tmp_path, monkeypatch):
     assert not record._same(first)
     git("add", "src"), git("commit", "-m", "second")
     assert not record._same(first) and record._same(git("rev-parse", "HEAD"))
+
+
+def test_a_file_from_elsewhere_is_recorded_by_its_name(monkeypatch):
+    monkeypatch.setattr(record.sys, "argv", ["experiments/rubin/schedule.py", "/somewhere/else/visits.db", "short", str(record.ROOT / "data" / "a.parquet")])
+    assert record.made()["command"].split("python ")[1].split(" ")[1:] == ["visits.db", "short", str(record.ROOT / "data" / "a.parquet")]
