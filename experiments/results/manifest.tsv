@@ -1278,10 +1278,6 @@ decam4/exposures.parquet	176169	e1ee404a5f2f69f82f67ceab35afe105ccee3e8e0ee71a83
 decam4/facts.json	4068	536d6e2c53575a70af01865a5ce7204590300e73e35c57c90a2bd3a9902136f5	experiments/decam/fetch.py, check.py
 decam4/neighbors.parquet	14603	a4ac22ee3ed76886554434a1f0d0bae4dd25514c85d2fd3040d097a1c0698257	experiments/decam/isolate.py
 decam4/queries.jsonl	23954	3d68e8c0febeb0c249420975e29608121e7f5fa53bc101dfc41b1677818a984b	experiments/decam/fetch.py, check.py
-decam4/raw/cell_01_3ca7-6b80c497.csv.gz	309168	d1c21d3e5a1a092e78dc4898ad2929a08bf1cb455ae6cd632f7434c09e9a0929	experiments/decam/fetch.py: reply of Astro Data Lab
-decam4/raw/cell_02_3ca7-998b5188.csv.gz	644485	052db850868aa90be7f102c66d64b3faf0a12906f08bb54aaedec9358b6910f1	experiments/decam/fetch.py: reply of Astro Data Lab
-decam4/raw/cell_04_3ca7-8da442c7.csv.gz	385075	f84fe177390b9fa9e4ad1328c1b8eb78fe6040b41f985e25aba303b552b3aeae	experiments/decam/fetch.py: reply of Astro Data Lab
-decam4/raw/cell_05_3ca7-9ab400f1.csv.gz	387849	755ea05c4d1c33d8c73a453a1d19fdebdebf72ae3435d1dc90114dddac6fac3c	experiments/decam/fetch.py: reply of Astro Data Lab
 decam4/raw/chips-8c98656c.csv.gz	604200	8057486cc20691dc5abda3de9aa71ddb4a5a8c39b2db34ce6c246a6e864e3bd0	experiments/decam/fetch.py: reply of Astro Data Lab
 decam4/raw/des-28d084da.csv.gz	754686	49014d4ab38b881aff87ce1caff99f27044b575848591813720e11ff8e0b12c5	experiments/decam/fetch.py: reply of Astro Data Lab
 decam4/raw/meas_000-2607fa3c.csv.gz	2267755	0b6cfb7850a26bd80294ec485a1b73055341098205edbd60d890a0d1af090247	experiments/decam/fetch.py: reply of Astro Data Lab
