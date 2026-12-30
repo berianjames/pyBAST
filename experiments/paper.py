@@ -540,7 +540,7 @@ def short_exposures():
     stack("short", "Short"), whole("short", "Short")
     # the turbulence: variance of both axes together, averaged over exposures (mas^2), and what the measurements of Rubin and DES imply for this exposure time
     h = load("short/motions")["turbulence"]
-    put("ShortVariance", h["variance"], lambda v: f"{10 * round(v / 10):d}"), put("ShortVarianceStack", load("decam/motions")["turbulence"]["variance"], "{:.0f}")
+    put("ShortVariance", h["variance"], lambda v: f"{10 * round(v / 10):d}")
     r = load("decam/rings")
     for f, w in (("E1", ""), ("short", "Short")):
         put(f"Rings{w}Rms", r[f]["rms"], "{:.0f}"), put(f"Rings{w}Largest", r[f]["largest"], "{:.0f}"), put(f"Rings{w}Predicted", 100 * r[f]["predicted"] / r[f]["own"], "{:.0f}")

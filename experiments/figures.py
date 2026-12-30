@@ -716,22 +716,31 @@ SOLUTIONS = {"affine": dict(color=VIOLET, marker="^", ls="--", label="affine tie
 
 
 def rubin():
-    """Stars beyond Gaia in simulated stacks of ten years of Rubin visits, by magnitude: errors of proper motion and parallax, and their calibration."""
-    t = result("rubin/stacks")["table"]
+    """Simulated stacks of ten years of Rubin visits. First panel: how far a galaxy at a random place is off in one visit, by how the visit is registered.
+    Others: errors of the proper motions and parallaxes of stars beyond Gaia, by magnitude, and their calibration."""
+    d = result("rubin/stacks")
+    t, off = d["table"], d["registration"]
     bins = [g for g in t if g != "all"]
     x = np.array([np.mean([float(v) for v in g.split("-")]) for g in bins])
-    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.55), gridspec_kw=dict(left=0.065, right=0.995, top=0.86, bottom=0.16, wspace=0.24))
+    fig, ax = plt.subplots(1, 4, figsize=(FULL, 2.5), gridspec_kw=dict(left=0.115, right=0.995, top=0.84, bottom=0.17, wspace=0.42, width_ratios=[0.86, 1, 1, 1]))
+    rows = (("at rest", "stars at rest", YELLOW, "v"), ("affine", "affine tie", VIOLET, "^"), ("from Gaia stars", "distortion,\nGaia stars", GREEN, "s"), ("joint", "joint\nsolution", BLUE, "o"))
+    for y, (m, _, hue, mark) in enumerate(rows[::-1]):
+        v = off[m]["rms"]
+        ax[0].plot([1, v], [y, y], color=hue, lw=1.4, solid_capstyle="butt"), ax[0].plot(v, y, mark, color=hue, ms=5.5, mec="white", mew=0.5)
+        ax[0].text(v * 1.3, y, f"{v:.0f}" if v > 20 else f"{v:.1f}", va="center", fontsize=8)
+    plain_log(ax[0], "x", (1, 3, 10, 30)), ax[0].set_xlim(1, 130), ax[0].set_ylim(-0.6, 3.6)
+    ax[0].set_yticks(range(4), [r[1] for r in rows[::-1]], fontsize=8), ax[0].tick_params(axis="y", length=0), ax[0].spines["left"].set_visible(False)
+    ax[0].set_xlabel("Registration error (mas)")
     for k, (m, st) in enumerate(SOLUTIONS.items()):
         kw = dict(elinewidth=0.8, lw=1.4, ms=4.4, mec=st["color"] if "mfc" in st else "white", mew=0.8 if "mfc" in st else 0.5, zorder=3 + k, **st)
-        for a, q in zip(ax, ("pm", "px", "all_z"), strict=True):
-            a.errorbar(x + 0.025 * (k - 2), [t[g][m][q] for g in bins], yerr=[t[g][m][f"{q}_se"] for g in bins], **kw)
-    for a, name, ticks in ((ax[0], "rms proper-motion error (mas yr$^{-1}$)", (0.1, 0.2, 0.3, 0.5, 1, 2)), (ax[1], "rms parallax error (mas)", (0.2, 0.3, 0.5, 1, 2, 3))):
-        low, high = a.get_ylim()
-        plain_log(a, "y", ticks), a.set_ylabel(name)
-    ax[2].axhline(1, color=INK, lw=0.7), ax[2].set_ylabel("Error ratio (1 = calibrated)")
-    for a in ax:
-        a.set_xlabel("$r$ (mag)"), a.set_xticks([21, 22, 23]), a.grid(axis="y", color=GRID, lw=0.5), a.set_axisbelow(True)
-    h, lab = ax[0].get_legend_handles_labels()
+        for a, q in zip(ax[1:], ("pm", "px", "all_z"), strict=True):
+            a.errorbar(x + 0.03 * (k - 2), [t[g][m][q] for g in bins], yerr=[t[g][m][f"{q}_se"] for g in bins], **kw)
+    for a, name, ticks, ends in ((ax[1], "Proper motion error (mas yr$^{-1}$)", (0.2, 0.3, 0.5, 1), (0.19, 1.2)), (ax[2], "Parallax error (mas)", (0.2, 0.3, 0.5, 1, 2), (0.14, 3))):
+        plain_log(a, "y", ticks), a.set_ylim(*ends), a.set_ylabel(name)
+    ax[3].axhline(1, color=INK, lw=0.7), ax[3].set_ylabel("Error ratio (1 = calibrated)")
+    for a in ax[1:]:
+        a.set_xlabel("$r$ (mag)"), a.set_xticks([21, 22, 23]), a.set_xlim(20.9, 23.7), a.grid(axis="y", color=GRID, lw=0.5), a.set_axisbelow(True)
+    h, lab = ax[1].get_legend_handles_labels()
     fig.legend(h, lab, loc="upper center", ncol=5, bbox_to_anchor=(0.53, 1.02), handlelength=2.3, columnspacing=1.2, fontsize=7.6)
     save(fig, "rubin")
 
@@ -749,7 +758,7 @@ HIDDEN = {
 def objects(stars="0-19"):
     """A field with few Gaia stars or none: the motions of the others, and how well two occasions years apart are tied, by what is assumed of them."""
     d, q = result("decam/hidden"), result("decam/hidden_population")
-    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.75), gridspec_kw=dict(left=0.065, right=0.995, top=0.8, bottom=0.16, wspace=0.27, width_ratios=[1.05, 1, 1]))
+    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.9), gridspec_kw=dict(left=0.065, right=0.995, top=0.755, bottom=0.15, wspace=0.27, width_ratios=[1.05, 1, 1]))
     r, gi, v = (np.array(q["stars"][k]) for k in ("r", "g_i", "speed"))
     for c, color, k, name, xy in (("0.6", "#12417a", gi < 1.2, "blue stars", (23.85, 0.42)), ("2.6", "#b5472f", gi > 1.8, "red stars", (17.1, 74))):
         ax[0].fill_between(q["mag"], q["curve"][c]["lo"], q["curve"][c]["hi"], color=color, alpha=0.16, lw=0)
@@ -775,7 +784,7 @@ def objects(stars="0-19"):
     h, lab = ax[1].get_legend_handles_labels()
     fig.text(0.355, 0.975, f"The other stars, about {round(d['others'], -1):.0f}, are", fontsize=8.4, va="top")
     fig.text(0.02, 0.975, "Points: motions that were hidden.\nBands: the population inferred from\ntwo epochs and five Gaia stars.", fontsize=7.6, va="top", linespacing=1.25)
-    fig.legend(h, lab, loc="upper left", bbox_to_anchor=(0.345, 0.945), ncol=3, fontsize=7.6, handlelength=2.2, columnspacing=1.2, handletextpad=0.5)
+    fig.legend(h, lab, loc="upper left", bbox_to_anchor=(0.345, 0.95), ncol=2, fontsize=7.6, handlelength=2.4, columnspacing=1.6, handletextpad=0.5)
     save(fig, "objects")
 
 

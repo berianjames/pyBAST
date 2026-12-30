@@ -51,8 +51,8 @@ from pybast.population import AT_REST, Population, fit_population
 
 DATA, GAIA, OUT = record.ROOT / "data" / "rubin", record.ROOT / "data" / "gaia", record.RESULTS / "rubin"
 TURBULENCE = Path(__file__).resolve().parent / "turbulence.tsv"
-BANDS = ("g", "r", "i", "z", "y")  # the spectra of Gaia end where the u band has most of its light
-SATURATED = dict(g=16.5, r=16.5, i=16.5, z=16.0, y=14.6)  # LSST Science Book, Table 3.2, for one exposure of 30 s
+BANDS = ("g", "r", "i", "z", "y")  # the calibrated spectra of Gaia begin at 336 nm, and do not cover the blue end of the u band
+SATURATED = dict(g=16.5, r=16.5, i=16.5, z=16.0, y=14.6)  # LSST Science Book, Section 3.2, which is for 15 s and a seeing of 0.7 arcsec, and 0.75 mag fainter for 30 s
 GAMMA, FLOOR, SPREAD, SEEN, LEAST = 0.039, 0.002, 0.49, 0.93, 8.0  # photon noise as in Ivezic et al. 2019, Equation 5; arcsec; spread in ln of the turbulence; share of visits in which a star is not in a gap; least S/N
 FAINTEST, FAR = 23.75, 300.0
 FIXED = np.diag(np.square([FAR, FAR, *AT_REST]))
