@@ -479,10 +479,10 @@ def report(d, res, noise):
     boot = lambda v: np.sqrt((v[ok] ** 2).mean(1)[pick].mean(1))
     print(f"\nproper motions of {ok.sum()} withheld Gaia stars against DR4 ({(~ok).sum()} beyond 5 sigma left out): error ratio | rms (mas/yr) | median quoted | rms relative to plain")
     for m, (e, z, q) in Z.items():
-        out[m] = dict(ratio=metrics.error_ratio(z[ok]), ratio_se=float(boot(z).std()), rms=float(np.sqrt(np.mean(e[ok] ** 2))), quoted=float(np.median(q[ok])), relative=float(np.sqrt(np.mean(e[ok] ** 2) / np.mean(Z["plain"][0][ok] ** 2))), relative_se=float((boot(e) / boot(Z["plain"][0])).std()))
+        out[m] = dict(ratio=metrics.error_ratio(z[ok]), ratio_se=float(boot(z).std()), rms=float(np.sqrt(np.mean(e[ok] ** 2))), quoted=float(np.median(q[ok])), relative=float(np.sqrt(np.mean(e[ok] ** 2) / np.mean(Z["plain"][0][ok] ** 2))), relative_se=float((boot(e) / boot(Z["plain"][0])).std()), axes=np.sqrt((z[ok] ** 2).mean(0)))
         v = out[m]
         by = "  ".join(f"G={lo}-{hi}: {np.sqrt(np.mean(z[g] ** 2)):.2f} ({g.sum()})" for lo, hi in ((15, 18), (18, 19.5), (19.5, 21.5)) for g in [ok & (G[k] >= lo) & (G[k] < hi)])
-        print(f"  {m:10s} {v['ratio']:.2f}±{v['ratio_se']:.2f} | {v['rms']:.2f} | {v['quoted']:.2f} | {v['relative']:.3f}±{v['relative_se']:.3f}    error ratio by magnitude: {by}")
+        print(f"  {m:10s} {v['ratio']:.2f}±{v['ratio_se']:.2f} | {v['rms']:.2f} | {v['quoted']:.2f} | {v['relative']:.3f}±{v['relative_se']:.3f}    error ratio east {v['axes'][0]:.2f}, north {v['axes'][1]:.2f}; by magnitude: {by}")
     ex = d["exposures"]
     t = [e["mjd"] for e in ex]
     faint = {}

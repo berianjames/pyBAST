@@ -401,6 +401,7 @@ def stack(folder, pre):
     for k, v in m["methods"].items():
         w = k.title()
         put(f"{pre}Stack{w}Ratio", v["ratio"]), put(f"{pre}Stack{w}RatioSe", v["ratio_se"]), put(f"{pre}Stack{w}Rms", v["rms"]), put(f"{pre}Stack{w}Relative", v["relative"]), put(f"{pre}Stack{w}RelativeSe", v["relative_se"])
+        put(f"{pre}Stack{w}RatioEast", v["axes"][0]), put(f"{pre}Stack{w}RatioNorth", v["axes"][1])
     for k in ("stars", "gaia", "exposures", "withheld", "seasons", "blocks", "nights"):
         put(f"{pre}Stack" + k.title(), m[k], count)
     put(f"{pre}StackKnown", m["gaia"] - m["withheld"], count)
@@ -505,6 +506,10 @@ def whole(folder="decam", pre=""):
             for n, v in row.items():
                 w = f"{pre}{TREATED[how]}", names[n]
                 put("Rms".join(w), v["rms"], "{:.2f}" if v["rms"] < 1.995 else "{:.1f}"), put("RmsSe".join(w), v["rms_se"], "{:.2f}" if v["rms"] < 1.995 else "{:.1f}"), put("Ratio".join(w), v["ratio"]), put("RatioSe".join(w), v["ratio_se"])
+        for how, row in x["withheld, all"].items():
+            for n, v in row.items():
+                w = f"{pre}All{TREATED[how]}", names[n]
+                put("Rms".join(w), v["rms"], "{:.1f}"), put("Ratio".join(w), v["ratio"]), put("RatioSe".join(w), v["ratio_se"])
         r = [v["ratio"] for v in x["withheld"]["learned"].values()]
         put(f"{pre}LearnedRatioMin", min(r)), put(f"{pre}LearnedRatioMax", max(r))
         r = [v["rms"] for v in x["withheld"]["at rest"].values()]

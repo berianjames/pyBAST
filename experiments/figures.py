@@ -2,7 +2,7 @@
 
   python experiments/figures.py [name ...]     all of them by default
     Paper I     distortion fewstar air objects dwarf posterior procedure; in its appendices sims color tracks blind
-    Paper II    brightness dense epochs
+    Paper II    brightness dense epochs rubin
     not in the papers, kept beside the results: five dwarfs corner corners
 Writes PDFs to the manuscript's figures folder (PYBAST_FIGURES, default ~/MyPapers/astrometry-paper/figs).
 """
@@ -686,47 +686,54 @@ def blind():
     save(fig, "blind")
 
 
+TIES = {"plain": dict(color=VIOLET, marker="^", ls="--", label="affine, Gaia stars"), "plain all": dict(color=VIOLET, marker="^", ls=(0, (1, 1.2)), mfc="white", label="affine, all stars"),
+        "tied": dict(color=GREEN, marker="s", ls="-", label="distortion from Gaia stars"), "joint": dict(color=BLUE, marker="o", ls="-", label="joint solution")}
+
+
 def dense():
-    """Left: DECam, one exposure at full density. Middle and right: motions of faint stars in a simulated Rubin-like stack."""
-    S = {"plain": ("#6a4ce2", "^", "--", "affine + scatter"), "tied": ("#00b894", "s", "-", "distortion from Gaia stars only"), "sequential": ("#f47230", "D", "-.", "sequential solution"), "repeated": ("#f47230", "D", (0, (1, 1.2)), "same, repeated five times"),
-         "joint": ("#257de0", "o", "-", "joint solution")}
-    kw = lambda m: dict(color=S[m][0], marker=S[m][1], ls=S[m][2], lw=1.1 if m == "repeated" else 1.4, ms=3.6 if m == "repeated" else 4.4, mfc="white" if m == "repeated" else S[m][0], mec=S[m][0] if m == "repeated" else "white", mew=0.8 if m == "repeated" else 0.5)
-    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.45))
-    d = result("decam/single")
+    """One DECam exposure at full density, for the deep field and for the one with exposures as short as those of Rubin: the error of a withheld star
+    relative to that of an affine tie to the known Gaia stars."""
+    fig, ax = plt.subplots(1, 2, figsize=(COL, 2.35), sharey=True, gridspec_kw=dict(left=0.14, right=0.995, top=0.76, bottom=0.17, wspace=0.08))
     bins = ("15-18", "18-19", "19-20", "20-21.5")
     x = np.arange(len(bins))
-    S["plain all"] = ("#6a4ce2", "^", (0, (1, 1.2)), "affine + scatter, all stars")
-    kw_all = lambda m: dict(kw("plain"), mfc="white", mec=S["plain"][0], ls=S["plain all"][2], mew=0.8, ms=3.6) if m == "plain all" else kw(m)
-    for j, m in enumerate(("tied", "plain all", "joint")):
-        v = [d[f"own track {b}"][m] for b in bins]
-        ax[0].errorbar(x + 0.06 * (j - 1), [q["relative"] for q in v], yerr=[q["relative_se"] for q in v], elinewidth=0.8, label=S[m][3] if m == "plain all" else None, **kw_all(m))
-    ax[0].set_xticks(x, [b.replace("-", "–") for b in bins])
-    ax[0].axhline(1, color=S["plain"][0], ls=S["plain"][2], lw=1.4)
-    ax[0].set_ylim(0.75, 1.05)
-    ax[0].set_xlabel("$G$ (mag)")
-    ax[0].set_ylabel("rms error relative to affine tie")
-    ax[0].set_title("DECam", fontsize=9)
-    t = result("simulations/rubin")["table"]
-    x = np.arange(len(t))
-    for m in ("plain", "tied", "sequential", "repeated", "joint"):
-        ax[1].errorbar(x, [r[m]["pm"] for r in t.values()], yerr=[r[m]["pm_se"] for r in t.values()], elinewidth=0.8, label=S[m][3], **kw(m))
-        ax[2].errorbar(x, [r[m]["ratio_all"] for r in t.values()], yerr=[r[m]["ratio_all_se"] for r in t.values()], elinewidth=0.8, **kw(m))
-    ax[1].set_ylim(0, 1)
-    ax[1].set_ylabel("rms proper-motion error (mas yr$^{-1}$)")
-    ax[2].axhline(1, color=INK, lw=0.7)
-    ax[2].set_ylim(0.8, 3)
-    ax[2].set_ylabel("Error ratio (1 = calibrated)")
-    for a in ax[1:]:
-        a.set_xticks(x, [k.replace("-", "–") for k in t])
-        a.set_xlabel("$r$ (mag)")
-        a.set_title("Simulated Rubin-like stack", fontsize=9)
-    for a in ax:
-        a.grid(axis="y", color=GRID, lw=0.5)
-        a.set_axisbelow(True)
-    h, lab = (a + b for a, b in zip(ax[1].get_legend_handles_labels(), ax[0].get_legend_handles_labels(), strict=True))
-    fig.legend(h, lab, loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.15), columnspacing=1.4, handlelength=2.4)
-    fig.tight_layout(w_pad=1.2)
+    for a, field, name in ((ax[0], "decam", "60\u2013300 s"), (ax[1], "short", "15\u201330 s")):
+        d = result(f"{field}/single")
+        for k, m in enumerate(("tied", "plain all", "joint")):
+            v, st = [d[f"own track {b}"][m] for b in bins], TIES[m]
+            a.errorbar(x + 0.07 * (k - 1), [q["relative"] for q in v], yerr=[q["relative_se"] for q in v], elinewidth=0.8, lw=1.4, ms=4.2, mec=st["color"] if "mfc" in st else "white", mew=0.8 if "mfc" in st else 0.5, **st)
+        a.axhline(1, color=VIOLET, ls="--", lw=1.4, label=TIES["plain"]["label"])
+        a.set_xticks(x, ["<18", "18\u201319", "19\u201320", ">20"], fontsize=7.6), a.set_xlabel("$G$ (mag)"), a.set_title(name, fontsize=8.5)
+        a.grid(axis="y", color=GRID, lw=0.5), a.set_axisbelow(True)
+    ax[0].set_ylim(0.7, 1.05), ax[0].set_ylabel("rms error relative to affine tie")
+    h, lab = ax[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="upper center", ncol=2, bbox_to_anchor=(0.55, 1.0), handlelength=2.2, columnspacing=1.2, fontsize=7.4)
     save(fig, "dense")
+
+
+SOLUTIONS = {"affine": dict(color=VIOLET, marker="^", ls="--", label="affine ties to Gaia stars"), "pipeline": dict(color=ORANGE, marker="D", ls="-.", label="pipeline, as in Data Preview 2"),
+             "sequential": dict(color=ORANGE, marker="D", ls=(0, (1, 1.2)), mfc="white", label="same, refraction removed"), "joint": dict(color=BLUE, marker="o", ls=(0, (1, 1.2)), mfc="white", label="joint solution"),
+             "population": dict(color=BLUE, marker="o", ls="-", label="joint, with inferred population")}
+
+
+def rubin():
+    """Stars beyond Gaia in simulated stacks of ten years of Rubin visits, by magnitude: errors of proper motion and parallax, and their calibration."""
+    t = result("rubin/stacks")["table"]
+    bins = [g for g in t if g != "all"]
+    x = np.array([np.mean([float(v) for v in g.split("-")]) for g in bins])
+    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.55), gridspec_kw=dict(left=0.065, right=0.995, top=0.86, bottom=0.16, wspace=0.24))
+    for k, (m, st) in enumerate(SOLUTIONS.items()):
+        kw = dict(elinewidth=0.8, lw=1.4, ms=4.4, mec=st["color"] if "mfc" in st else "white", mew=0.8 if "mfc" in st else 0.5, zorder=3 + k, **st)
+        for a, q in zip(ax, ("pm", "px", "all_z"), strict=True):
+            a.errorbar(x + 0.025 * (k - 2), [t[g][m][q] for g in bins], yerr=[t[g][m][f"{q}_se"] for g in bins], **kw)
+    for a, name, ticks in ((ax[0], "rms proper-motion error (mas yr$^{-1}$)", (0.1, 0.2, 0.3, 0.5, 1, 2)), (ax[1], "rms parallax error (mas)", (0.2, 0.3, 0.5, 1, 2, 3))):
+        low, high = a.get_ylim()
+        plain_log(a, "y", ticks), a.set_ylabel(name)
+    ax[2].axhline(1, color=INK, lw=0.7), ax[2].set_ylabel("Error ratio (1 = calibrated)")
+    for a in ax:
+        a.set_xlabel("$r$ (mag)"), a.set_xticks([21, 22, 23]), a.grid(axis="y", color=GRID, lw=0.5), a.set_axisbelow(True)
+    h, lab = ax[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="upper center", ncol=5, bbox_to_anchor=(0.53, 1.02), handlelength=2.3, columnspacing=1.2, fontsize=7.6)
+    save(fig, "rubin")
 
 
 HIDDEN = {
@@ -915,7 +922,7 @@ def procedure():
     save(fig, "procedure")
 
 
-ALL = (distortion, fewstar, air, objects, dwarf, posterior, procedure, sims, color, tracks, blind, brightness, dense, epochs, five, dwarfs, corner, corners)
+ALL = (distortion, fewstar, air, objects, dwarf, posterior, procedure, sims, color, tracks, blind, brightness, dense, epochs, rubin, five, dwarfs, corner, corners)
 
 if __name__ == "__main__":
     for f in ALL:

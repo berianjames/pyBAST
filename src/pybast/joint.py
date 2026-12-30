@@ -8,6 +8,7 @@ their own motion. Exact for a patch of a few thousand stars; tile larger fields.
 
 from __future__ import annotations
 
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 
@@ -69,6 +70,17 @@ def _reduce(e, A):
     T = np.asarray(e.common, float).reshape(2 * n, -1)
     QT = Q @ T
     return M, v, (np.einsum("nai,nap->nip", A, QT.reshape(n, 2, -1)), T.T @ QT, T.T @ Qy)
+
+
+def _in_turn(pool, f, jobs, ahead):
+    """Like ``pool.map``, but with no more than ``ahead`` results in memory: that of one exposure of 500 stars takes 50 MB, and a stack has hundreds."""
+    waiting = deque()
+    for job in jobs:
+        waiting.append(pool.submit(f, *job))
+        if len(waiting) >= ahead:
+            yield waiting.popleft().result()
+    while waiting:
+        yield waiting.popleft().result()
 
 
 @dataclass
@@ -138,7 +150,7 @@ def normal_equations(ra, dec, exposures, mjd0=MJD_J2016, threads=8, group_sd=0.0
             c = np.r_[c, 5 + 2 * e.group, 6 + 2 * e.group]
         cols.append((e.star[:, None] * q + c).ravel())
     with ThreadPoolExecutor(threads) as ex:
-        for c, (M, v, common) in zip(cols, ex.map(_reduce, exposures, A), strict=True):
+        for c, (M, v, common) in zip(cols, _in_turn(ex, _reduce, zip(exposures, A, strict=True), threads + 2), strict=True):
             info[np.ix_(c, c)] += M.reshape(len(c), len(c))
             rhs[c] += v.ravel()
             if common is not None:

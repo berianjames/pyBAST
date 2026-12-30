@@ -49,7 +49,7 @@ The first version of the data (Gaia DR3; r, i, z) is in `data/decam/`, and its s
 2. **Colour and magnitude terms in every CCD exposure**: g−i, magnitude and magnitude². Without them, parallaxes are wrong by several mas.
 3. **Centroid errors scaled by about 1.33.** `sx` and `sy` are the published values, and they are too small.
 4. **At least a cubic, or a shared static map, per CCD.** Optical distortion is 9 to 13 mas beyond an affine.
-5. **Some shared error between exposures.** There is a fixed pixel pattern of 4 to 5 mas, and exposures minutes apart share another 12 mas².
+5. **Some shared error between exposures.** There is a fixed pixel pattern of 4 to 5 mas (the rings; see "Rings" below), and exposures minutes apart share another 12 mas².
 6. **Blends of two colours.** A few clean stars have another place in g than in r, i and z: 4992508502137839360 by 164 mas. The median distance is 10 mas, the 95th percentile 45 mas.
 
 ## Gaia DR4 in this field
@@ -124,6 +124,42 @@ Clean stars, from `isolate.py`:
 | Gaia saw a second peak in more than 2% of its transits | 1 | 0 |
 | a Gaia neighbour within 4″ pulls its centroid by more than 5 mas | 7 | 1 |
 | it is not in the DES coadd | 1 | 0 |
+
+## The second field: exposures as short as Rubin's
+
+`FIELD=short` before any script of this folder switches to the DES calibration field SDSS J2300+0000 (`fields.py`): RA 344.841 to 345.163, Dec −0.1665 to 0.1685, on the same two CCDs, 28 and 35. DES observed it at the beginning and the end of most nights.
+
+| | |
+|---|---|
+| detections | 273,119 (g 44,017, r 68,588, i 82,659, z 77,855) |
+| stars | 695: 454 in Gaia DR4, 241 not (DES r up to 22.75); 414 are clean, 248 of them in Gaia |
+| exposures | 729 (g 176, r 182, i 190, z 181) on 203 nights from 2012-10-03 to 2019-11-15; 15 to 30 s, median 15 s |
+| airmass | 1.16 to 2.68, median 1.43 |
+
+The data come from the same three tables as those of E1, with the same cuts, fetched on 2026-12-30 (UTC); `data/short/queries.jsonl` has the exact queries. Gaia is not queried: the field lies in the part of Stripe 82 whose DR4 rows are on disk already, and `experiments/gaia/chromatic.py short` cuts them out. Detections left after each cut:
+
+| step | detections left |
+|---|---|
+| measurements fetched | 380,621 |
+| in a 15-30 s exposure | 334,292 |
+| not saturated | 334,279 |
+| inside the patch | 315,861 |
+| at least 30 px from the CCD edges | 312,455 |
+| matched to a star | 273,766 |
+| in Gaia or seen >= 10 times | 273,667 |
+| in a CCD exposure that is kept | 273,119 |
+
+What is different here:
+
+- **Turbulence dominates.** The kernel is curl-free; the known stars prefer it to the Matérn-3/2 kernel of E1 by 2003 ± 103 in log density.
+- **The pointing drifted.** The field moved by about 75 pixels across the detectors in declination between 2015 and 2018. That is how the rings were found (below).
+- **Refraction is somewhat weaker than predicted** in g (0.94) and r (0.92). Many exposures were taken at an airmass near 2. There the atmosphere removes blue light from the passband, which explains about half of it in g but not in r; the images are also drawn out along the direction of the zenith. The strength in each band is learned, as in E1.
+
+## Rings
+
+The silicon of the two CCDs has circular growth rings that displace stars along the radius, by 7 mas (rms) and up to about 20 mas (`rings.py`; Plazas et al. 2014, Bernstein et al. 2017). The two fields agree on where the centers are to about 10 pixels, and rings learned in one field alone lower chi2 in the other by about two thirds of what its own do. They are weaker in z than in g, r and i, as they should be. With the rings taken out, the error that the exposures of a block share in E1 falls from about 20% to 11% of a star's error in one exposure.
+
+What is left after them as a function of the column or the row alone does not carry over from one field to the other, except perhaps along x on CCD 35, and is not corrected.
 
 ## Compared with the first version
 

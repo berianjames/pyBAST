@@ -165,3 +165,27 @@ def test_joint_takes_one_group_offset_per_star():
     sd[4] = 40.0
     e0, e1 = (np.sqrt(np.einsum("sii->si", J.covariance())) for J in (one, Joint(ra, dec, ex, mean, cov, group_sd=sd)))
     assert e1[4, 3] > 1.1 * e0[4, 3] and np.all(np.abs(np.delete(e1 / e0, 4, 0) - 1) < 0.1)
+
+
+def test_results_come_in_order_and_few_at_a_time():
+    """A stack has more exposures than fit in memory at once."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from pybast.joint import _in_turn
+
+    lock, held, most = threading.Lock(), [0], [0]
+
+    def work(i):
+        with lock:
+            held[0] += 1
+            most[0] = max(most[0], held[0])
+        return i
+
+    out = []
+    with ThreadPoolExecutor(3) as pool:
+        for i in _in_turn(pool, work, ((k,) for k in range(40)), 5):
+            with lock:
+                held[0] -= 1
+            out.append(i)
+    assert out == list(range(40)) and most[0] <= 6
