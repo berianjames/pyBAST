@@ -573,7 +573,7 @@ def rubin():
         for g, w in (("20.8-21.8", "Bright"), ("21.8-22.8", "Mid"), ("22.8-23.75", "Dim"), ("all", "")):
             for m, k in SOLVED.items():
                 v = d["table"][g][m]
-                put(f"{pre}{k}Pm{w}", v["pm"]), put(f"{pre}{k}PmSe{w}", v["pm_se"]), put(f"{pre}{k}Px{w}", v["px"]), put(f"{pre}{k}PxSe{w}", v["px_se"])
+                put(f"{pre}{k}Pm{w}", v["pm"]), put(f"{pre}{k}PmFine{w}", v["pm"], "{:.3f}"), put(f"{pre}{k}PmFineSe{w}", v["pm_se"], "{:.3f}"), put(f"{pre}{k}Px{w}", v["px"]), put(f"{pre}{k}PxSe{w}", v["px_se"])
                 put(f"{pre}{k}PmRatio{w}", v["pm_z"]), put(f"{pre}{k}PxRatio{w}", v["px_z"]), put(f"{pre}{k}All{w}", v["all_z"]), put(f"{pre}{k}AllSe{w}", v["all_z_se"])
                 put(f"{pre}{k}PmOver{w}", v["pm_over"], "{:.1f}"), put(f"{pre}{k}PxOver{w}", v["px_over"], "{:.1f}"), put(f"{pre}{k}Slope{w}", v["px_slope"], signed(2, plus=True)), put(f"{pre}{k}SlopeSize{w}", abs(v["px_slope"]), "{:.1f}"), put(f"{pre}{k}SlopeSe{w}", v["px_slope_se"])
             t = d["table"][g]
