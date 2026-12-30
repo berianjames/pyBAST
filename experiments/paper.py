@@ -602,7 +602,7 @@ def image_fields():
     put("PixGalaxiesMin", d["galaxies"][0], count), put("PixGalaxiesMax", d["galaxies"][1], count), put("PixQuasarsMin", d["quasars"][0], word), put("PixQuasarsMax", d["quasars"][1], word)
     put("PixWithheld", d["withheld"], count), put("PixTest", d["made"]["settings"]["test"], "{:.1f}"), put("PixColor", d["made"]["settings"]["color_galaxy"], "{:.0f}")
     r = d["at_rest"]
-    put("PixRestRatio", r["ratio"]), put("PixRestExtra", r["extra"]), put("PixRestError", min(v["error"][0] for v in r["each"].values())), put("PixRestRms", r["rms"]), text("PixMoving", "none" if r["moving"] == 0 else word(r["moving"]), r["moving"])
+    put("PixRestRatio", r["ratio"]), put("PixRestExtra", r["extra"]), put("PixRestError", min(v["error"][0] for v in r["each"].values())), put("PixRestErrorMax", max(v["error"][0] for v in r["each"].values())), put("PixRestRms", r["rms"]), text("PixMoving", "none" if r["moving"] == 0 else word(r["moving"]), r["moving"])
     put("PixImitated", d["imitated"]["motion"]), put("PixImitatedErr", d["imitated"]["error"])
     for how, w in (("Gaia stars", "Gaia"), ("all stars", "Stars"), ("stars and galaxies", "Both"), ("galaxies", "Alone")):
         for K, v in d["table"][how].items():

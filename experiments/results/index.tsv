@@ -43,6 +43,67 @@ AloneNaiveFive	87	86.87647321144168	ms	sdss/sensitivity.json:/alone/5/naive95	py
 AloneNaiveFour	80	79.52520711044502	ms	sdss/sensitivity.json:/alone/4/naive95	python experiments/sdss/sensitivity.py join
 AloneWiderFive	1.3	1.3433716479411708	ms	sdss/sensitivity.json:/alone/5/half95; sdss/sensitivity.json:/alone/5/ours_half95	python experiments/sdss/sensitivity.py join
 AloneWiderFour	1.9	1.9082438923817495	ms	sdss/sensitivity.json:/alone/4/half95; sdss/sensitivity.json:/alone/4/ours_half95	python experiments/sdss/sensitivity.py join
+BenchAffineRatio	1.08	1.0811284439189413	stacks	benchmark/motions.json:/score/decam/affine, all/ratio	python experiments/benchmark/run.py prepare solve score
+BenchAffineRms	6.5	6.498179978819821	stacks	benchmark/motions.json:/score/decam/affine, all/rms	python experiments/benchmark/run.py prepare solve score
+BenchDecamError	1.8	1.8339252451657875	stacks	benchmark/motions.json:/score/decam/error	python experiments/benchmark/run.py prepare solve score
+BenchDecamFirst	2012	2012.7333980617213	stacks	benchmark/decam.json:/sources/J010752.59+004156.0/first	python experiments/benchmark/decam.py solve
+BenchDecamImages	186	186.0	stacks	benchmark/decam.json:/images	python experiments/benchmark/decam.py solve
+BenchDecamLast	2023	2023.9139129570867	stacks	benchmark/decam.json:/sources/J023047.97-002600.4/last	python experiments/benchmark/decam.py solve
+BenchEarlyRms	10.2	10.170025569186707	stacks	benchmark/motions.json:/score/decam/ours, coadd/rms	python experiments/benchmark/run.py prepare solve score
+BenchEarlySurveyRms	25.6	25.637625952778926	stacks	benchmark/motions.json:/score/decam/survey, coadd/rms	python experiments/benchmark/run.py prepare solve score
+BenchFew	17	17.0	stacks	benchmark/motions.json:/few	python experiments/benchmark/run.py prepare solve score
+BenchFirst	1998	1998.7152698151951	stacks	benchmark/motions.json:/first	python experiments/benchmark/run.py prepare solve score
+BenchKnown	19	19.0	stacks	benchmark/motions.json:/score/decam/objects	python experiments/benchmark/run.py prepare solve score
+BenchLangError	12.5	12.5	stacks	benchmark/motions.json:/score/decam/lang/error	python experiments/benchmark/run.py prepare solve score
+BenchLangRatio	1.01	1.0054059445666732	stacks	benchmark/motions.json:/score/decam/lang/ratio	python experiments/benchmark/run.py prepare solve score
+BenchLangRms	13.2	13.201061813023538	stacks	benchmark/motions.json:/score/decam/lang/rms	python experiments/benchmark/run.py prepare solve score
+BenchLast	2007	2007.909325119781	stacks	benchmark/motions.json:/last	python experiments/benchmark/run.py prepare solve score
+BenchMany	124	124.0	stacks	benchmark/motions.json:/many	python experiments/benchmark/run.py prepare solve score
+BenchNewShare	71	71.1661341853035	stacks	benchmark/motions.json:/sources/J001608.47-004302.9/coadd/ours/images; benchmark/motions.json:/sources/J005212.29+001216.0/coadd/ours/images; benchmark/motions.json:/sources/J010407.68-005329.1/coadd/ours/images; benchmark/motions.json:/sources/J010752.59+004156.0/coadd/ours/images; benchmark/motions.json:/sources/J020333.28-010813.1/coadd/ours/images; benchmark/motions.json:/sources/J020742.85+000055.6/coadd/ours/images; benchmark/motions.json:/sources/J023617.95+004853.5/coadd/ours/images; benchmark/motions.json:/sources/J033035.23-002537.2/coadd/ours/images; benchmark/motions.json:/sources/J214046.48+011258.2/coadd/ours/images; benchmark/motions.json:/sources/J224953.45+004403.9/coadd/ours/images; benchmark/motions.json:/sources/J001836.46-002559.9/coadd/ours/images; benchmark/motions.json:/sources/J011014.40+010618.5/coadd/ours/images; benchmark/motions.json:/sources/J011417.92-003437.9/coadd/ours/images; benchmark/motions.json:/sources/J021642.94+004005.1/coadd/ours/images; benchmark/motions.json:/sources/J023047.97-002600.4/coadd/ours/images; benchmark/motions.json:/sources/J215919.95+003309.0/coadd/ours/images; benchmark/motions.json:/sources/J234730.64-002912.0/coadd/ours/images; benchmark/motions.json:/sources/J234841.38-004022.9/coadd/ours/images; benchmark/motions.json:/sources/J235410.42+004315.9/coadd/ours/images; benchmark/motions.json:/sources/J001608.47-004302.9/all/ours/images; benchmark/motions.json:/sources/J005212.29+001216.0/all/ours/images; benchmark/motions.json:/sources/J010407.68-005329.1/all/ours/images; benchmark/motions.json:/sources/J010752.59+004156.0/all/ours/images; benchmark/motions.json:/sources/J020333.28-010813.1/all/ours/images; benchmark/motions.json:/sources/J020742.85+000055.6/all/ours/images; benchmark/motions.json:/sources/J023617.95+004853.5/all/ours/images; benchmark/motions.json:/sources/J033035.23-002537.2/all/ours/images; benchmark/motions.json:/sources/J214046.48+011258.2/all/ours/images; benchmark/motions.json:/sources/J224953.45+004403.9/all/ours/images; benchmark/motions.json:/sources/J001836.46-002559.9/all/ours/images; benchmark/motions.json:/sources/J011014.40+010618.5/all/ours/images; benchmark/motions.json:/sources/J011417.92-003437.9/all/ours/images; benchmark/motions.json:/sources/J021642.94+004005.1/all/ours/images; benchmark/motions.json:/sources/J023047.97-002600.4/all/ours/images; benchmark/motions.json:/sources/J215919.95+003309.0/all/ours/images; benchmark/motions.json:/sources/J234730.64-002912.0/all/ours/images; benchmark/motions.json:/sources/J234841.38-004022.9/all/ours/images; benchmark/motions.json:/sources/J235410.42+004315.9/all/ours/images	python experiments/benchmark/run.py prepare solve score
+BenchOursError	3.6	3.6438839450518117	stacks	benchmark/motions.json:/score/decam/ours, all/error	python experiments/benchmark/run.py prepare solve score
+BenchOursOffDec	0.8	0.8313581260718765	stacks	benchmark/motions.json:/score/decam/ours, all/offset/1	python experiments/benchmark/run.py prepare solve score
+BenchOursOffDecErr	0.8	0.7775707178482101	stacks	benchmark/motions.json:/score/decam/ours, all/offset_se/1	python experiments/benchmark/run.py prepare solve score
+BenchOursOffRa	-0.5	-0.45646778199554977	stacks	benchmark/motions.json:/score/decam/ours, all/offset/0	python experiments/benchmark/run.py prepare solve score
+BenchOursOffRaErr	0.8	0.8002101556597789	stacks	benchmark/motions.json:/score/decam/ours, all/offset_se/0	python experiments/benchmark/run.py prepare solve score
+BenchOursRatio	1.00	1.0011619739415176	stacks	benchmark/motions.json:/score/decam/ours, all/ratio	python experiments/benchmark/run.py prepare solve score
+BenchOursRms	6.2	6.241852211000938	stacks	benchmark/motions.json:/score/decam/ours, all/rms	python experiments/benchmark/run.py prepare solve score
+BenchSources	19	19.0	stacks	benchmark/motions.json:/images	python experiments/benchmark/run.py prepare solve score
+BenchStarDec	-348.2	-348.24782872900124	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/all/ours/motion/1	python experiments/benchmark/run.py prepare solve score
+BenchStarDecErr	0.8	0.8358828629165608	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/all/ours/errors/2	python experiments/benchmark/run.py prepare solve score
+BenchStarDecamDec	-347.4	-347.4377552454495	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/decam/motion/1	python experiments/benchmark/run.py prepare solve score
+BenchStarDecamDecErr	1.3	1.3100750157117607	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/decam/errors/2	python experiments/benchmark/run.py prepare solve score
+BenchStarDecamRa	386.5	386.5351278209488	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/decam/motion/0	python experiments/benchmark/run.py prepare solve score
+BenchStarDecamRaErr	1.3	1.3389813126375376	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/decam/errors/1	python experiments/benchmark/run.py prepare solve score
+BenchStarEarlyDec	-347.0	-346.97771160217167	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/coadd/ours/motion/1	python experiments/benchmark/run.py prepare solve score
+BenchStarEarlyDecErr	2.0	1.9898973111565137	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/coadd/ours/errors/2	python experiments/benchmark/run.py prepare solve score
+BenchStarEarlyRa	386.3	386.334276920724	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/coadd/ours/motion/0	python experiments/benchmark/run.py prepare solve score
+BenchStarEarlyRaErr	2.1	2.1369738930859916	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/coadd/ours/errors/1	python experiments/benchmark/run.py prepare solve score
+BenchStarEarlySurveyDec	-338.5	-338.5450336349284	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/coadd/survey/motion/1	python experiments/benchmark/run.py prepare solve score
+BenchStarEarlySurveyDecErr	9.4	9.385380833853372	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/coadd/survey/errors/2	python experiments/benchmark/run.py prepare solve score
+BenchStarEarlySurveyRa	401.7	401.7439891199321	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/coadd/survey/motion/0	python experiments/benchmark/run.py prepare solve score
+BenchStarEarlySurveyRaErr	10.9	10.940472946772326	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/coadd/survey/errors/1	python experiments/benchmark/run.py prepare solve score
+BenchStarLangDec	-360.0	-360.0	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/lang/motion/1	python experiments/benchmark/run.py prepare solve score
+BenchStarLangDecErr	8.0	8.0	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/lang/errors/1	python experiments/benchmark/run.py prepare solve score
+BenchStarLangPx	40	40.0	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/lang/parallax	python experiments/benchmark/run.py prepare solve score
+BenchStarLangPxErr	26	26.0	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/lang/parallax_error	python experiments/benchmark/run.py prepare solve score
+BenchStarLangRa	390.0	390.0	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/lang/motion/0	python experiments/benchmark/run.py prepare solve score
+BenchStarLangRaErr	7.0	7.0	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/lang/errors/0	python experiments/benchmark/run.py prepare solve score
+BenchStarPx	43.6	43.606574346975904	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/all/ours/parallax	python experiments/benchmark/run.py prepare solve score
+BenchStarPxErr	4.3	4.321096172274128	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/all/ours/errors/0	python experiments/benchmark/run.py prepare solve score
+BenchStarRa	384.7	384.6628333661836	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/all/ours/motion/0	python experiments/benchmark/run.py prepare solve score
+BenchStarRaErr	0.8	0.8429889745839826	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/all/ours/errors/1	python experiments/benchmark/run.py prepare solve score
+BenchStarTrueDec	-347.6	-347.6055956930401	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/dr4/motion/1	python experiments/benchmark/run.py prepare solve score
+BenchStarTrueDecErr	0.2	0.23241549730300903	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/dr4/errors/1	python experiments/benchmark/run.py prepare solve score
+BenchStarTruePx	35.8	35.79986459605617	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/dr4/parallax	python experiments/benchmark/run.py prepare solve score
+BenchStarTruePxErr	0.6	0.569134533405304	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/dr4/parallax_error	python experiments/benchmark/run.py prepare solve score
+BenchStarTrueRa	385.6	385.6212414360616	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/dr4/motion/0	python experiments/benchmark/run.py prepare solve score
+BenchStarTrueRaErr	0.3	0.28275755047798157	stacks	benchmark/motions.json:/sources/J033035.23-002537.2/dr4/errors/0	python experiments/benchmark/run.py prepare solve score
+BenchSurveyOffDec	6.5	6.524197269130076	stacks	benchmark/motions.json:/score/decam/survey, all/offset/1	python experiments/benchmark/run.py prepare solve score
+BenchSurveyOffDecErr	1.1	1.140366248484945	stacks	benchmark/motions.json:/score/decam/survey, all/offset_se/1	python experiments/benchmark/run.py prepare solve score
+BenchSurveyOffRa	-3.1	-3.1154445376949393	stacks	benchmark/motions.json:/score/decam/survey, all/offset/0	python experiments/benchmark/run.py prepare solve score
+BenchSurveyOffRaErr	1.3	1.255407536591341	stacks	benchmark/motions.json:/score/decam/survey, all/offset_se/0	python experiments/benchmark/run.py prepare solve score
+BenchSurveyRatio	1.82	1.8246689328978074	stacks	benchmark/motions.json:/score/decam/survey, all/ratio	python experiments/benchmark/run.py prepare solve score
+BenchSurveyRms	13.7	13.720278966247102	stacks	benchmark/motions.json:/score/decam/survey, all/rms	python experiments/benchmark/run.py prepare solve score
 BlindBothNested	1.17	1.1746877873917958	ms	stripe82/dr4_compare_b.json:/joint + plate prior/all/both/nested	see experiments/stripe82/README.md
 BlindBothRatio	1.06	1.0621369018098765	ms	stripe82/dr4_compare_b.json:/joint + plate prior/all/both/ratio	see experiments/stripe82/README.md
 BlindGain	34	33.885589743891245	ms	stripe82/dr4_compare_b.json:/joint + plate prior/all/both/err; stripe82/dr4_compare_b.json:/joint + plate prior/all/dr3/err	see experiments/stripe82/README.md
@@ -211,6 +272,59 @@ OpticsLast	-0.74	-0.7427422599852874	ms	sdss/refraction.json:/optics/5/1/0	pytho
 OutsideFive	79	78.58118910035992	ms	sdss/sensitivity.json:/hull/5/outside	python experiments/sdss/sensitivity.py join
 OutsideRatioFive	1.01	1.0086205023779322	ms	sdss/sensitivity.json:/hull/5/ratio_outside	python experiments/sdss/sensitivity.py join
 OwnColor	3	3.3905658323357333	ms	sdss/pooled.json:/learned/extra_sd	python experiments/sdss/run.py pool refraction by_color
+PixAirFaint	-5.7	-5.672992740160044	stacks	pixels/pooled.json:/air/faint/0/0; pixels/pooled.json:/air/faint/0/1; pixels/pooled.json:/air/faint/1/0; pixels/pooled.json:/air/faint/1/1; pixels/pooled.json:/air/faint/2/0; pixels/pooled.json:/air/faint/2/1; pixels/pooled.json:/air/faint/3/0; pixels/pooled.json:/air/faint/3/1; pixels/pooled.json:/air/faint/4/0; pixels/pooled.json:/air/faint/4/1; pixels/pooled.json:/air/faint/5/0; pixels/pooled.json:/air/faint/5/1; pixels/pooled.json:/air/faint/6/0; pixels/pooled.json:/air/faint/6/1; pixels/pooled.json:/air/faint/7/0; pixels/pooled.json:/air/faint/7/1	FIELD=E1 python experiments/decam/pixels.py pool
+PixAirFaintErr	0.3	0.29981862129071224	stacks	pixels/pooled.json:/air/faint/0/1; pixels/pooled.json:/air/faint/1/1; pixels/pooled.json:/air/faint/2/1; pixels/pooled.json:/air/faint/3/1; pixels/pooled.json:/air/faint/4/1; pixels/pooled.json:/air/faint/5/1; pixels/pooled.json:/air/faint/6/1; pixels/pooled.json:/air/faint/7/1	FIELD=E1 python experiments/decam/pixels.py pool
+PixAirGalaxy	0.3	0.3172642777485011	stacks	pixels/pooled.json:/air/galaxies/0/0; pixels/pooled.json:/air/galaxies/0/1; pixels/pooled.json:/air/galaxies/1/0; pixels/pooled.json:/air/galaxies/1/1; pixels/pooled.json:/air/galaxies/2/0; pixels/pooled.json:/air/galaxies/2/1; pixels/pooled.json:/air/galaxies/3/0; pixels/pooled.json:/air/galaxies/3/1; pixels/pooled.json:/air/galaxies/4/0; pixels/pooled.json:/air/galaxies/4/1; pixels/pooled.json:/air/galaxies/5/0; pixels/pooled.json:/air/galaxies/5/1; pixels/pooled.json:/air/galaxies/6/0; pixels/pooled.json:/air/galaxies/6/1; pixels/pooled.json:/air/galaxies/7/0; pixels/pooled.json:/air/galaxies/7/1	FIELD=E1 python experiments/decam/pixels.py pool
+PixAirGalaxyErr	0.2	0.18945374527728145	stacks	pixels/pooled.json:/air/galaxies/0/1; pixels/pooled.json:/air/galaxies/1/1; pixels/pooled.json:/air/galaxies/2/1; pixels/pooled.json:/air/galaxies/3/1; pixels/pooled.json:/air/galaxies/4/1; pixels/pooled.json:/air/galaxies/5/1; pixels/pooled.json:/air/galaxies/6/1; pixels/pooled.json:/air/galaxies/7/1	FIELD=E1 python experiments/decam/pixels.py pool
+PixBothRatioEvery	1.12	1.1214123059080334	stacks	pixels/pooled.json:/table/stars and galaxies/all/ratio	FIELD=E1 python experiments/decam/pixels.py pool
+PixBothRatioEverySe	0.08	0.07858356018532175	stacks	pixels/pooled.json:/table/stars and galaxies/all/ratio_se	FIELD=E1 python experiments/decam/pixels.py pool
+PixBothRatioZero	1.15	1.1532136150708225	stacks	pixels/pooled.json:/table/stars and galaxies/0/ratio	FIELD=E1 python experiments/decam/pixels.py pool
+PixBothRatioZeroExcess	15	15.321361507082255	stacks	pixels/pooled.json:/table/stars and galaxies/0/ratio	FIELD=E1 python experiments/decam/pixels.py pool
+PixBothRatioZeroSe	0.08	0.0782005113480131	stacks	pixels/pooled.json:/table/stars and galaxies/0/ratio_se	FIELD=E1 python experiments/decam/pixels.py pool
+PixBothRmsEvery	0.44	0.4448327884851289	stacks	pixels/pooled.json:/table/stars and galaxies/all/rms	FIELD=E1 python experiments/decam/pixels.py pool
+PixBothRmsEverySe	0.09	0.09303841767302778	stacks	pixels/pooled.json:/table/stars and galaxies/all/rms_se	FIELD=E1 python experiments/decam/pixels.py pool
+PixBothRmsZero	0.48	0.4815027664835865	stacks	pixels/pooled.json:/table/stars and galaxies/0/rms	FIELD=E1 python experiments/decam/pixels.py pool
+PixBothRmsZeroSe	0.10	0.09631511181791365	stacks	pixels/pooled.json:/table/stars and galaxies/0/rms_se	FIELD=E1 python experiments/decam/pixels.py pool
+PixColor	3	3.0	stacks	pixels/pooled.json:/made/settings/color_galaxy	FIELD=E1 python experiments/decam/pixels.py pool
+PixFaint	719	719.0	stacks	pixels/pooled.json:/objects/faint	FIELD=E1 python experiments/decam/pixels.py pool
+PixFaintPx	0.3	0.3068490070514958	stacks	pixels/pooled.json:/parallax/faint/0	FIELD=E1 python experiments/decam/pixels.py pool
+PixFaintPxErr	0.2	0.16642701385382186	stacks	pixels/pooled.json:/parallax/faint/1	FIELD=E1 python experiments/decam/pixels.py pool
+PixFirst	2013	2013.080324574038	stacks	pixels/pooled.json:/first	FIELD=E1 python experiments/decam/pixels.py pool
+PixGaia	581	581.0	stacks	pixels/pooled.json:/objects/gaia	FIELD=E1 python experiments/decam/pixels.py pool
+PixGaiaRmsFive	0.77	0.7680158809014492	stacks	pixels/pooled.json:/table/Gaia stars/5/rms	FIELD=E1 python experiments/decam/pixels.py pool
+PixGaiaRmsFiveSe	0.09	0.0930688225010395	stacks	pixels/pooled.json:/table/Gaia stars/5/rms_se	FIELD=E1 python experiments/decam/pixels.py pool
+PixGalaxies	3092	3092.0	stacks	pixels/pooled.json:/objects/galaxy	FIELD=E1 python experiments/decam/pixels.py pool
+PixGalaxiesMax	460	460.0	stacks	pixels/pooled.json:/galaxies/1	FIELD=E1 python experiments/decam/pixels.py pool
+PixGalaxiesMin	299	299.0	stacks	pixels/pooled.json:/galaxies/0	FIELD=E1 python experiments/decam/pixels.py pool
+PixGalaxyPx	0.0	0.005621891335171477	stacks	pixels/pooled.json:/parallax/galaxies/0	FIELD=E1 python experiments/decam/pixels.py pool
+PixGalaxyPxErr	0.1	0.09586621810972083	stacks	pixels/pooled.json:/parallax/galaxies/1	FIELD=E1 python experiments/decam/pixels.py pool
+PixImages	362	362.0	stacks	pixels/pooled.json:/images	FIELD=E1 python experiments/decam/pixels.py pool
+PixImagesMax	52	52.0	stacks	pixels/E2.json:/images	FIELD=E2 python experiments/decam/pixels.py solve
+PixImagesMin	31	31.0	stacks	pixels/C2.json:/images	FIELD=C2 python experiments/decam/pixels.py solve
+PixImitated	0.11	0.10547644953671989	stacks	pixels/pooled.json:/imitated/motion	FIELD=E1 python experiments/decam/pixels.py pool
+PixLast	2026	2026.7320257664542	stacks	pixels/pooled.json:/last	FIELD=E1 python experiments/decam/pixels.py pool
+PixQuasars	15	15.0	stacks	pixels/pooled.json:/objects/quasar	FIELD=E1 python experiments/decam/pixels.py pool
+PixQuasarsMax	four	4.0	stacks	pixels/pooled.json:/quasars/1	FIELD=E1 python experiments/decam/pixels.py pool
+PixQuasarsMin	zero	0.0	stacks	pixels/pooled.json:/quasars/0	FIELD=E1 python experiments/decam/pixels.py pool
+PixRestError	0.05	0.05104746035834385	stacks	pixels/pooled.json:/at_rest/each/S2/error/0	FIELD=E1 python experiments/decam/pixels.py pool
+PixRestErrorMax	0.14	0.1360907228369297	stacks	pixels/pooled.json:/at_rest/each/C1/error/0	FIELD=E1 python experiments/decam/pixels.py pool
+PixRestExtra	0.13	0.13080049818009126	stacks	pixels/pooled.json:/at_rest/extra	FIELD=E1 python experiments/decam/pixels.py pool
+PixRestRatio	1.00	1.004661520955411	stacks	pixels/pooled.json:/at_rest/ratio	FIELD=E1 python experiments/decam/pixels.py pool
+PixSomeRmsHundred	0.51	0.5099794228294582	stacks	pixels/pooled.json:/table/galaxies in part/100/rms	FIELD=E1 python experiments/decam/pixels.py pool
+PixSomeRmsHundredSe	0.09	0.09181289129773969	stacks	pixels/pooled.json:/table/galaxies in part/100/rms_se	FIELD=E1 python experiments/decam/pixels.py pool
+PixSomeRmsTen	0.70	0.6993272342220329	stacks	pixels/pooled.json:/table/galaxies in part/10/rms	FIELD=E1 python experiments/decam/pixels.py pool
+PixSomeRmsTenSe	0.08	0.08281917684212659	stacks	pixels/pooled.json:/table/galaxies in part/10/rms_se	FIELD=E1 python experiments/decam/pixels.py pool
+PixSomeRmsThirty	0.57	0.5734909444515253	stacks	pixels/pooled.json:/table/galaxies in part/30/rms	FIELD=E1 python experiments/decam/pixels.py pool
+PixSomeRmsThirtySe	0.09	0.08510126416973812	stacks	pixels/pooled.json:/table/galaxies in part/30/rms_se	FIELD=E1 python experiments/decam/pixels.py pool
+PixStarsRatioZero	1.10	1.097048748161994	stacks	pixels/pooled.json:/table/all stars/0/ratio	FIELD=E1 python experiments/decam/pixels.py pool
+PixStarsRatioZeroMax	1.8	1.84456282062732	stacks	pixels/pooled.json:/table/all stars/0/each/E1/1	FIELD=E1 python experiments/decam/pixels.py pool
+PixStarsRatioZeroMin	0.7	0.6742613437184675	stacks	pixels/pooled.json:/table/all stars/0/each/X1/1	FIELD=E1 python experiments/decam/pixels.py pool
+PixStarsRatioZeroSe	0.18	0.17691869050362857	stacks	pixels/pooled.json:/table/all stars/0/ratio_se	FIELD=E1 python experiments/decam/pixels.py pool
+PixStarsRmsZero	0.97	0.9718653564585052	stacks	pixels/pooled.json:/table/all stars/0/rms	FIELD=E1 python experiments/decam/pixels.py pool
+PixStarsRmsZeroSe	0.19	0.19444552155120737	stacks	pixels/pooled.json:/table/all stars/0/rms_se	FIELD=E1 python experiments/decam/pixels.py pool
+PixTest	19.5	19.5	stacks	pixels/pooled.json:/made/settings/test	FIELD=E1 python experiments/decam/pixels.py pool
+PixWithheld	131	131.0	stacks	pixels/pooled.json:/withheld	FIELD=E1 python experiments/decam/pixels.py pool
+PixYears	14	13.651701192416112	stacks	pixels/pooled.json:/last; pixels/pooled.json:/first	FIELD=E1 python experiments/decam/pixels.py pool
 PmOursRatio	0.99	0.9883730218629458	ms	sdss/motions_pooled.json:/methods/ours/all/pmra/ratio; sdss/motions_pooled.json:/methods/ours/all/pmdec/ratio	python experiments/sdss/run.py pool refraction by_color
 PmRaNoColorRed	-0.10	-0.10133058258025025	ms	sdss/motions_pooled.json:/methods/no color/red/pmra/mean	python experiments/sdss/run.py pool refraction by_color
 PmRaNoColorRedErr	0.01	0.013433735731701988	ms	sdss/motions_pooled.json:/methods/no color/red/pmra/mean_se	python experiments/sdss/run.py pool refraction by_color
@@ -683,6 +797,7 @@ ZoomExpMax	175	175.0	stacks	zoom/stacks.json:/exptime/max	python experiments/dec
 ZoomExpMin	60	60.0	stacks	zoom/stacks.json:/exptime/min	python experiments/decam/zoom.py stack
 ZoomExposures	65	65.0	stacks	zoom/stacks.json:/exposures	python experiments/decam/zoom.py stack
 ZoomFirst	2013	2013.660931743303	stacks	zoom/stacks.json:/first	python experiments/decam/zoom.py stack
+ZoomGalaxiesN	18	18.0	stacks	zoom/stacks.json:/halves/objects	python experiments/decam/zoom.py stack
 ZoomHalfYears	8	8.344490791787848	stacks	zoom/stacks.json:/halves/years	python experiments/decam/zoom.py stack
 ZoomLast	2025	2025.5763549626597	stacks	zoom/stacks.json:/last	python experiments/decam/zoom.py stack
 ZoomLateStart	2021	2021.5	stacks	zoom/stacks.json:/halves/since	python experiments/decam/zoom.py stack
@@ -705,7 +820,6 @@ ZoomRestRa	301.6	301.5640196090441	stacks	zoom/stacks.json:/images/ways/rest/mot
 ZoomRestSigma	4.8	4.780094240275428	stacks	zoom/stacks.json:/images/ways/rest/motion/0; zoom/stacks.json:/truth/motion/0; zoom/stacks.json:/images/ways/rest/errors/0; zoom/stacks.json:/images/ways/rest/motion/1; zoom/stacks.json:/truth/motion/1; zoom/stacks.json:/images/ways/rest/errors/1	python experiments/decam/zoom.py stack
 ZoomRestSnr	37	36.70656595026363	stacks	zoom/stacks.json:/images/ways/rest/snr	python experiments/decam/zoom.py stack
 ZoomSeeing	1.3	1.2628637894589847	stacks	zoom/stacks.json:/seeing	python experiments/decam/zoom.py stack
-ZoomShiftN	19	19.0	stacks	zoom/stacks.json:/halves/objects	python experiments/decam/zoom.py stack
 ZoomShiftOursDec	-8	-7.953520370417955	stacks	zoom/stacks.json:/halves/shift/ours/dec/median	python experiments/decam/zoom.py stack
 ZoomShiftOursDecErr	5	4.794434539837459	stacks	zoom/stacks.json:/halves/shift/ours/dec/se	python experiments/decam/zoom.py stack
 ZoomShiftOursRa	11	10.853461490774611	stacks	zoom/stacks.json:/halves/shift/ours/ra/median	python experiments/decam/zoom.py stack
