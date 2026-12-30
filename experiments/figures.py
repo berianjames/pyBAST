@@ -2,7 +2,7 @@
 
   python experiments/figures.py [name ...]     all of them by default
     Paper I     distortion fewstar air objects dwarf posterior procedure; in its appendices sims color tracks blind
-    Paper II    brightness dense epochs zoom rubin
+    Paper II    brightness dense epochs fields zoom rubin
     not in the papers, kept beside the results: five dwarfs corner corners
 Writes PDFs to the manuscript's figures folder (PYBAST_FIGURES, default ~/MyPapers/astrometry-paper/figs).
 """
@@ -854,6 +854,42 @@ def epochs():
     save(fig, "epochs")
 
 
+HELD = {
+    "Gaia stars": dict(color=CRIMSON, marker="^", ls="--", label="the Gaia stars alone"),
+    "all stars": dict(color=VIOLET, marker="D", ls="-.", label="all stars, and quasars at rest"),
+    "stars and galaxies": dict(color=BLUE, marker="o", ls="-", label="all stars, and galaxies at rest"),
+    "galaxies": dict(color=GREEN, marker="s", ls="none", label="galaxies alone"),
+}
+
+
+def fields():
+    """Eight deep fields measured in their images: proper motions of withheld stars, by what holds the frame; and how the galaxies of each field move on average."""
+    d = result("pixels/pooled")
+    fig, ax = plt.subplots(1, 3, figsize=(FULL, 2.75), gridspec_kw=dict(left=0.06, right=0.995, top=0.78, bottom=0.165, wspace=0.27))
+    ks = ["0", "5", "20", "all"]
+    for i, (how, st) in enumerate(HELD.items()):
+        t = d["table"][how]
+        x = [ks.index(k) + 0.05 * (i - 1.5) for k in ks if k in t]
+        for a, v, e in ((ax[0], "rms", "rms_se"), (ax[1], "ratio", "ratio_se")):
+            a.errorbar(x, [t[k][v] for k in ks if k in t], yerr=[t[k][e] for k in ks if k in t], ms=4.6, mec="white", mew=0.5, lw=1.4, elinewidth=0.8, zorder=3 + i, **st)
+    plain_log(ax[0], "y", (0.3, 0.5, 1, 2)), ax[0].set_ylim(0.24, 2.6), ax[0].set_ylabel("rms proper-motion error (mas yr$^{-1}$)")
+    ax[1].axhline(1, color=INK, lw=0.7), ax[1].set_ylabel("Error ratio (1 = calibrated)"), ax[1].set_ylim(0.8, None)
+    for a in ax[:2]:
+        a.set_xticks(range(len(ks)), ks), a.set_xlim(-0.35, 3.35), a.set_xlabel("Gaia stars used"), a.grid(axis="y", color=GRID, lw=0.5), a.set_axisbelow(True)
+    a, r = ax[2], d["at_rest"]
+    a.axhline(0, color=GRID, lw=0.8, zorder=0), a.axvline(0, color=GRID, lw=0.8, zorder=0)
+    a.add_patch(Ellipse((0, 0), 2 * r["extra"], 2 * r["extra"], fc="#eef4fc", ec=BLUE, lw=0.7, zorder=0.5))
+    for f, v in r["each"].items():
+        (x, y), (ex, ey) = v["mean"], v["error"]
+        a.errorbar(x, y, xerr=ex, yerr=ey, fmt="o", color=BLUE, ms=4, mec="white", mew=0.5, elinewidth=0.8), a.annotate(f, (x, y), (3.5, 3.5), textcoords="offset points", fontsize=7.4)
+    lim = 1.12 * max(abs(np.array([v["mean"] for v in r["each"].values()])).max() + 0.06, 0.3)
+    a.set_xlim(lim, -lim), a.set_ylim(-lim, lim), a.set_aspect("equal"), a.set_xlabel("$\\mu_{\\alpha*}$ (mas yr$^{-1}$)"), a.set_ylabel("$\\mu_\\delta$ (mas yr$^{-1}$)", labelpad=0)
+    a.set_title("Galaxies, if the Gaia stars\nhold the frame", fontsize=8.5)
+    h, lab = ax[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="upper left", ncol=2, bbox_to_anchor=(0.045, 1.02), handlelength=2.4, columnspacing=1.6, title="The frame is held by", title_fontsize=8.2, alignment="left")
+    save(fig, "fields")
+
+
 def zoom():
     """Real images of a faint star that moves and of a quasar that does not, stacked in different ways. All panels have north up and east to the left."""
     d, r = result("zoom/images"), result("zoom/stacks")
@@ -987,7 +1023,7 @@ def procedure():
     save(fig, "procedure")
 
 
-ALL = (distortion, fewstar, air, objects, dwarf, posterior, procedure, sims, color, tracks, blind, brightness, dense, epochs, zoom, rubin, five, dwarfs, corner, corners)
+ALL = (distortion, fewstar, air, objects, dwarf, posterior, procedure, sims, color, tracks, blind, brightness, dense, epochs, fields, zoom, rubin, five, dwarfs, corner, corners)
 
 if __name__ == "__main__":
     for f in ALL:

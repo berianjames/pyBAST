@@ -568,7 +568,7 @@ def zoom():
         put(f"ZoomExp{k.title()}", d["exptime"][k], "{:.0f}")
     q, m = d["truth"], d["images"]
     speed = root(q["motion"][0] ** 2 + q["motion"][1] ** 2)
-    put("ZoomStarG", q["G"], "{:.1f}"), put("ZoomStarPm", speed, "{:.0f}"), put("ZoomStarSpeed", speed / 10, "{:.0f}"), put("ZoomStarPc", 1000 / q["parallax"], "{:.0f}"), put("ZoomTrueRa", q["motion"][0], signed(1)), put("ZoomTrueDec", q["motion"][1], signed(1))
+    put("ZoomStarG", q["G"], "{:.1f}"), put("ZoomStarPm", speed, "{:.0f}"), put("ZoomStarSpeed", speed / 1000, lambda v: f"0\\farcs{round(100 * float(v)):02d}"), put("ZoomStarPc", 1000 / q["parallax"], "{:.0f}"), put("ZoomTrueRa", q["motion"][0], signed(1)), put("ZoomTrueDec", q["motion"][1], signed(1))
     put("ZoomSingleSnr", d["star"]["single"], "{:.0f}"), put("ZoomStillSnr", m["start"], "{:.0f}"), put("ZoomMovingSnr", m["snr"], "{:.0f}"), put("ZoomDeeper", 2.5 * tenth_log(m["snr"] / m["start"]), "{:.1f}")
     for k, w in (("rest", "Rest"), ("affine", "Affine"), ("ours", "Ours")):
         v = m["ways"][k]
@@ -584,6 +584,8 @@ def zoom():
     put("ZoomRestDrift", root(s["ra"]["median"] ** 2 + s["dec"]["median"] ** 2), "{:.0f}")
     put("ZoomStillN", d["still"], count), put("ZoomShiftN", d["halves"]["objects"], count), put("ZoomStillLoss", 100 * (1 - d["relative"]["rest"]["median"]), "{:.1f}"), put("ZoomStillLossErr", 100 * d["relative"]["rest"]["se"], "{:.1f}")
     put("ZoomHalfYears", d["halves"]["years"], "{:.0f}"), text("ZoomEarlyEnd", str(int(d["halves"]["until"])), d["halves"]["until"]), text("ZoomLateStart", str(int(d["halves"]["since"])), d["halves"]["since"]), put("ZoomEarlyN", d["halves"]["early"], count), put("ZoomLateN", d["halves"]["late"], count)
+    p = load("zoom/images")
+    put("ZoomWide", 2 * p["half"], "{:.0f}"), put("ZoomTrialMax", p["search"]["trial"][-1], "{:.0f}")
     b = d["brighter"]
     put("ZoomQuasarG", b["G"], "{:.1f}"), put("ZoomQuasarBrighter", 100 * (b["quasar"] / b["others"] - 1), "{:.0f}"), put("ZoomOthersScatter", 100 * b["scatter"], "{:.0f}")
 

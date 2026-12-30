@@ -134,7 +134,7 @@ def fit(y, V, mjd, ra, dec):
 def solve():
     F = pickle.load(open(DATA / "frames.pkl", "rb"))
     some = F[:: max(1, len(F) // 200)]
-    h = fit_hyper([(v["p"], v["u"], v["Sb"] + v["Sa"]) for v in some], START, free=("amp", "scale", "jitter", "amp_spread", "err_scale", "p_out"), workers=WORKERS).hyper
+    h = fit_hyper([(v["p"], v["u"], v["Sb"] + v["Sa"]) for v in some], START, free=("amp", "scale", "jitter", "amp_spread", "err_scale"), workers=WORKERS).hyper
     print(h)
     with Pool(WORKERS) as p:
         R = p.map(_one, [(v, h) for v in F], chunksize=8)

@@ -274,7 +274,6 @@ RubinOffTied	3.3	3.31044311280606	stacks	rubin/stacks.json:/registration/from Ga
 RubinPipelineAllBright	3.57	3.571607954230107	stacks	rubin/stacks.json:/table/20.8-21.8/pipeline/all_z	FIELD=short python experiments/rubin/simulate.py pool
 RubinPipelinePxBright	2.06	2.0625780168413037	stacks	rubin/stacks.json:/table/20.8-21.8/pipeline/px	FIELD=short python experiments/rubin/simulate.py pool
 RubinPipelineSlopeBright	+1.71	1.705042032671095	stacks	rubin/stacks.json:/table/20.8-21.8/pipeline/px_slope	FIELD=short python experiments/rubin/simulate.py pool
-RubinPipelineSlopeSizeBright	1.7	1.705042032671095	stacks	rubin/stacks.json:/table/20.8-21.8/pipeline/px_slope	FIELD=short python experiments/rubin/simulate.py pool
 RubinPopulationPmDim	0.84	0.840748164947036	stacks	rubin/stacks.json:/table/22.8-23.75/population/pm	FIELD=short python experiments/rubin/simulate.py pool
 RubinPopulationPxBright	0.16	0.15973678650901396	stacks	rubin/stacks.json:/table/20.8-21.8/population/px	FIELD=short python experiments/rubin/simulate.py pool
 RubinQuasars	nine	9.0	stacks	rubin/stacks.json:/quasars	FIELD=short python experiments/rubin/simulate.py pool
@@ -678,3 +677,54 @@ WsEachZeroLo	0.68	0.6842980084997263	stacks	decam/whole_simulated.json:/each/0/r
 WsLearnedRatioFive	0.95	0.9456424441886209	stacks	decam/whole_simulated.json:/withheld/learned/5/ratio	FIELD=E1 python experiments/decam/whole.py known simulated quasars
 WsLearnedRatioZero	1.02	1.018952477930516	stacks	decam/whole_simulated.json:/withheld/learned/0/ratio	FIELD=E1 python experiments/decam/whole.py known simulated quasars
 WsStacks	twelve	12.0	stacks	decam/whole_simulated.json:/simulations	FIELD=E1 python experiments/decam/whole.py known simulated quasars
+ZoomDeeper	0.8	0.8124043553695641	stacks	zoom/stacks.json:/images/snr; zoom/stacks.json:/images/start	python experiments/decam/zoom.py stack
+ZoomEarlyEnd	2017	2017.5	stacks	zoom/stacks.json:/halves/until	python experiments/decam/zoom.py stack
+ZoomExpMax	175	175.0	stacks	zoom/stacks.json:/exptime/max	python experiments/decam/zoom.py stack
+ZoomExpMin	60	60.0	stacks	zoom/stacks.json:/exptime/min	python experiments/decam/zoom.py stack
+ZoomExposures	65	65.0	stacks	zoom/stacks.json:/exposures	python experiments/decam/zoom.py stack
+ZoomFirst	2013	2013.660931743303	stacks	zoom/stacks.json:/first	python experiments/decam/zoom.py stack
+ZoomHalfYears	8	8.344490791787848	stacks	zoom/stacks.json:/halves/years	python experiments/decam/zoom.py stack
+ZoomLast	2025	2025.5763549626597	stacks	zoom/stacks.json:/last	python experiments/decam/zoom.py stack
+ZoomLateStart	2021	2021.5	stacks	zoom/stacks.json:/halves/since	python experiments/decam/zoom.py stack
+ZoomMovingSnr	37	36.778461340382286	stacks	zoom/stacks.json:/images/snr	python experiments/decam/zoom.py stack
+ZoomOthersScatter	1	0.9702158401878592	stacks	zoom/stacks.json:/brighter/scatter	python experiments/decam/zoom.py stack
+ZoomOursDec	-48.5	-48.4737723579915	stacks	zoom/stacks.json:/images/ways/ours/motion/1	python experiments/decam/zoom.py stack
+ZoomOursDecErr	4.4	4.4231564939504455	stacks	zoom/stacks.json:/images/ways/ours/errors/1	python experiments/decam/zoom.py stack
+ZoomOursRa	317.5	317.49545801641614	stacks	zoom/stacks.json:/images/ways/ours/motion/0	python experiments/decam/zoom.py stack
+ZoomOursRaErr	4.4	4.383096503634507	stacks	zoom/stacks.json:/images/ways/ours/errors/0	python experiments/decam/zoom.py stack
+ZoomPath	3.9	3.8681648698888393	stacks	zoom/stacks.json:/path	python experiments/decam/zoom.py stack
+ZoomQuasarBrighter	14	13.51763872186913	stacks	zoom/stacks.json:/brighter/quasar; zoom/stacks.json:/brighter/others	python experiments/decam/zoom.py stack
+ZoomQuasarG	20.2	20.20475959777832	stacks	zoom/stacks.json:/brighter/G	python experiments/decam/zoom.py stack
+ZoomQuasarOursUp	11	11.232780565496757	stacks	zoom/stacks.json:/quasar/ours/up	python experiments/decam/zoom.py stack
+ZoomQuasarRestDown	8	8.148849323061077	stacks	zoom/stacks.json:/quasar/rest/down	python experiments/decam/zoom.py stack
+ZoomQuasarRestUp	21	20.925182639996194	stacks	zoom/stacks.json:/quasar/rest/up	python experiments/decam/zoom.py stack
+ZoomRestDec	-37.6	-37.61648497123722	stacks	zoom/stacks.json:/images/ways/rest/motion/1	python experiments/decam/zoom.py stack
+ZoomRestDrift	139	139.21572300501677	stacks	zoom/stacks.json:/halves/shift/rest/ra/median; zoom/stacks.json:/halves/shift/rest/dec/median	python experiments/decam/zoom.py stack
+ZoomRestOff	21	21.034865215855344	stacks	zoom/stacks.json:/images/ways/rest/motion/0; zoom/stacks.json:/truth/motion/0; zoom/stacks.json:/images/ways/rest/motion/1; zoom/stacks.json:/truth/motion/1	python experiments/decam/zoom.py stack
+ZoomRestRa	301.6	301.5640196090441	stacks	zoom/stacks.json:/images/ways/rest/motion/0	python experiments/decam/zoom.py stack
+ZoomRestSigma	4.8	4.780094240275428	stacks	zoom/stacks.json:/images/ways/rest/motion/0; zoom/stacks.json:/truth/motion/0; zoom/stacks.json:/images/ways/rest/errors/0; zoom/stacks.json:/images/ways/rest/motion/1; zoom/stacks.json:/truth/motion/1; zoom/stacks.json:/images/ways/rest/errors/1	python experiments/decam/zoom.py stack
+ZoomRestSnr	37	36.70656595026363	stacks	zoom/stacks.json:/images/ways/rest/snr	python experiments/decam/zoom.py stack
+ZoomSeeing	1.3	1.2628637894589847	stacks	zoom/stacks.json:/seeing	python experiments/decam/zoom.py stack
+ZoomShiftN	19	19.0	stacks	zoom/stacks.json:/halves/objects	python experiments/decam/zoom.py stack
+ZoomShiftOursDec	-8	-7.953520370417955	stacks	zoom/stacks.json:/halves/shift/ours/dec/median	python experiments/decam/zoom.py stack
+ZoomShiftOursDecErr	5	4.794434539837459	stacks	zoom/stacks.json:/halves/shift/ours/dec/se	python experiments/decam/zoom.py stack
+ZoomShiftOursRa	11	10.853461490774611	stacks	zoom/stacks.json:/halves/shift/ours/ra/median	python experiments/decam/zoom.py stack
+ZoomShiftOursRaErr	4	4.012175773620062	stacks	zoom/stacks.json:/halves/shift/ours/ra/se	python experiments/decam/zoom.py stack
+ZoomShiftRestDec	101	101.31371261233912	stacks	zoom/stacks.json:/halves/shift/rest/dec/median	python experiments/decam/zoom.py stack
+ZoomShiftRestDecErr	7	7.14049772951331	stacks	zoom/stacks.json:/halves/shift/rest/dec/se	python experiments/decam/zoom.py stack
+ZoomShiftRestRa	-95	-95.48062195290683	stacks	zoom/stacks.json:/halves/shift/rest/ra/median	python experiments/decam/zoom.py stack
+ZoomShiftRestRaErr	11	10.88127429880736	stacks	zoom/stacks.json:/halves/shift/rest/ra/se	python experiments/decam/zoom.py stack
+ZoomStarG	19.8	19.814695358276367	stacks	zoom/stacks.json:/truth/G	python experiments/decam/zoom.py stack
+ZoomStarPc	60	60.30342061621858	stacks	zoom/stacks.json:/truth/parallax	python experiments/decam/zoom.py stack
+ZoomStarPm	324	324.25246461586045	stacks	zoom/stacks.json:/truth/motion/0; zoom/stacks.json:/truth/motion/1	python experiments/decam/zoom.py stack
+ZoomStarSpeed	0\farcs32	0.32425246461586044	stacks	zoom/stacks.json:/truth/motion/0; zoom/stacks.json:/truth/motion/1	python experiments/decam/zoom.py stack
+ZoomStars	95	95.0	stacks	zoom/stacks.json:/stars	python experiments/decam/zoom.py stack
+ZoomStillLoss	0.4	0.43858259412522527	stacks	zoom/stacks.json:/relative/rest/median	python experiments/decam/zoom.py stack
+ZoomStillLossErr	0.1	0.1345594207463952	stacks	zoom/stacks.json:/relative/rest/se	python experiments/decam/zoom.py stack
+ZoomStillN	46	46.0	stacks	zoom/stacks.json:/still	python experiments/decam/zoom.py stack
+ZoomStillSnr	17	17.40330830988484	stacks	zoom/stacks.json:/images/start	python experiments/decam/zoom.py stack
+ZoomTrialMax	520	520.0	stacks	zoom/images.json:/search/trial/104	python experiments/decam/zoom.py stack
+ZoomTrueDec	-45.6	-45.58101799090973	stacks	zoom/stacks.json:/truth/motion/1	python experiments/decam/zoom.py stack
+ZoomTrueRa	321.0	321.03275784314	stacks	zoom/stacks.json:/truth/motion/0	python experiments/decam/zoom.py stack
+ZoomWide	22	22.355	stacks	zoom/images.json:/half	python experiments/decam/zoom.py stack
+ZoomYears	12	11.915423219356626	stacks	zoom/stacks.json:/last; zoom/stacks.json:/first	python experiments/decam/zoom.py stack

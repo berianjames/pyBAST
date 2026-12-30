@@ -12,11 +12,12 @@ import numpy as np
 import pandas as pd
 import requests
 from astropy.io import fits
+from fields import POINTINGS
 
 OUT = Path(__file__).resolve().parents[2] / "data" / "zoom"
 API = "https://astroarchive.noirlab.edu/api/"
 COLUMNS = ["md5sum", "archive_filename", "ra_center", "dec_center", "exposure", "ifilter", "dateobs_center", "proposal", "release_date"]
-AT = {"E1": (7.8744, -43.0096), "X2": (35.6645, -6.4121)}
+AT = {"E1": (7.8744, -43.0096), **POINTINGS}
 NEAR, SHORTEST, UNTIL = 0.05, 60.0, "2026-12-29"  # deg from the usual pointing; s; released by
 DEAD = "20131130", "20161228"  # detector 2 did not work between these nights and is missing in the files, so that all later ones move up by one
 
@@ -60,7 +61,7 @@ def fetch(job):
                     part.rename(f)
                     print(f.name, flush=True)
                     return "new"
-            except (requests.RequestException, OSError, IndexError) as e:
+            except (requests.RequestException, OSError, IndexError, TypeError) as e:
                 print(k.raw, type(e).__name__, flush=True)
                 time.sleep(min(5 * 2**n, 60))
                 break
@@ -68,7 +69,13 @@ def fetch(job):
 
 
 def main(field, ccd, band, per_year):
-    pick, t = choose(listing(field), band, int(per_year)), time.time()
+    for k in range(6):
+        try:
+            pick, t = choose(listing(field), band, int(per_year)), time.time()
+            break
+        except requests.RequestException as e:
+            print(field, type(e).__name__, flush=True)
+            time.sleep(20 * (k + 1))
     pick.to_csv(OUT / f"{field}_{band}_{ccd}.csv", index=False)
     print(len(pick), "exposures", pick.groupby("year").size().to_dict(), flush=True)
     with ThreadPoolExecutor(5) as p:
