@@ -11,6 +11,9 @@ Half of the patch's Gaia stars are "withheld": the solution is told nothing abou
 comes from their DES colors. Their fitted proper motions are then compared with Gaia DR4. Three solutions of the same data are compared; see
 experiments/dense/stacks.py.
 
+The field is E1; with FIELD=short in the environment it is one with exposures as short as those of Rubin (fields.py), and the results go to
+experiments/results/short/.
+
   python experiments/decam/isolate.py          which stars are clean, from catalog flags
   python experiments/decam/run.py prepare
   python experiments/decam/run.py refraction   strength of the refraction in each band against the prediction
@@ -37,9 +40,10 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "experiments" / "dense"), str(ROOT / "experiments")]
+sys.path[:0] = [str(ROOT / "experiments" / x) for x in ("decam", "dense", "")]
 import colors
 import fewstar
+import fields
 import record
 from stacks import (
     EPOCH,
@@ -57,8 +61,7 @@ from stacks import (
 
 from pybast import Hyper, Tie, geometry, instrument, metrics, refraction
 
-DATA = ROOT / "data" / "decam4"
-SPECTRA = ROOT / "data" / "gaia"
+DATA, SPECTRA, RESULTS, FAMILY = fields.DATA, fields.SPECTRA, fields.RESULTS, fields.FAMILY
 SITE = (-30.1697, -70.8065)  # Cerro Tololo: latitude, longitude east
 BANDS = ("g", "r", "i", "z")
 INF = float("inf")
@@ -83,7 +86,7 @@ def chromatic(stars, hidden=False):
     """k (mas at tan z = 1) and its error for every star and band, relative to a star of g-i = 1: from its DR4 spectrum, else from its DES color,
     which is also used for stars that are ``hidden``."""
     facts = json.load(open(SPECTRA / "chromatic.json"))
-    rel, own = facts["decam color"], pd.read_parquet(SPECTRA / "decam_chromatic.parquet").reindex(stars.index)
+    rel, own = facts["decam color"], pd.read_parquet(fields.CHROMATIC).reindex(stars.index)
     color = stars.color.fillna(stars.color.median()).to_numpy(float)
     k, err = np.zeros((len(stars), 4)), np.zeros((len(stars), 4))
     for i, b in enumerate(BANDS):
@@ -275,7 +278,7 @@ class Shared:
 
 
 FREE = ("amp", "scale", "jitter", "amp_spread", "err_scale", "extra_sd")  # the affine is free in every exposure
-START = Hyper(amp=(0.006, 0.006), scale=(200.0, 200.0), jitter=(0.007, 0.007), err_scale=1.2, amp_spread=0.4, plate_sd=(INF, INF), extra_sd=(0.05, 0.003, 0.003), p_out=0.02, sig_out=0.1)
+START = Hyper(amp=(fields.TURBULENCE, fields.TURBULENCE), scale=(200.0, 200.0), jitter=(0.007, 0.007), err_scale=1.2, amp_spread=0.4, plate_sd=(INF, INF), extra_sd=(0.05, 0.003, 0.003), p_out=0.02, sig_out=0.1, family=FAMILY)
 
 
 def known_images(d, exposures=None):
@@ -300,7 +303,7 @@ def load(corrected=True, shared="shared"):
     d["prior"][~d["known"]] = WIDE
     if corrected:
         H = pickle.load(open(DATA / "hyper.pkl", "rb"))
-        inst = instrument.Instrument(Shared("bands"), H["matern32"], *H[shared])
+        inst = instrument.Instrument(Shared("bands"), H[FAMILY], *H[shared])
         for e in d["exposures"]:
             e["y"] = e["y"] + inst.mean(dict(e, bright=e["extra"][:, 1:], own=own_error(e)))  # y is measured minus nominal, the shared terms are the opposite
     return d
@@ -380,31 +383,31 @@ def refraction_test(min_exposures=60, clip=4.0):
         mean = np.linalg.solve(sum(W), sum(w @ t for w, (t, _) in zip(W, some, strict=True)))
         same[name] = dict(chi2=sum((t - mean) @ w @ (t - mean) for w, (t, _) in zip(W, some, strict=True)), dof=(len(some) - 1) * len(nodes), error=nodes, mean=mean, se=np.sqrt(np.diag(np.linalg.inv(sum(W)))))
         print(f"  {name}, against their mean: chi2 = {same[name]['chi2']:.1f} for {same[name]['dof']} degrees of freedom; mean " + show(mean, np.linalg.inv(sum(W))))
-    record.save("decam/refraction", dict(bands=out, without_optics=alone, zenith_east=[z[:, 0].min(), z[:, 0].max()], zenith_north=[z[:, 1].min(), z[:, 1].max()], extra_sd=inst.hyper.extra_sd[0], exposures=len(X), tilt=dict(error=np.delete(TILT, TILT_ZERO), zero=TILT[TILT_ZERO], shift=tilt, se=np.sqrt(np.diag(inst.cov)[at]), same=same)), [DATA / "stack.pkl"], dict(SETTINGS, min_exposures=min_exposures, clip=clip))
+    record.save(f"{RESULTS}/refraction", dict(bands=out, without_optics=alone, zenith_east=[z[:, 0].min(), z[:, 0].max()], zenith_north=[z[:, 1].min(), z[:, 1].max()], extra_sd=inst.hyper.extra_sd[0], exposures=len(X), tilt=dict(error=np.delete(TILT, TILT_ZERO), zero=TILT[TILT_ZERO], shift=tilt, se=np.sqrt(np.diag(inst.cov)[at]), same=same)), [DATA / "stack.pkl"], dict(SETTINGS, min_exposures=min_exposures, clip=clip))
 
 
 def learn_hyper():
     d, t0, out = load(corrected=False), time.time(), {}
     inst = learn_instrument(known_images(d), Shared("bands"))
-    out["shared"], out["matern32"] = (inst.theta, inst.cov), inst.hyper
+    out["shared"], out[FAMILY] = (inst.theta, inst.cov), inst.hyper
     print(f"refraction in g, r, i, z {inst.theta[:4].round(3)}, for red stars in g more by {10 * inst.theta[4]:.1f} mas per mag; {inst.hyper} [{time.time() - t0:.0f} s]", flush=True)
     pickle.dump(out, open(DATA / "hyper.pkl", "wb"))
     d = load()
     a = (d["exposures"], d["ra"], d["dec"], d["prior"], d["known"])
-    out["plain"] = learn(*a, out["matern32"].without_distortion(), ("jitter", "err_scale"), n=80)
+    out["plain"] = learn(*a, out[FAMILY].without_distortion(), ("jitter", "err_scale"), n=80)
     print("plain", out["plain"], f"[{time.time() - t0:.0f} s]", flush=True)
     # noise that exposures share, from the known stars, each tied by the others
-    for k in ("matern32", "plain"):
+    for k in (FAMILY, "plain"):
         N, far, n, _ = known_noise(*a, out[k])
         out[k + " noise"], out[k + " far"] = N, far
         print(f"{k}: {n} known stars; {N}; {far.sum()} too far from their Gaia place to be references [{time.time() - t0:.0f} s]", flush=True)
     pickle.dump(out, open(DATA / "hyper.pkl", "wb"))
 
 
-def solve(family="matern32"):
+def solve(family=FAMILY):
     d, H = load(), pickle.load(open(DATA / "hyper.pkl", "rb"))
-    ex, ra, dec, h, hp, N, Np = d["exposures"], d["ra"], d["dec"], H[family], H["plain"], H["matern32 noise"], H["plain noise"]
-    far = H["matern32 far"]
+    ex, ra, dec, h, hp, N, Np = d["exposures"], d["ra"], d["dec"], H[family], H["plain"], H[f"{FAMILY} noise"], H["plain noise"]
+    far = H[f"{FAMILY} far"]
     known = d["known"] & ~far
     # typical independent error of each star in one exposure, mas
     parts = [(e["star"], np.einsum("nii->n", white(e, h)) / 2) for e in ex]
@@ -453,12 +456,12 @@ def report(d, res, noise):
         faint[lo] = dict(n=int(g.sum()), **{m: float(np.nanmedian(np.sqrt(c[g][:, 3, 3]))) for m, (_, c) in res.items()})
     print("stars Gaia does not have, median quoted proper-motion error (mas/yr):", {k: {a: round(b, 2) for a, b in v.items()} for k, v in faint.items()})
     per = [np.median([len(e["star"]) for e in ex]), np.median([d["known"][e["star"]].sum() for e in ex])]
-    record.save("decam/motions", dict(methods=out, n=int(ok.sum()), beyond5=int((~ok).sum()), stars=len(G), gaia=int(d["gaia"].sum()), withheld=int(w.sum()), exposures=len(ex), by_band={b: sum(e["band"] == b for e in ex) for b in BANDS}, nights=len({e["night"] for e in ex}), stars_per_exposure=per[0], known_per_exposure=per[1], seasons=len({e["group"] for e in ex}), blocks=len({e["block"] for e in ex}), years=(max(t) - min(t)) / 365.25, faint=faint, noise=vars(noise)), [DATA / "stack.pkl", DATA / "hyper.pkl"], SETTINGS)
+    record.save(f"{RESULTS}/motions", dict(methods=out, n=int(ok.sum()), beyond5=int((~ok).sum()), stars=len(G), gaia=int(d["gaia"].sum()), withheld=int(w.sum()), exposures=len(ex), by_band={b: sum(e["band"] == b for e in ex) for b in BANDS}, nights=len({e["night"] for e in ex}), stars_per_exposure=per[0], known_per_exposure=per[1], seasons=len({e["group"] for e in ex}), blocks=len({e["block"] for e in ex}), years=(max(t) - min(t)) / 365.25, faint=faint, noise=vars(noise)), [DATA / "stack.pkl", DATA / "hyper.pkl"], SETTINGS)
 
 
 def stored_report():
     X = pickle.load(open(DATA / "solution.pkl", "rb"))
-    report(load(), X["res"], X["hyper"]["matern32 noise"])
+    report(load(), X["res"], X["hyper"][f"{FAMILY} noise"])
 
 
 def _gaia_error(e, d):
@@ -513,7 +516,7 @@ def few():
     learned = dict(kernel=h.family, plate_sd=1e3 * h.plate_sd[1], plate_scale=h.plate_scale, linear=fewstar.linear_terms(train, h, WORKERS), plate_parts=1e4 * h.plate_sd[1] / h.plate_scale, err_scale=h.err_scale, amp_spread=h.amp_spread, extra_sd=h.extra_sd, p_out=h.p_out, sig_out=h.sig_out, distortion_1arcmin=fewstar.distortion_difference(h, 60), distortion_5arcmin=fewstar.distortion_difference(h, 300), refraction=inst.theta[:4], red=10 * inst.theta[4], red_limit=RED)
     pickle.dump(dict(hyper=H, rivals=R, test=test), open(DATA / "few.pkl", "wb"))
     refs = [int(f["ref"].sum()) for f in test]
-    record.save("decam/score", dict(table=fewstar.score(test, H, R, WORKERS, stars_too=True), learned=learned, reference_stars=np.median(refs)), [DATA / "stack.pkl"], SETTINGS)
+    record.save(f"{RESULTS}/score", dict(table=fewstar.score(test, H, R, WORKERS, stars_too=True), learned=learned, reference_stars=np.median(refs)), [DATA / "stack.pkl"], SETTINGS)
 
 
 def loose():
@@ -522,14 +525,14 @@ def loose():
     far = d["ids"][d["withheld"] & (np.hypot(*Y["res"]["joint"][0][:, :2].T) > 200)]
     print(f"left out: {far.tolist()}")
     m = "joint + plate prior"
-    record.save("decam/score_loose", dict(table=fewstar.score(X["test"], {m: X["hyper"][m]}, None, WORKERS, stars_too=True, limit=np.inf, skip=far), left_out=len(far)), [DATA / "stack.pkl"], SETTINGS)
+    record.save(f"{RESULTS}/score_loose", dict(table=fewstar.score(X["test"], {m: X["hyper"][m]}, None, WORKERS, stars_too=True, limit=np.inf, skip=far), left_out=len(far)), [DATA / "stack.pkl"], SETTINGS)
 
 
 def width():
     """What it is worth to know which of the linear terms vary: our tie with one common width for all four, against their learned covariance."""
     X, m = pickle.load(open(DATA / "few.pkl", "rb")), "joint + plate prior"
     h = X["hyper"][m]
-    record.save("decam/score_width", dict(table=fewstar.score(X["test"], {m: h, "one width": replace(h, plate_cov=None)}, None, WORKERS, stars_too=True), width=1e3 * h.plate_sd[1]), [DATA / "stack.pkl", DATA / "few.pkl"], SETTINGS)
+    record.save(f"{RESULTS}/score_width", dict(table=fewstar.score(X["test"], {m: h, "one width": replace(h, plate_cov=None)}, None, WORKERS, stars_too=True), width=1e3 * h.plate_sd[1]), [DATA / "stack.pkl", DATA / "few.pkl"], SETTINGS)
 
 
 def color():
@@ -543,7 +546,7 @@ def color():
             hyper[t] = inst.hyper
         print(f"=== {b}", flush=True)
         out[b] = colors.score(versions, hyper, WORKERS, ns=(3, 4, 5, 6, 8, 12, 20), stars_too=True)
-    record.save("decam/color", dict(bands=out, tilt=tilt), [DATA / "stack.pkl"], SETTINGS)
+    record.save(f"{RESULTS}/color", dict(bands=out, tilt=tilt), [DATA / "stack.pkl"], SETTINGS)
 
 
 SINGLE = ("plain", "tied", "plain all", "joint")
@@ -578,7 +581,7 @@ def single():
     offset between the two catalogs' ideas of where the star is comes in as well. Standard errors resample both nights and stars.
     """
     d, X = load(), pickle.load(open(DATA / "solution.pkl", "rb"))
-    (par, cov), (scale, block_sd), N, one = X["res"]["joint"], X["stars"], X["hyper"]["matern32 noise"], X["one"]
+    (par, cov), (scale, block_sd), N, one = X["res"]["joint"], X["stars"], X["hyper"][f"{FAMILY} noise"], X["one"]
     typical = N.frac * one
     slim = {**{k: d[k] for k in ("ra", "dec", "cov", "gaia", "withheld")}, "prior": X["prior"], "known": X["known"]}
     with Pool(WORKERS) as p:
@@ -608,7 +611,7 @@ def single():
                 row[m]["relative"], row[m]["relative_se"] = row[m]["rms"] / row["plain"]["rms"], float(np.std(boot[m] / boot["plain"]))
             out[f"{truth} {lo}-{hi}"] = row
             print(f"  G={lo}-{hi}: {row['n']:6d} of {row['stars']:3d} stars   " + "   ".join(f"{m} {row[m]['rms']:.2f} {row[m]['ratio']:.2f}±{row[m]['ratio_se']:.2f}" + (f" (gain {100 * (1 - row[m]['relative']):.1f}±{100 * row[m]['relative_se']:.1f}%)" if m != "plain" else "") for m in SINGLE))
-    record.save("decam/single", out, [DATA / "solution.pkl"], SETTINGS)
+    record.save(f"{RESULTS}/single", out, [DATA / "solution.pkl"], SETTINGS)
 
 
 if __name__ == "__main__":

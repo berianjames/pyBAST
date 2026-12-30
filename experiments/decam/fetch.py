@@ -1,18 +1,19 @@
 #!/usr/bin/env python
 """Build the dense DECam data set (docs/design.md format) from public catalogues.
 
-One sky patch, the middle two CCDs of the DES supernova field E1, seen by DECam in
-g, r, i, z several hundred times between 2012 and 2019, and matched to Gaia DR4.
+One sky patch, the middle two CCDs of a field that DECam observed in g, r, i, z several
+hundred times between 2012 and 2019, and matched to Gaia DR4. fields.py lists the fields:
+the DES supernova field E1 and, with FIELD=short, a calibration field with short exposures.
 
     fetch.py tables   catalogue tables for the patch (DES classes, NSC objects, CCD list)
     fetch.py meas     single-exposure measurements, in resumable chunks
     fetch.py build    match to Gaia at each epoch, convert errors to pixels, write parquet
     fetch.py verify   check the final files
-    fetch.py clean    verify, then delete data/decam4/raw/
+    fetch.py clean    verify, then delete the folder raw/ of the field's data
     fetch.py all      everything except clean
 
-Gaia is not queried: its rows are data/gaia/decam_sources.parquet, from experiments/gaia/dr4.py.
-Every finished request is a file in data/decam4/raw/, named after a hash of its query, so any
+Gaia is not queried: its rows are data/gaia/<field>_sources.parquet, from experiments/gaia/.
+Every finished request is a file in raw/, named after a hash of its query, so any
 step can be re-run after a failure and only fetches what is missing or has changed.
 Anonymous access to Astro Data Lab, at most 3 requests at a time.
 """
@@ -24,8 +25,8 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
-from pathlib import Path
 
+import fields
 import numpy as np
 import pandas as pd
 import requests
@@ -35,17 +36,16 @@ from astropy.time import Time
 from astropy.utils import iers
 from scipy.spatial import cKDTree
 
-ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "data" / "decam4"
+OUT = fields.DATA
 RAW = OUT / "raw"
-GAIA = ROOT / "data" / "gaia" / "decam_sources.parquet"  # DR4, positions at its ref_epoch, J2017.5
+GAIA = fields.SOURCES  # DR4, positions at its ref_epoch, J2017.5
 
-FIELD = "E1"
-BOX = (7.655, 8.095, -43.175, -42.840)  # ra_min, ra_max, dec_min, dec_max (deg): stars
+FIELD = fields.NAME
+BOX = fields.BOX  # ra_min, ra_max, dec_min, dec_max (deg): stars
 MARGIN = 0.010  # deg, for the catalogue tables, so matches near the edge are complete
 BANDS = ("g", "r", "i", "z")
-EXPTIME = (59, 301)  # s
-STAR_RMAX = 23.75  # DES r (PSF) limit for stars that are not in Gaia
+EXPTIME = fields.EXPTIME  # s
+STAR_RMAX = fields.FAINTEST  # DES r (PSF) limit for stars that are not in Gaia
 AUTO_I = (19, 25)  # DES i for which the coadd's MAG_AUTO is trusted; it is far too faint for saturated stars
 MATCH = 0.5  # arcsec, Gaia match at the epoch of the exposure
 EDGE = 30  # pixels: closer to a CCD edge, DECam positions are pulled by up to 0.2"
@@ -133,7 +133,7 @@ def box_sql(ra="ra", dec="dec", margin=MARGIN):
 def gaia_table():
     """Gaia DR4 in the patch and its margin, all columns, from the file that is already on disk."""
     if not GAIA.exists():
-        sys.exit(f"{GAIA} is missing: run 'experiments/gaia/dr4.py sources decam' first")
+        sys.exit(f"{GAIA} is missing: run experiments/gaia/dr4.py and chromatic.py first")
     g = pd.read_parquet(GAIA)
     a, b, c, d = wide_box()
     return g[g.ra.between(a, b) & g.dec.between(c, d)].sort_values("source_id").reset_index(drop=True)

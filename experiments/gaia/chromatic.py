@@ -10,6 +10,8 @@ relative to a star of BP-RP = 1.5 on the main relation. The estimates are combin
 
   python experiments/gaia/chromatic.py                 data/gaia/<field>_chromatic.parquet for both fields, and the relations between color and k
   python experiments/gaia/chromatic.py published       the predicted strength in the bands of DECam against what the Dark Energy Survey measured
+  python experiments/gaia/chromatic.py short           a small field inside the first one that DECam observed as well: its sources, and k in the bands of DECam
+  python experiments/gaia/chromatic.py rubin           the same field in the bands of Rubin, and k against g-i in these bands
 """
 
 import json
@@ -26,10 +28,13 @@ from pybast import refraction
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "data" / "gaia"
 WAVE = np.arange(340.0, 1021.0, 1.0)  # nm
-# air pressure at the two observatories (hPa), from their altitudes of 2788 m and 2207 m
-AIR = {"sdss": dict(pressure=725.0, temperature=10.0, vapor=5.0), "decam": dict(pressure=780.0, temperature=10.0, vapor=5.0)}
-BANDS = {"sdss": ("g", "r", "i", "z"), "decam": ("g", "r", "i", "z")}
-CAMERA = {"sdss": "SDSS", "decam": "DECam"}
+# air pressure at the observatories (hPa), from their altitudes of 2788 m, 2207 m and 2663 m
+AIR = {"sdss": dict(pressure=725.0, temperature=10.0, vapor=5.0), "decam": dict(pressure=780.0, temperature=10.0, vapor=5.0), "rubin": dict(pressure=740.0, temperature=10.0, vapor=5.0)}
+BANDS = {"sdss": ("g", "r", "i", "z"), "decam": ("g", "r", "i", "z"), "rubin": ("g", "r", "i", "z", "y")}
+CAMERA = {"sdss": "SDSS", "decam": "DECam", "rubin": "LSST"}
+FIELDS = ("sdss", "decam")
+_SHORT = 344.82, 345.18, -0.19, 0.19  # ra_min, ra_max, dec_min, dec_max; see experiments/decam/fields.py
+PARTS = {"short": ("sdss", _SHORT, "decam"), "rubin": ("sdss", _SHORT, "rubin")}  # the field that it is a part of, where, and seen by which camera
 ZERO = 1.5  # BP-RP of the star that defines zero
 # Bernstein et al. 2017, Table 3: mas per mag of g-i at tan z = 1, from star flats and supernova fields; stars of -0.2 < g-i < 1.8
 PUBLISHED, PUBLISHED_RANGE = {"g": 45.0, "r": 8.4, "i": 3.2, "z": 1.4}, (-0.2, 1.8)
@@ -120,14 +125,14 @@ def bright_stars(low=14.0, high=17.5):
     return x[(G > low) & (G < high)]
 
 
-def synthetic(x, B, camera="DECam", bands=("g", "r", "i", "z")):
+def synthetic(x, B, seen="decam"):
     """AB magnitudes in the camera's bands, and k with its error, of each star from its spectrum."""
-    T = np.array([passband(camera, b) for b in bands])
+    T = np.array([passband(CAMERA[seen], b) for b in BANDS[seen]])
     c, e = coefficients(x)
     counts, flat = (c @ B * WAVE) @ T.T, (1 / WAVE**2 * WAVE) @ T.T  # photons, of the star and of a source of constant f_nu
     with np.errstate(invalid="ignore"):
         m = -2.5 * np.log10(counts / flat)
-    return m, *from_spectra(c, e, B, T, AIR["decam" if camera == "DECam" else "sdss"])
+    return m, *from_spectra(c, e, B, T, AIR[seen])
 
 
 def published():
@@ -149,10 +154,12 @@ def published():
     record.save("gaia/refraction_published", dict(bands=out, stars=int(q.sum()), color=PUBLISHED_RANGE, air=AIR), [OUT / "sdss_spectra.parquet", OUT / "sdss_sources.parquet"])
 
 
-def color_relation(B):
-    """k in each DECam band against g-i, for stars that have DES colors but no spectrum: medians in steps of color, relative to g-i = 1."""
-    x = bright_stars(14.0, 18.5)
+def color_relation(B, seen="decam"):
+    """k in each band of a camera against g-i of DES, for stars that have DES colors but no spectrum: medians in steps of color, relative to g-i = 1."""
+    x, n = bright_stars(14.0, 18.5), len(BANDS[seen])
     m, k, ke = synthetic(x, B)
+    if seen != "decam":
+        _, k, ke = synthetic(x, B, seen)
     gi, edges = m[:, 0] - m[:, 2], np.r_[-0.5, np.arange(0.2, 3.41, 0.1), 3.7, 4.2]
     ok, out = np.isfinite(gi) & (ke < 8).all(1), {"g_i": [], "k": []}
     for lo, hi in zip(edges[:-1], edges[1:], strict=True):
@@ -160,10 +167,10 @@ def color_relation(B):
         if q.sum() >= 8:
             out["g_i"].append(float(np.median(gi[q]))), out["k"].append(np.median(k[q], 0).tolist())
     g, kk = np.array(out["g_i"]), np.array(out["k"])
-    zero = np.array([np.interp(1.0, g, kk[:, j]) for j in range(4)])
+    zero = np.array([np.interp(1.0, g, kk[:, j]) for j in range(n)])
     # the scatter of single stars about it says how well color alone predicts refraction
-    r = np.array([k[ok, j] - np.interp(gi[ok], g, kk[:, j]) for j in range(4)])
-    return dict(g_i=g.tolist(), k=(kk - zero).tolist(), bands=["g", "r", "i", "z"], scatter=(1.4826 * np.median(np.abs(r), axis=1)).tolist(), zero=zero.tolist(), stars=int(ok.sum()))
+    r = np.array([k[ok, j] - np.interp(gi[ok], g, kk[:, j]) for j in range(n)])
+    return dict(g_i=g.tolist(), k=(kk - zero).tolist(), bands=list(BANDS[seen]), scatter=(1.4826 * np.median(np.abs(r), axis=1)).tolist(), zero=zero.tolist(), stars=int(ok.sum()))
 
 
 def complete(x):
@@ -202,23 +209,40 @@ def load(field):
     return s, complete(pd.read_parquet(OUT / f"{field}_spectra.parquet").set_index("source_id"))
 
 
-def main():
+def inside(part):
+    """Which sources of the larger field a part has."""
+    f, (a, b, c, d), _ = PARTS[part]
+    s = pd.read_parquet(OUT / f"{f}_sources.parquet")
+    return f, s[s.ra.between(a, b) & s.dec.between(c, d)]
+
+
+def main(part=None):
     """Relations from the stars of both fields with hardly any noise in that color; every star then gets the mean of what its two colors and its
-    own spectrum say, weighted by their errors. Faint red stars have almost no blue flux, and only G-RP and the relation help them."""
-    B, facts, data = basis(), {}, {f: load(f) for f in BANDS}
-    for field in BANDS:
-        T = np.array([passband(CAMERA[field], b) for b in BANDS[field]])
-        K = {f: from_spectra(*coefficients(x), B, T, AIR[field]) for f, (_, x) in data.items()}
+    own spectrum say, weighted by their errors. Faint red stars have almost no blue flux, and only G-RP and the relation help them. For a ``part``
+    the relations are those of the camera that sees it."""
+    B, facts, data = basis(), {}, {f: load(f) for f in FIELDS}
+    if part:
+        whole, sources = inside(part)
+        sources.to_parquet(OUT / f"{part}_sources.parquet")
+        print(f"{part}: {len(sources)} sources")
+    for field in FIELDS if part is None else [part]:
+        seen = PARTS[part][2] if part else field
+        T = np.array([passband(CAMERA[seen], b) for b in BANDS[seen]])
+        K = {f: from_spectra(*coefficients(x), B, T, AIR[seen]) for f, (_, x) in data.items()}
         K = {f: [pd.DataFrame(v, data[f][1].index).reindex(data[f][0].index).to_numpy() for v in kk] for f, kk in K.items()}
-        every, k_all, e_all = pd.concat([data[f][0] for f in BANDS]), np.concatenate([K[f][0] for f in BANDS]), np.concatenate([K[f][1] for f in BANDS])
-        (s, x), (k, ke), facts[field] = data[field], K[field], {}
-        bb = blackbodies(np.geomspace(2600, 90000, 300)[::-1], dict(T=T, air=AIR[field]))
+        every, k_all, e_all = pd.concat([data[f][0] for f in FIELDS]), np.concatenate([K[f][0] for f in FIELDS]), np.concatenate([K[f][1] for f in FIELDS])
+        if part:
+            (s, x), here = data[whole], data[whole][0].index.isin(sources.source_id)
+            s, x, (k, ke), facts[field] = s[here].copy(), x[x.index.isin(sources.source_id)], (v[here] for v in K[whole]), {}
+        else:
+            (s, x), (k, ke), facts[field] = data[field], K[field], {}
+        bb = blackbodies(np.geomspace(2600, 90000, 300)[::-1], dict(T=T, air=AIR[seen]))
         locus = lambda c: np.interp(c, bb[0], bb[1])  # G-RP of a blackbody of this BP-RP
         for t in (s, every):  # a white dwarf whose RP flux is far too high for its color shares its light with a neighbor or a companion
             blend = (t.kind == "dwarf") & (t.g_rp - locus(t.bp_rp) > 0.15 + 3 * np.hypot(t.g_rp_err, 0.5 * t.bp_rp_err))
             t.loc[blend, "kind"] = "blend"
         out = pd.DataFrame(dict(kind=s.kind, bp_rp=s.bp_rp, g_rp=s.g_rp, G=s.phot_g_mean_mag), index=s.index)
-        for j, b in enumerate(BANDS[field]):
+        for j, b in enumerate(BANDS[seen]):
             usual, prec = np.zeros(len(s)), np.zeros(len(s))  # weighted sum of the estimates, and their weights
             for name in ("star", "dwarf", "quasar"):
                 for c in ("bp_rp", "g_rp") if name != "quasar" else ("bp_rp",):
@@ -226,7 +250,7 @@ def main():
                     if name == "dwarf":
                         color = every[c].to_numpy()[q]
                         r = k_all[q, j] - np.interp(color, bb[c == "g_rp"], bb[2][:, j])
-                        good = e_all[q, j] < (3 if b != "g" else 8)
+                        good = e_all[q, j] < {"g": 8, "y": 6}.get(b, 3)
                         shift, n = np.median(r[good]), int(good.sum())
                         f = lambda v, c=c, j=j, shift=shift: np.interp(v, bb[c == "g_rp"], bb[2][:, j]) + shift  # noqa: B008
                         extra = float(np.hypot(1.4826 * np.median(np.abs(r[good] - shift)), 1.0))
@@ -259,10 +283,14 @@ def main():
         for a, v in facts[field].items():
             if "at" in v:
                 print(f"  {a:16s} from {v['n']:6d} spectra, scatter {v['scatter']:.1f} mas; k at " + "  ".join(f"{x}: {y:+.1f}" for x, y in v["at"].items()))
+    if part:
+        if PARTS[part][2] != "decam":  # that of DECam is in chromatic.json
+            (OUT / f"{part}_color.json").write_text(json.dumps(dict(color_relation(B, seen), star_zero=[facts[part][f"{b} star"]["zero"] for b in BANDS[seen]]), indent=1))
+        return
     facts["decam color"] = r = color_relation(B)
     print("k (mas) in g, r, i, z against DES g-i, relative to g-i = 1:", {round(a, 2): np.round(b, 1).tolist() for a, b in list(zip(r["g_i"], r["k"], strict=True))[::4]}, "scatter", np.round(r["scatter"], 1))
     (OUT / "chromatic.json").write_text(json.dumps(facts, indent=1))
 
 
 if __name__ == "__main__":
-    published() if sys.argv[1:] == ["published"] else main()
+    published() if sys.argv[1:] == ["published"] else main(*sys.argv[1:2])

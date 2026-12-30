@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Is the DECam set fit for the joint solution? Prints the numbers quoted in README.md.
 
-Run it after fetch.py and isolate.py. It reads only what they wrote to data/decam4/, and adds
+Run it after fetch.py and isolate.py. It reads only what they wrote to the folder of the field, and adds
     facts.json          what the data set is, for the paper: counts, dates, ranges, cuts
     check.json          every number printed here
     check_fits.parquet  the affine and cubic rms of each CCD exposure
@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 from astropy.coordinates import get_body_barycentric
 from astropy.time import Time
-from fetch import BANDS, BOX, CENTER, D2R, FIELD, LON, NX, NY, OUT, at_epoch, plane, tan_zenith
+from fetch import BANDS, BOX, CENTER, D2R, EXPTIME, FIELD, LON, NX, NY, OUT, at_epoch, plane, tan_zenith
 from isolate import reasons
 
 PIX = 263.7  # mas per pixel
@@ -510,7 +510,7 @@ def facts(d, x, g, s):
     p, n = x.drop_duplicates("parent"), pd.read_parquet(OUT / "neighbors.parquet")
     count = json.loads((OUT / "counts.json").read_text())
     left, images = (list(count[k].values()) for k in ("detections left after each cut", "CCD exposures left"))
-    cuts = ("exposure_time_outside_60_to_300_s", "saturated", "outside_the_field", "within_30_pixels_of_a_detector_edge",
+    cuts = (f"exposure_time_outside_{EXPTIME[0] + 1}_to_{EXPTIME[1] - 1}_s", "saturated", "outside_the_field", "within_30_pixels_of_a_detector_edge",
             "no_matching_star", "star_not_in_gaia_and_seen_fewer_than_10_times", "detector_image_rejected")
     per_star, why = d.groupby("star").size(), reasons(n)
     alone = why.sum(axis=1) == 1

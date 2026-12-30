@@ -50,7 +50,7 @@ def made(inputs=(), settings=None):
 
     script = Path(sys.argv[0]).resolve()
     command = " ".join([str(script.relative_to(ROOT)) if script.is_relative_to(ROOT) else script.name, *sys.argv[1:]])
-    env = " ".join(f"{k}={os.environ[k]}" for k in ("FOLD",) if k in os.environ)
+    env = " ".join(f"{k}={os.environ[k]}" for k in ("FOLD", "FIELD") if k in os.environ)
     return dict(command=f"{env} python {command}".strip(), commit=COMMIT, clean=CLEAN and _same(COMMIT),
                 versions=dict(python=platform.python_version(), numpy=numpy.__version__, scipy=scipy.__version__),
                 settings=dict(settings or {}), inputs={str(Path(p).resolve().relative_to(ROOT)): sha256(p) for p in inputs})

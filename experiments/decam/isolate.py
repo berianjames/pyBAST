@@ -2,7 +2,7 @@
 
 A star is clean if DES's g, r, i and z detections carry no flag (no blending, no neighbor biasing the photometry) and look like a star, no
 neighbor within 4 arcsec is bright enough to pull the centroid by more than 5 mas, and, for Gaia stars, Gaia saw no second peak. The SDSS
-sample gets the equivalent cut from its own flags. Nothing here looks at astrometric residuals. Writes data/decam4/neighbors.parquet.
+sample gets the equivalent cut from its own flags. Nothing here looks at astrometric residuals. Writes neighbors.parquet beside the detections.
 
 DR4 lists many close pairs as two sources and then gives one of them, or both, no image flags at all: ipd_frac_multi_peak is 0 because it
 was not measured. So the 5 mas rule is also applied to the neighbors in Gaia itself, which splits pairs that DES sees as one star.
@@ -32,10 +32,14 @@ def reasons(n):
         "Gaia neighbor pulls by more than 5 mas": n.gaia_pull > PULL})
 
 
-def main():
+def deep_catalog():
+    """The DES DR2 coadd in the patch."""
     RAW.mkdir(parents=True, exist_ok=True)
-    des = cached("des", f"select {DES_COLS} from des_dr2.main where {box_sql('ra', 'dec')}", "again, for neighbors")
-    det = pd.read_parquet(OUT / "detections.parquet", columns=["star", "ra", "dec"]).groupby("star").median()
+    return cached("des", f"select {DES_COLS} from des_dr2.main where {box_sql('ra', 'dec')}", "again, for neighbors")
+
+
+def judge(det, des):
+    """Every criterion, and the verdict ``clean``, for stars given by their places ra, dec; the index holds source_ids of DR4 where they are positive."""
     ra0, dec0 = det.ra.median(), det.dec.median()
     xy = lambda ra, dec: np.c_[(ra - ra0) * np.cos(np.radians(dec0)), dec - dec0] * 3600
     flux = []
@@ -66,6 +70,11 @@ def main():
     out["gaia_pull"] = pd.Series(pull, index=g.index).reindex(out.index)
     why = reasons(out)
     out["clean"] = ~why.any(axis=1)
+    return out, why
+
+
+def main():
+    out, why = judge(pd.read_parquet(OUT / "detections.parquet", columns=["star", "ra", "dec"]).groupby("star").median(), deep_catalog())
     out.to_parquet(OUT / "neighbors.parquet")
     alone = why.sum(axis=1) == 1
     print(f"{len(out)} stars; neighbors within {RADIUS:.0f} arcsec: {100 * (out.neighbors > 0).mean():.0f}% of stars; clean {out.clean.sum()} ({(out.clean & (out.index > 0)).sum()} in Gaia)")

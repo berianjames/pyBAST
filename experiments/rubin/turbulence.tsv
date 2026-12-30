@@ -1,0 +1,25 @@
+# Mean correlation of the astrometric residuals of 28,517 visits of Rubin's Data Preview 2, before the turbulence is removed: the sum of both components.
+# Leget, Saunders & Astier 2026, TURBO-GP, Rubin Technical Note RTN-129 (https://rtn-129.lsst.io, version of 2026-11-07), Figure 2, read from the vector figure.
+# separation (deg)	E mode (mas^2)	B mode (mas^2)
+0.00288	337.8	33.6
+0.00385	335.2	27.5
+0.00515	334.4	26.1
+0.00688	332.7	26.8
+0.00921	329.3	26.5
+0.01232	325.2	24.6
+0.01648	317.3	23.4
+0.02205	305.7	20.5
+0.02950	291.5	19.3
+0.03946	270.9	16.5
+0.05279	246.3	13.3
+0.07063	215.3	9.7
+0.09448	178.7	5.7
+0.12640	135.9	1.8
+0.16910	90.4	-1.6
+0.22622	44.8	-3.8
+0.30264	5.3	-4.8
+0.40488	-18.8	-3.7
+0.54165	-20.4	-0.1
+0.72462	-2.3	4.9
+0.96940	13.4	7.7
+1.29687	5.3	5.8

@@ -12,7 +12,7 @@ which run.py learns from Gaia stars alone: most stars of the stack are fainter t
   python experiments/decam/whole.py quasars   are the quasars at rest? Their motions when they are free and the Gaia stars hold the frame; and by how much the
                                               frame is off when the quasars alone hold it
 
-``turns`` keeps the equations of the stack in data/decam4/whole.pkl, for ``known``, and the shift with brightness in hyper.pkl, for hidden.py.
+``turns`` keeps the equations of the stack in whole.pkl beside the data, for ``known``, and the shift with brightness in hyper.pkl, for hidden.py.
 """
 
 import pickle
@@ -151,7 +151,7 @@ def parallaxes(d, par, cov):
 
 def turns():
     d, ex, X = stack("shared")
-    N, h, ra, dec, shared = X["hyper"]["matern32 noise"], d["h"], d["ra"], d["dec"], X["hyper"]["shared"]
+    N, h, ra, dec, shared = X["hyper"][f"{D.FAMILY} noise"], d["h"], d["ra"], d["dec"], X["hyper"]["shared"]
     amps, known, first = amplitudes(d, X), known_stars(d, "all", 0), D.Shared("bands").tilt
     at, prior = first + np.arange(len(D.TILT) - 1), wide_prior(d, known)
     (scale, block_sd), rounds, before, gaia = (v.copy() for v in X["stars"]), [], None, shared[0][at].copy()
@@ -213,7 +213,7 @@ def turns():
     mag = np.arange(16, 24.01, 0.25)
     speed = lambda c, v: np.percentile(np.hypot(*P.draw(np.full(20000, v), c, np.random.default_rng(1))[:, 1:].T), [15.87, 50, 84.13])
     stars = dict(r=d["r"][shown], g_i=d["gi"][shown], speed=np.hypot(*par[shown][:, 3:].T), err=np.sqrt((cov[shown][:, 3, 3] + cov[shown][:, 4, 4]) / 2), gaia=d["gaia"][shown])
-    record.save("decam/whole", dict(rounds=rounds, methods=out, inside=inside, parallax=px, tilt=dict(error=np.delete(D.TILT, D.TILT_ZERO), zero=D.TILT[D.TILT_ZERO], gaia=gaia, gaia_se=np.sqrt(np.diag(shared[1])[at]), all=tilt, all_se=np.sqrt(np.diag(V))), known=int(known.sum()), quasars=int((d["quasar"] & d["used"]).sum()), drawn=int((d["used"] & ~known & ~d["target"] & ~d["quasar"]).sum()), exposures=len(ex), detections=int(sum((~e["drop"]).sum() for e in ex)), occasions=len({e["block"] for e in ex}), stars=stars, mag=mag, curve={str(c): np.array([speed(c, v) for v in mag]).T for c in (0.6, 2.6)}), INPUTS, SETTINGS)
+    record.save(f"{D.RESULTS}/whole", dict(rounds=rounds, methods=out, inside=inside, parallax=px, tilt=dict(error=np.delete(D.TILT, D.TILT_ZERO), zero=D.TILT[D.TILT_ZERO], gaia=gaia, gaia_se=np.sqrt(np.diag(shared[1])[at]), all=tilt, all_se=np.sqrt(np.diag(V))), known=int(known.sum()), quasars=int((d["quasar"] & d["used"]).sum()), drawn=int((d["used"] & ~known & ~d["target"] & ~d["quasar"]).sum()), exposures=len(ex), detections=int(sum((~e["drop"]).sum() for e in ex)), occasions=len({e["block"] for e in ex}), stars=stars, mag=mag, curve={str(c): np.array([speed(c, v) for v in mag]).T for c in (0.6, 2.6)}), INPUTS, SETTINGS)
 
 
 @cache
@@ -256,7 +256,7 @@ def known():
     with Pool(D.WORKERS) as p:
         R = p.map(_known, [(K, i) for K in KS for i in range(DRAWS)] + [("all", 0)], chunksize=1)
     d = stack()[0]
-    record.save("decam/whole_known", dict(tabulate([x for r in R for x in r], "whole stack"), draws=DRAWS, all_known=int(known_stars(d, "all", 0).sum())), [*INPUTS, KEPT], SETTINGS)
+    record.save(f"{D.RESULTS}/whole_known", dict(tabulate([x for r in R for x in r], "whole stack"), draws=DRAWS, all_known=int(known_stars(d, "all", 0).sum())), [*INPUTS, KEPT], SETTINGS)
 
 
 def simulate(d, ex, extra, rng):
@@ -285,7 +285,7 @@ def simulate(d, ex, extra, rng):
 
 
 def json_population():
-    q = record.load("decam/whole")["rounds"][-1]["population"]
+    q = record.load(f"{D.RESULTS}/whole")["rounds"][-1]["population"]
     return Population(np.array(q["mean"], float), np.array(q["cov"], float), np.array(q["slope"], float), float(q["dof"]), tuple(map(float, q["pivot"])))
 
 
@@ -317,7 +317,7 @@ def simulated():
         rows = [[x[3] for x in r if x[:3] == (K, "learned", "withheld")] for r in R]
         each[K] = {q: sorted(score(v)[q] for v in rows) for q in ("rms", "ratio")}
         print(f"withheld stars, learned population, {K} Gaia stars, stack by stack: " + "; ".join(f"{q} " + " ".join(f"{v:.2f}" for v in each[K][q]) for q in ("rms", "ratio")))
-    record.save("decam/whole_simulated", dict(tabulate([x for r in R for x in r], "simulated stack"), simulations=SIMULATIONS, each=each), [*INPUTS, KEPT], SETTINGS)
+    record.save(f"{D.RESULTS}/whole_simulated", dict(tabulate([x for r in R for x in r], "simulated stack"), simulations=SIMULATIONS, each=each), [*INPUTS, KEPT], SETTINGS)
 
 
 def quasars():
@@ -334,7 +334,7 @@ def quasars():
     t = groups(d, False)["withheld"]
     off = (par - d["dr4"])[t][:, 3:]
     print(f"no Gaia star: the motions of {len(t)} withheld stars are off by {off.mean(0).round(2)} mas/yr on average, and scatter by {off.std(0).round(2)} around that")
-    record.save("decam/whole_quasars", dict(n=len(q), motion=e, motion_err=np.sqrt(np.einsum("nii->ni", C)), mean=mean, mean_err=np.sqrt(np.diag(M)), ratio=ratio, parallax=p, parallax_err=sp, parallax_ratio=np.sqrt(np.mean((p / sp) ** 2)), frame_off=off.mean(0), frame_scatter=off.std(0), stars=len(t)), [*INPUTS, KEPT], SETTINGS)
+    record.save(f"{D.RESULTS}/whole_quasars", dict(n=len(q), motion=e, motion_err=np.sqrt(np.einsum("nii->ni", C)), mean=mean, mean_err=np.sqrt(np.diag(M)), ratio=ratio, parallax=p, parallax_err=sp, parallax_ratio=np.sqrt(np.mean((p / sp) ** 2)), frame_off=off.mean(0), frame_scatter=off.std(0), stars=len(t)), [*INPUTS, KEPT], SETTINGS)
 
 
 INPUTS = H.INPUTS

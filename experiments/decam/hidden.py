@@ -55,17 +55,17 @@ def field(shared="shared, all stars"):
     """The stack of run.py with everything this test needs. Motions are those of DR4, or of the whole stack for stars that Gaia does not have. The shift with
     brightness is taken out as whole.py has learned it from all stars of the stack."""
     d, X = D.load(shared=shared), pickle.load(open(D.DATA / "solution.pkl", "rb"))
-    g, des = pd.read_parquet(D.SPECTRA / "decam_sources.parquet").set_index("source_id"), pd.read_parquet(D.DATA / "stars.parquet").set_index("star")
+    g, des = pd.read_parquet(D.fields.SOURCES).set_index("source_id"), pd.read_parquet(D.DATA / "stars.parquet").set_index("star")
     s, q = des.loc[d["ids"]], g.reindex(d["ids"])
     r, gi = s.r.fillna(pd.Series(d["mag"], index=d["ids"])).to_numpy(float), (s.g - s.i).fillna(s.color).to_numpy(float)
     gi = np.clip(np.where(np.isfinite(gi), gi, np.nanmedian(gi)), LOW, HIGH)
     used, _, mean, _ = object_priors(dict({c: q[c].to_numpy(float) for c in q.columns if q[c].dtype.kind == "f"}, ra=d["ra"]))
     par, cov = X["res"]["joint"]
     dr4 = np.c_[np.zeros((len(r), 2)), np.nan_to_num(q[["parallax", "pmra", "pmdec"]].to_numpy(float))]
-    typical = X["hyper"]["matern32 noise"].frac * X["one"]
+    typical = X["hyper"][f"{D.FAMILY} noise"].frac * X["one"]
     quasar = (q.classprob_dsc_combmod_quasar > 0.5).to_numpy()
-    d.update(r=r, gi=gi, used=used, quasar=quasar, target=d["withheld"] & used & ~quasar, dr4=dr4, prior_gaia=X["prior"], usable=X["known"] & used, h=X["hyper"]["matern32"],
-             own_sd=np.hypot(typical, X["hyper"]["matern32 noise"].season(typical)), motion=np.where(d["gaia"][:, None], dr4, np.c_[np.zeros((len(r), 2)), (par + dr4)[:, 2:]]), motion_cov=np.where(d["gaia"][:, None, None], d["cov"], cov))
+    d.update(r=r, gi=gi, used=used, quasar=quasar, target=d["withheld"] & used & ~quasar, dr4=dr4, prior_gaia=X["prior"], usable=X["known"] & used, h=X["hyper"][D.FAMILY],
+             own_sd=np.hypot(typical, X["hyper"][f"{D.FAMILY} noise"].season(typical)), motion=np.where(d["gaia"][:, None], dr4, np.c_[np.zeros((len(r), 2)), (par + dr4)[:, 2:]]), motion_cov=np.where(d["gaia"][:, None, None], d["cov"], cov))
     # DR4 stars around the images, with r and g-i from G and BP-RP by the stars that have both
     f = lambda c: np.vander(np.clip(c, 0.2, HIGH), 4, increasing=True)
     k = d["gaia"] & np.isfinite(q.bp_rp.to_numpy(float))
@@ -204,7 +204,7 @@ def pairs():
         out[name] = table(T, "K")
         show(out[name], f"{name} images, displacement in mas against the number of Gaia stars")
     n = lambda k: np.median([int(((seen(d, q) == 2) & k).sum()) for q in pick])
-    record.save("decam/hidden", dict(out, pairs=len(pick), gap=np.median([gap[q] for q in pick]), gap_rms=np.sqrt(np.mean([gap[q] ** 2 for q in pick])), others=n(d["used"] & ~d["target"] & ~d["quasar"]), without_gaia=n(d["used"] & ~d["gaia"]), targets=n(d["target"]), quasars=n(d["quasar"]), around=len(d["around"][0]), images=np.median([len(d["occasions"][k][1]) for q in pick for k in q])), INPUTS, SETTINGS)
+    record.save(f"{D.RESULTS}/hidden", dict(out, pairs=len(pick), gap=np.median([gap[q] for q in pick]), gap_rms=np.sqrt(np.mean([gap[q] ** 2 for q in pick])), others=n(d["used"] & ~d["target"] & ~d["quasar"]), without_gaia=n(d["used"] & ~d["gaia"]), targets=n(d["target"]), quasars=n(d["quasar"]), around=len(d["around"][0]), images=np.median([len(d["occasions"][k][1]) for q in pick for k in q])), INPUTS, SETTINGS)
 
 
 def _set(a):
@@ -234,7 +234,7 @@ def epochs():
         out[str(K)] = dict(withheld=table(t[gaia], "n"), faint=table(t[~gaia & t.how.isin(("wide", "learned"))], "n", ((20, 22), (22, 24)), r))  # the others by their r magnitude
         show(out[str(K)]["withheld"], f"{K} Gaia stars, proper motion in mas/yr against the number of occasions, withheld stars")
         show(out[str(K)]["faint"], f"{K} Gaia stars, the same for stars that Gaia does not have, against the whole stack")
-    record.save("decam/hidden_epochs", dict(out, sets=SETS), INPUTS, SETTINGS)
+    record.save(f"{D.RESULTS}/hidden_epochs", dict(out, sets=SETS), INPUTS, SETTINGS)
 
 
 def population():
@@ -257,11 +257,11 @@ def population():
     curve = {str(c): dict(scale=P.scale(mag, c), speed=[np.median(np.hypot(*P.draw(np.full(20000, v), c, np.random.default_rng(1))[:, 1:].T)) for v in mag], lo=[np.percentile(np.hypot(*P.draw(np.full(20000, v), c, np.random.default_rng(1))[:, 1:].T), 15.87) for v in mag], hi=[np.percentile(np.hypot(*P.draw(np.full(20000, v), c, np.random.default_rng(1))[:, 1:].T), 84.13) for v in mag]) for c in (0.6, 2.6)}
     half, inner = float(np.mean(u < 0.5)), float(np.mean(u < 0.6827))
     print(f"{pair}: {f.population}\nof {test.sum()} motions it was not told, {100 * half:.0f}% lie in the inner half of the population, {100 * inner:.0f}% in the inner 68%")
-    record.save("decam/hidden_population", dict(population=dict(vars(P), pivot=list(P.pivot)), se=dict(mean=f.samples["mean"].std(0), slope=f.samples["slope"].std(0), dof=f.samples["dof"].std()), curve=curve, mag=mag, half=half, inner=inner, n=int(test.sum()), years=(d["occasions"][pair[1]][0] - d["occasions"][pair[0]][0]) / 365.25,
+    record.save(f"{D.RESULTS}/hidden_population", dict(population=dict(vars(P), pivot=list(P.pivot)), se=dict(mean=f.samples["mean"].std(0), slope=f.samples["slope"].std(0), dof=f.samples["dof"].std()), curve=curve, mag=mag, half=half, inner=inner, n=int(test.sum()), years=(d["occasions"][pair[1]][0] - d["occasions"][pair[0]][0]) / 365.25,
                                                 stars=dict(r=d["r"][test], g_i=d["gi"][test], speed=np.hypot(*x[test][:, 1:].T), gaia=d["gaia"][test], err=np.sqrt(np.einsum("nii->n", d["motion_cov"][test][:, 3:, 3:]) / 2))), INPUTS, SETTINGS)
 
 
-INPUTS = [D.DATA / "stack.pkl", D.DATA / "hyper.pkl", D.DATA / "solution.pkl", D.DATA / "stars.parquet", D.SPECTRA / "decam_sources.parquet"]
+INPUTS = [D.DATA / "stack.pkl", D.DATA / "hyper.pkl", D.DATA / "solution.pkl", D.DATA / "stars.parquet", D.fields.SOURCES]
 
 if __name__ == "__main__":
     for step in sys.argv[1:]:
