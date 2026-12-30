@@ -881,8 +881,8 @@ def fields():
     a.add_patch(Ellipse((0, 0), 2 * r["extra"], 2 * r["extra"], fc="#eef4fc", ec=BLUE, lw=0.7, zorder=0.5))
     for f, v in r["each"].items():
         (x, y), (ex, ey) = v["mean"], v["error"]
-        a.errorbar(x, y, xerr=ex, yerr=ey, fmt="o", color=BLUE, ms=4, mec="white", mew=0.5, elinewidth=0.8), a.annotate(f, (x, y), (3.5, 3.5), textcoords="offset points", fontsize=7.4)
-    lim = 1.12 * max(abs(np.array([v["mean"] for v in r["each"].values()])).max() + 0.06, 0.3)
+        a.errorbar(x, y, xerr=ex, yerr=ey, fmt="o", color=BLUE, ms=4, mec="white", mew=0.5, elinewidth=0.8), a.annotate(f, (x, y), (3.5, -9) if f in ("E2", "E1") else (3.5, 4), textcoords="offset points", fontsize=7.4)
+    lim = 1.06 * max(abs(m) + e for v in r["each"].values() for m, e in zip(v["mean"], v["error"], strict=True))
     a.set_xlim(lim, -lim), a.set_ylim(-lim, lim), a.set_aspect("equal"), a.set_xlabel("$\\mu_{\\alpha*}$ (mas yr$^{-1}$)"), a.set_ylabel("$\\mu_\\delta$ (mas yr$^{-1}$)", labelpad=0)
     a.set_title("Galaxies, if the Gaia stars\nhold the frame", fontsize=8.5)
     h, lab = ax[0].get_legend_handles_labels()

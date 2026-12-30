@@ -263,7 +263,7 @@ Three scripts start from public DECam images in NOIRLab's archive instead of a c
 
 `zoom.py` shows what registration changes in a stack. On detector 11 of field E1, in g, there is a red dwarf that moves by 0.32 arcsec per year and a quasar that does not. The 65 exposures from 2013 to 2025 are registered with stars taken to be at rest, with affine ties to DR4, and with our model. The star is followed with a fit to all images at once.
 
-`pixels.py` measures every isolated object on detector 28 of the eight shallow supernova fields, in i, on up to four nights a year: Gaia stars, fainter stars, quasars, and about 350 galaxies in each field. Stars and galaxies are told apart by their size in the stack, where stars scatter by about 1%. It then compares what holds the frame: Gaia stars, all stars and quasars, or galaxies at rest.
+`pixels.py` measures every isolated object on detector 28 of the eight shallow supernova fields, in i, on up to four nights a year: Gaia stars, fainter stars, quasars, and 300 to 460 galaxies in each field. Stars and galaxies are told apart by their size in the stack, where stars scatter by about 1%. It then compares what holds the frame: Gaia stars, all stars and quasars, or galaxies at rest.
 
 - `measure` finds the objects in the stack and measures them in each image, in a Gaussian window.
 - `learn` finds the statistics of the distortion and the noise of each object, and saves the equations of the images.
