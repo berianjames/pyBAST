@@ -27,7 +27,9 @@ def held_out(n, h, htrue=None, reps=150, seed=0, distortion=None):
 @pytest.mark.parametrize("prior", [True, False])
 def test_honest_when_the_model_is_right(n, prior):
     h = H if prior else H.flat()
-    e, C = held_out(n, h, H)
+    # Four stars leave only one residual per axis for a free affine plate.
+    # Increase the number of independent exposures, keeping the original tolerance.
+    e, C = held_out(n, h, H, reps=1200 if n == 4 else 150)
     assert abs(metrics.error_ratio(metrics.whiten(e, C)) - 1) < 0.12
 
 

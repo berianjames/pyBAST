@@ -1,7 +1,6 @@
 """The ingredients of the simulated Rubin stack: turbulence with the measured correlation, photon noise, and a schedule that is kept as a table."""
 
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -9,16 +8,12 @@ import pytest
 from scipy.special import j0
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE / "rubin"))
 
 
 @pytest.fixture(scope="module")
 def sim():
-    pytest.importorskip("pyarrow")
-    try:
-        import simulate
-    except SystemExit:
-        pytest.skip("the module of another test of this name is loaded")
+    from rubin import simulate
+
     return simulate
 
 
