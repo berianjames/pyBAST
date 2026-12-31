@@ -83,6 +83,25 @@ def test_leave_one_out_equals_refitting():
         assert np.allclose(T - F, S + np.diag(np.square(h.jitter)))
 
 
+@pytest.mark.parametrize("spread, robust, fixed", [(0.5, False, False), (0, True, False), (0.5, True, False), (0.5, True, True)])
+def test_mixture_loo_excludes_the_target_before_selecting_states(spread, robust, fixed):
+    h = replace(H, amp_spread=spread, p_out=0.02, err_scale=1.3, extra_sd=0.01)
+    xy, u, S = stars(8, seed=42)
+    extra = np.linspace(-1, 1, len(u))
+    bad = np.arange(len(u)) == 3 if fixed else None
+    fit = Tie(xy[1:], u[1:], S[1:], h, center=(0, 0), robust=robust,
+              bad=None if bad is None else bad[1:], extra=extra[1:])
+    mean, cov = fit.predict(xy[:1], extra=extra[:1])
+    for shift in (0.0, 0.1, 0.25, 0.5):
+        y = u.copy()
+        y[0, 0] += shift
+        tie = Tie(xy, y, S, h, center=(0, 0), robust=robust, bad=bad, extra=extra)
+        r, F, T = tie.leave_one_out()
+        np.testing.assert_allclose(y[0] - r[0], mean[0], atol=1e-10)
+        np.testing.assert_allclose(F[0], cov[0], atol=1e-12)
+        np.testing.assert_allclose(T - F, tie.N, atol=1e-12)
+
+
 def test_invariant_to_order_and_origin():
     xy, u, S = stars(15)
     p = np.array([[30.0, -80.0]])
@@ -232,7 +251,7 @@ def test_many_stars_with_outliers_is_fast_and_right():
     assert time.time() - t0 < 10
     clear = bad & (np.abs(u - truth).max(1) > 0.25)
     assert T.p_bad[clear].min() > 0.9 and np.mean(T.p_bad[~bad] > 0.5) < 0.01
-    r, _, C = T.leave_one_out()
+    r, _, C = T.leave_one_out(approximate=True)
     assert abs(metrics.error_ratio(metrics.whiten(r[~bad], C[~bad])) - 1) < 0.1
 
 

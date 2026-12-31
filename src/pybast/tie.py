@@ -139,7 +139,9 @@ class Tie:
         self.n = n = len(self.xy)
         self.u = np.asarray(u, float).reshape(n, 2)
         self.hyper = hyper
-        self.S = _as_cov(S, n) * hyper.err_scale**2
+        self._raw_S = _as_cov(S, n).copy()
+        self.S = self._raw_S * hyper.err_scale**2
+        self._extra = None if extra is None else np.array(extra, float).reshape(n, -1)
         self.N = self.S + np.diag(np.square(hyper.jitter))
         self.center = self.xy.mean(0) if center is None else np.asarray(center, float)
         B, sd = _basis(self.xy, self.center, hyper, extra)
@@ -158,7 +160,8 @@ class Tie:
         else:
             self._nodes = np.ones(1), np.zeros(1)
         self.robust = (hyper.p_out > 0) if robust is None else robust
-        self._fit(None if bad is None else np.asarray(bad, bool))
+        self._fixed_bad = None if bad is None else np.array(bad, bool)
+        self._fit(self._fixed_bad)
 
     # --- fitting ------------------------------------------------------------------------------------------------------
 
@@ -294,14 +297,32 @@ class Tie:
         mean, C = self._mix(np.repeat(self.weights[:, None], m, 1), mus, np.array(covs))
         return mean, C if noise is None else C + noise
 
-    def leave_one_out(self):
+    def leave_one_out(self, *, approximate=False):
         """Predict every reference star from the others.
 
         Returns (residual, frame covariance, total covariance): residual = u minus its prediction; the total adds the star's own
-        noise as a good star. Mixture weights are also recomputed without the star, so nothing about it leaks in.
+        noise as a good star. The plate origin and supplied hyperparameters stay fixed.
+
+        A fixed Gaussian uses the analytic identity. Adaptive mixtures require one refit per star because the full fit
+        prunes states using all offsets. For fast diagnostics, approximate=True reweights only the surviving states,
+        so the omitted offset may influence its own prediction.
         """
         if 2 * (self.n - 1) < self.n_flat:
             raise ValueError("too few reference stars to leave one out")
+        adaptive = self.hyper.amp_spread > 0 or (self.robust and self._fixed_bad is None)
+        if adaptive and not approximate:
+            residual, frame = np.empty_like(self.u), np.empty_like(self.N)
+            for i in range(self.n):
+                keep = np.arange(self.n) != i
+                extra = None if self._extra is None else self._extra[keep]
+                bad = None if self._fixed_bad is None else self._fixed_bad[keep]
+                fit = Tie(self.xy[keep], self.u[keep], self._raw_S[keep], self.hyper,
+                          center=self.center, robust=self.robust, bad=bad, extra=extra)
+                target = None if self._extra is None else self._extra[i:i + 1]
+                mean, cov = fit.predict(self.xy[i:i + 1], extra=target)
+                residual[i], frame[i] = self.u[i] - mean[0], cov[0]
+            return residual, frame, frame + self.N
+
         lw, mu, F = [], [], []
         for lz, s in zip(self._lz, self.states, strict=True):
             e, C = s.loo()
