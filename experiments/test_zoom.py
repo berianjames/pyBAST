@@ -25,7 +25,11 @@ def fake(rng, flux=26.0, motion=(300.0, -80.0), n=36, size=101):
     return R, [dict(mjd=m, air=w[None]) for m, w in zip(mjd, air, strict=True)], each, par
 
 
-def test_motion_from_all_images_at_once():
+def test_motion_from_all_images_at_once(monkeypatch):
+    # Synthetic observations must be independent of any downloaded Gaia catalogue.
+    monkeypatch.setattr(zoom, "RA", 7.5)
+    monkeypatch.setattr(zoom, "DEC", -43.0)
+    monkeypatch.setattr(zoom, "EPOCH", zoom.geometry.MJD_J2017_5)
     rng = np.random.default_rng(5)
     z, ratio = [], []
     for _ in range(24):
