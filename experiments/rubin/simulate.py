@@ -41,7 +41,7 @@ import isolate
 import numpy as np
 import pandas as pd
 import record
-from run import relation
+from decam.run import relation
 from scipy.optimize import nnls
 from scipy.special import j0
 
